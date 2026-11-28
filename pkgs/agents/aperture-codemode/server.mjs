@@ -13,7 +13,7 @@ import { registerHooks } from "node:module";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { StreamableHTTPClientTransport, StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
@@ -67,26 +67,46 @@ const clip = (v, n) => {
   return s && s.length > n ? `${s.slice(0, n)}…` : s;
 };
 
+const sessionExpired = (error) =>
+  error instanceof StreamableHTTPError && error.code === 404 && /session not found/i.test(error.message);
+
 export class Upstream {
   constructor(url, exclude = [], include = []) {
     this.url = url;
     this.exclude = new Set(exclude);
     this.include = new Set(include);
     this.cache = null;
+    this.connection = null;
   }
 
-  async client() {
-    if (!this.connecting) {
+  async withClient(operation) {
+    if (!this.connection) {
       const client = new Client({ name: "aperture-codemode", version: "0.1.0" });
-      this.connecting = client
-        .connect(new StreamableHTTPClientTransport(new URL(this.url)))
-        .then(() => client)
-        .catch((e) => {
-          this.connecting = null;
-          throw e;
-        });
+      this.connection = {
+        client,
+        ready: client.connect(new StreamableHTTPClientTransport(new URL(this.url))),
+        inFlight: 0,
+      };
     }
-    return this.connecting;
+    const connection = this.connection;
+    connection.inFlight++;
+    let connected = false;
+    try {
+      await connection.ready;
+      connected = true;
+      return await operation(connection.client, connection);
+    } catch (error) {
+      if (this.connection === connection && (!connected || sessionExpired(error))) {
+        this.connection = null;
+        this.cache = null;
+      }
+      throw error;
+    } finally {
+      // Let concurrent calls finish on the retired connection before closing it.
+      if (--connection.inFlight === 0 && this.connection !== connection) {
+        await connection.client.close().catch(() => {});
+      }
+    }
   }
 
   /** @returns {Promise<Map<string, object>>} sanitized name → upstream tool */
@@ -109,28 +129,34 @@ export class Upstream {
   }
 
   async list() {
-    const client = await this.client();
-    const tools = new Map();
-    let cursor;
-    do {
-      const page = await client.listTools(cursor ? { cursor } : undefined, { timeout: 120_000 });
-      for (const t of page.tools) {
-        if (this.exclude.has(t.name) || (this.include.size && !this.include.has(t.name))) continue;
-        tools.set(sanitizeToolName(t.name), t);
-      }
-      cursor = page.nextCursor;
-    } while (cursor);
-    this.cache = { at: Date.now(), tools };
-    return tools;
+    const collect = async (client, connection) => {
+      const tools = new Map();
+      let cursor;
+      do {
+        const page = await client.listTools(cursor ? { cursor } : undefined, { timeout: 120_000 });
+        for (const t of page.tools) {
+          if (this.exclude.has(t.name) || (this.include.size && !this.include.has(t.name))) continue;
+          tools.set(sanitizeToolName(t.name), t);
+        }
+        cursor = page.nextCursor;
+      } while (cursor);
+      if (this.connection === connection) this.cache = { at: Date.now(), tools };
+      return tools;
+    };
+    try {
+      return await this.withClient(collect);
+    } catch (error) {
+      if (!sessionExpired(error)) throw error;
+      return this.withClient(collect);
+    }
   }
 
   async call(name, input) {
     const tool = (await this.tools()).get(name);
     if (!tool) throw new Error(`Unknown tool codemode.${name}; use search to find tool names`);
-    const client = await this.client();
-    const r = await client.callTool({ name: tool.name, arguments: input }, undefined, {
-      timeout: 120_000,
-    });
+    const r = await this.withClient((client) =>
+      client.callTool({ name: tool.name, arguments: input }, undefined, { timeout: 120_000 }),
+    );
     const text = (r.content ?? [])
       .filter((c) => c.type === "text")
       .map((c) => c.text)

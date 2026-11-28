@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
 import { test } from "node:test";
 import { runSandbox } from "./sandbox.mjs";
 import { mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -10,6 +11,10 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { buildServer, makeLogger, search, serveHttp, Upstream } from "./server.mjs";
 
 const echo = async (name, input) => ({ name, input });
+
+function stubClient(upstream, client) {
+  upstream.connection = { client, ready: Promise.resolve(), inFlight: 0 };
+}
 
 test("returns the function's value and console output", async () => {
   const r = await runSandbox(`async () => { console.log("hi", { a: 1 }); return [1, 2]; }`, echo);
@@ -103,7 +108,7 @@ test("empty console lines are capped too", async () => {
 
 test("an include list exposes only those tools", async () => {
   const up = new Upstream("http://unused", [], ["messaging_send_message"]);
-  up.client = async () => ({
+  stubClient(up, {
     listTools: async () => ({
       tools: [
         { name: "messaging_send_message", description: "Send", inputSchema: { type: "object" } },
@@ -119,7 +124,7 @@ test("an include list exposes only those tools", async () => {
 test("excluded tools are hidden and refused", async () => {
   const up = new Upstream("http://unused", ["mail_send_email"]);
   let listings = 0;
-  up.client = async () => ({
+  stubClient(up, {
     listTools: async () => {
       listings++;
       return {
@@ -138,10 +143,75 @@ test("excluded tools are hidden and refused", async () => {
   assert.deepEqual(await up.call("mail_list_emails", {}), { name: "mail_list_emails" });
 });
 
+async function apertureFixture(t) {
+  let session;
+  const fixture = { connections: 0, calls: 0, expire: () => { session = undefined; } };
+  const server = createServer(async (req, res) => {
+    if (req.method !== "POST") {
+      res.writeHead(405).end();
+      return;
+    }
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const { id, method, params } = JSON.parse(Buffer.concat(chunks));
+    if (method === "tools/call") fixture.calls++;
+    const reply = (result) => res
+      .writeHead(200, { "Content-Type": "application/json", "Mcp-Session-Id": session })
+      .end(JSON.stringify({ jsonrpc: "2.0", id, result }));
+    if (method === "initialize") {
+      session = String(++fixture.connections);
+      reply({
+        protocolVersion: params.protocolVersion,
+        capabilities: { tools: {} },
+        serverInfo: { name: "fixture", version: "0" },
+      });
+    } else if (!session || req.headers["mcp-session-id"] !== session) {
+      res.writeHead(404).end("session not found\n");
+    } else if (method === "notifications/initialized") {
+      res.writeHead(202).end();
+    } else if (method === "tools/list") {
+      reply({ tools: [{ name: `fixture_tool_${session}`, inputSchema: { type: "object" } }] });
+    } else if (method === "tools/call") {
+      reply({ content: [{ type: "text", text: "called" }] });
+    }
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+  fixture.url = `http://127.0.0.1:${server.address().port}/mcp`;
+  return fixture;
+}
+
+test("an expired upstream session gets one shared reconnect during tool discovery", async (t) => {
+  const aperture = await apertureFixture(t);
+  const up = new Upstream(aperture.url);
+  assert.deepEqual([...(await up.tools()).keys()], ["fixture_tool_1"]);
+  aperture.expire();
+  up.cache.at = 0;
+  const listings = await Promise.all([up.tools(), up.tools(), up.tools()]);
+  for (const listing of listings) assert.deepEqual([...listing.keys()], ["fixture_tool_2"]);
+  assert.equal(aperture.connections, 2);
+});
+
+test("an expired session invalidates the tool cache without replaying a tool call", async (t) => {
+  const aperture = await apertureFixture(t);
+  const up = new Upstream(aperture.url);
+  assert.deepEqual([...(await up.tools()).keys()], ["fixture_tool_1"]);
+  aperture.expire();
+  await assert.rejects(up.call("fixture_tool_1", {}), /session not found/);
+  assert.equal(aperture.connections, 1);
+  assert.equal(aperture.calls, 1);
+  assert.equal(await up.call("fixture_tool_2", {}), "called");
+  assert.equal(aperture.connections, 2);
+  assert.equal(aperture.calls, 2);
+});
+
 test("execute logs the run and each upstream call", async () => {
   const file = join(mkdtempSync(join(tmpdir(), "codemode-")), "calls.jsonl");
   const up = new Upstream("http://unused", []);
-  up.client = async () => ({
+  stubClient(up, {
     listTools: async () => ({ tools: [{ name: "sure_get_accounts", inputSchema: { type: "object" } }] }),
     callTool: async () => ({ content: [{ type: "text", text: '{"accounts":[1,2]}' }] }),
   });
@@ -181,7 +251,7 @@ test("http mode: concurrent clients share one upstream listing, labelled by ?cli
   let listings = 0;
   let release;
   const gate = new Promise((r) => (release = r));
-  up.client = async () => ({
+  stubClient(up, {
     listTools: async () => {
       listings++;
       return { tools: [{ name: "sure_get_accounts", inputSchema: { type: "object" } }] };
@@ -221,7 +291,7 @@ test("http mode: concurrent clients share one upstream listing, labelled by ?cli
 
 test("http mode refuses browser origins, foreign Hosts and bad request targets", async () => {
   const up = new Upstream("http://unused", []);
-  up.client = async () => ({ listTools: async () => ({ tools: [] }) });
+  stubClient(up, { listTools: async () => ({ tools: [] }) });
   const http = serveHttp(up, () => {}, ["127.0.0.1:8480"]);
   await new Promise((r) => http.listen(0, "127.0.0.1", r));
   const { port } = http.address();
