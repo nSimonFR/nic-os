@@ -145,7 +145,7 @@ test("excluded tools are hidden and refused", async () => {
 
 async function apertureFixture(t) {
   let session;
-  const fixture = { connections: 0, calls: 0, expire: () => { session = undefined; } };
+  const fixture = { connections: 0, calls: 0, listings: 0, expire: () => { session = undefined; } };
   const server = createServer(async (req, res) => {
     if (req.method !== "POST") {
       res.writeHead(405).end();
@@ -155,8 +155,8 @@ async function apertureFixture(t) {
     for await (const chunk of req) chunks.push(chunk);
     const { id, method, params } = JSON.parse(Buffer.concat(chunks));
     if (method === "tools/call") fixture.calls++;
-    const reply = (result) => res
-      .writeHead(200, { "Content-Type": "application/json", "Mcp-Session-Id": session })
+    const reply = (result, responseSession = session) => res
+      .writeHead(200, { "Content-Type": "application/json", "Mcp-Session-Id": responseSession })
       .end(JSON.stringify({ jsonrpc: "2.0", id, result }));
     if (method === "initialize") {
       session = String(++fixture.connections);
@@ -170,7 +170,10 @@ async function apertureFixture(t) {
     } else if (method === "notifications/initialized") {
       res.writeHead(202).end();
     } else if (method === "tools/list") {
-      reply({ tools: [{ name: `fixture_tool_${session}`, inputSchema: { type: "object" } }] });
+      const listedSession = session;
+      fixture.listings++;
+      await fixture.beforeList?.(listedSession);
+      reply({ tools: [{ name: `fixture_tool_${listedSession}`, inputSchema: { type: "object" } }] }, listedSession);
     } else if (method === "tools/call") {
       reply({ content: [{ type: "text", text: "called" }] });
     }
@@ -206,6 +209,44 @@ test("an expired session invalidates the tool cache without replaying a tool cal
   assert.equal(await up.call("fixture_tool_2", {}), "called");
   assert.equal(aperture.connections, 2);
   assert.equal(aperture.calls, 2);
+});
+
+test("new searches share a fresh listing while a retired listing finishes", { timeout: 5000 }, async (t) => {
+  const aperture = await apertureFixture(t);
+  const up = new Upstream(aperture.url);
+  await up.tools();
+
+  const oldStarted = Promise.withResolvers();
+  const finishOld = Promise.withResolvers();
+  const finishNew = Promise.withResolvers();
+  aperture.beforeList = (session) => {
+    if (session === "1") {
+      oldStarted.resolve();
+      return finishOld.promise;
+    }
+    return finishNew.promise;
+  };
+  t.after(() => {
+    finishOld.resolve();
+    finishNew.resolve();
+  });
+
+  up.cache.at = 0;
+  const oldListing = up.tools();
+  await oldStarted.promise;
+  aperture.expire();
+  await assert.rejects(up.withClient((client) => client.callTool({ name: "fixture_tool_1" })), /session not found/);
+
+  const newListing = up.tools();
+  finishOld.resolve();
+  assert.deepEqual([...(await oldListing).keys()], ["fixture_tool_1"]);
+  const concurrentListing = up.tools();
+  finishNew.resolve();
+  for (const listing of await Promise.all([newListing, concurrentListing])) {
+    assert.deepEqual([...listing.keys()], ["fixture_tool_2"]);
+  }
+  assert.equal(aperture.connections, 2);
+  assert.equal(aperture.listings, 3);
 });
 
 test("execute logs the run and each upstream call", async () => {

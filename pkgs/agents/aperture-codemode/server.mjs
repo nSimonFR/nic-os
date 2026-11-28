@@ -99,6 +99,7 @@ export class Upstream {
       if (this.connection === connection && (!connected || sessionExpired(error))) {
         this.connection = null;
         this.cache = null;
+        this.listing = null;
       }
       throw error;
     } finally {
@@ -110,12 +111,20 @@ export class Upstream {
   }
 
   /** @returns {Promise<Map<string, object>>} sanitized name → upstream tool */
-  async tools() {
+  async tools(retryExpired = true) {
     if (this.cache && Date.now() - this.cache.at < TOOLS_TTL_MS) return this.cache.tools;
-    this.listing ??= this.list().finally(() => {
-      this.listing = null;
-    });
-    return this.listing;
+    if (!this.listing) {
+      const listing = this.list().finally(() => {
+        if (this.listing === listing) this.listing = null;
+      });
+      this.listing = listing;
+    }
+    try {
+      return await this.listing;
+    } catch (error) {
+      if (!retryExpired || !sessionExpired(error)) throw error;
+      return this.tools(false);
+    }
   }
 
   /**
@@ -129,7 +138,7 @@ export class Upstream {
   }
 
   async list() {
-    const collect = async (client, connection) => {
+    return this.withClient(async (client, connection) => {
       const tools = new Map();
       let cursor;
       do {
@@ -142,13 +151,7 @@ export class Upstream {
       } while (cursor);
       if (this.connection === connection) this.cache = { at: Date.now(), tools };
       return tools;
-    };
-    try {
-      return await this.withClient(collect);
-    } catch (error) {
-      if (!sessionExpired(error)) throw error;
-      return this.withClient(collect);
-    }
+    });
   }
 
   async call(name, input) {
