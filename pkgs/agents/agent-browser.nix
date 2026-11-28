@@ -30,7 +30,7 @@
 }:
 let
   # renovate: datasource=npm depName=agent-browser
-  version = "0.44.0";
+  version = "0.45.0";
 in
 stdenvNoCC.mkDerivation {
   pname = "agent-browser";
@@ -48,12 +48,12 @@ stdenvNoCC.mkDerivation {
   src = fetchurl {
     name = "agent-browser-${version}.tgz";
     url = "https://registry.npmjs.org/agent-browser/-/agent-browser-${version}.tgz";
-    hash = "sha256-XCZSLkh21VF6EqqHjzV92lNTlngrQlOAvCMUnlyFzAw=";
+    hash = "sha256-gdw0F1KJG35HwMWCJqns/lYwZsXmn+0WKPHgG8m3icE=";
   };
   binary = fetchurl {
     name = "agent-browser-cli-linux-arm64-gnu-${version}.tgz";
     url = "https://registry.npmjs.org/@agent-browser/cli-linux-arm64-gnu/-/cli-linux-arm64-gnu-${version}.tgz";
-    hash = "sha256-ffKaAc7ENPZq71hzILSH+DOqtw6kECVQfMs4GnIBhVU=";
+    hash = "sha256-rja+7j1gIjH8uRD2aYnkt8J/4aX4RVvSGRkp/EdgbxM=";
   };
 
   # The Rust binary needs only glibc (libc/libm/libpthread/libdl), but it is
