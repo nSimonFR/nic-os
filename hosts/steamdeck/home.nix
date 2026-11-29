@@ -6,6 +6,7 @@
   imports = [
     ./auto-update.nix
     ./beszel-agent.nix
+    ./ge-proton-update.nix
   ];
 
   home = {
