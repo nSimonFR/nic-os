@@ -1,0 +1,89 @@
+# hosts/beast/t3code.nix
+#
+# T3 Code server on beast, a second T3 Connect node beside the rpi5's
+# (hosts/rpi5/agents/t3code.nix): a cloudflared tunnel to 127.0.0.1:3773, nothing
+# exposed on the tailnet. Stock upstream `t3` (pkgs/agents/t3code.nix, linux-x64),
+# without the nSimonFR-ai fork's changes.
+#
+# beast is frozen until 2027-01 (ADR 0010); this is a deliberate exception. It
+# is also off unless woken: `beast-wake` from the rpi5, and `beast-wake
+# --no-poweroff` or `--after` to keep it up while sessions run.
+#
+# Sign-in and link state live in ~/.t3/userdata, set up once by hand on beast:
+#   t3 connect login --headless && t3 connect link
+#   sudo systemctl restart t3code
+# Agent CLIs (claude, codex) need their own login on beast too.
+{
+  config,
+  inputs,
+  pkgs,
+  username,
+  ...
+}:
+let
+  inherit (pkgs) t3code;
+  # T3 Connect's relay refuses cloudflared older than 2026.10.3 since T3 0.1.11;
+  # release-26.05 has 2026.7.3, nixpkgs-unstable has a new enough one.
+  # Not an NixOS module argument on beast (Home Manager only), so import it here.
+  unstablePkgs = import inputs.nixpkgs-unstable {
+    inherit (pkgs.stdenv.hostPlatform) system;
+    config.allowUnfree = true; # claude-code
+  };
+  inherit (unstablePkgs) cloudflared;
+  homeDir = config.users.users.${username}.home;
+in
+{
+  # `t3 pair`, `t3 connect status`, `t3 project …` talk to the running server.
+  environment.systemPackages = [ t3code ];
+
+  systemd.services.t3code = {
+    description = "T3 Code server (T3 Connect host)";
+    after = [ "network-online.target" ];
+    wants = [ "network-online.target" ];
+    wantedBy = [ "multi-user.target" ];
+
+    # Agent sessions run in this unit's cgroup. New versions land on
+    # `systemctl restart t3code` or the next boot.
+    restartIfChanged = false;
+
+    # Providers and the tools their sessions call, ahead of the system path.
+    path = [
+      unstablePkgs.claude-code
+      unstablePkgs.codex
+      pkgs.git
+      pkgs.gh
+      pkgs.openssh
+    ];
+
+    serviceConfig = {
+      # As the human, like the rpi5's unit: sessions edit his checkouts.
+      User = username;
+      Group = config.users.users.${username}.group;
+      WorkingDirectory = homeDir;
+
+      ExecStart = "${t3code}/bin/t3 serve --no-browser";
+
+      # Upstream's own unit (`t3 service install`) uses these.
+      KillMode = "mixed";
+      Restart = "always";
+      RestartSec = 5;
+      # Killing the server takes every session in this cgroup with it. Sessions
+      # still go first: T3 raises each agent to 800 at launch.
+      OOMScoreAdjust = -500;
+      # SIGTERM exits 130, which would mark every clean stop as failed.
+      SuccessExitStatus = 130;
+
+      Environment = [
+        "HOME=${homeDir}"
+        "SHELL=${pkgs.zsh}/bin/zsh"
+        # Otherwise T3 Connect downloads its own cloudflared into ~/.t3.
+        "T3CODE_CLOUDFLARED_PATH=${cloudflared}/bin/cloudflared"
+        # T3 Connect's public config. Official builds bake these in; the same
+        # values the rpi5 unit carries, from the official build.
+        "T3CODE_RELAY_URL=https://relay.t3.codes"
+        "T3CODE_CLERK_PUBLISHABLE_KEY=pk_live_Y2xlcmsudDMuY29kZXMk"
+        "T3CODE_CLERK_CLI_OAUTH_CLIENT_ID=hzxSgY2cH10sDU2r"
+      ];
+    };
+  };
+}

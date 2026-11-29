@@ -4,9 +4,10 @@
 # `t3` is a Node single-executable app: the JS bundle rides in an ELF note, so
 # patchelf is safe (verified on 0.0.45) but strip is not.
 #
-# linux-arm64 runs the rpi5 server; darwin-arm64 only gives the Mac a CLI
-# (linear-t3-relay mints pairing codes with it), the Mac's server is the desktop
-# app. Bumps come from Renovate; `t3 update` must not be used, it installs a
+# linux-arm64 runs the rpi5 server; linux-x64 runs beast's (hosts/beast/t3code.nix,
+# upstream's archive as is, without the fork's changes); darwin-arm64 only gives
+# the Mac a CLI (linear-t3-relay mints pairing codes with it), the Mac's server is
+# the desktop app. Bumps come from Renovate; `t3 update` must not be used, it installs a
 # second copy under ~/.t3/runtime.
 #
 # Tracks the stable channel, like ./t3code-desktop.nix: the server and the Mac
@@ -30,11 +31,23 @@
 let
   # renovate: datasource=github-releases depName=pingdotgg/t3code extractVersion=^v(?<version>.+)$
   version = "0.1.11";
-  platform = if stdenv.hostPlatform.isDarwin then "darwin-arm64" else "linux-arm64";
+  platform =
+    if stdenv.hostPlatform.isDarwin then
+      "darwin-arm64"
+    else if stdenv.hostPlatform.isAarch64 then
+      "linux-arm64"
+    else
+      "linux-x64";
+  # Names the musl variants of the native libraries in the archive.
+  cpu = if stdenv.hostPlatform.isAarch64 then "arm64" else "x64";
   sources = {
     linux-arm64 = {
       url = "https://github.com/nSimonFR-ai/t3code/releases/download/v${version}-issues.1/t3-${version}-issues-linux-arm64.tar.gz";
       hash = "sha256-7JRX96PoA7WlHXYr4YMUsqqP0naZnCqjoCokUO48/Rw=";
+    };
+    linux-x64 = {
+      url = "https://github.com/pingdotgg/t3code/releases/download/v${version}/t3-${version}-linux-x64.tar.gz";
+      hash = "sha256-K2kcB/W8ta3qSoY9UySq59shvW2CKAzsd4eDbcqgE+E=";
     };
     darwin-arm64 = {
       url = "https://github.com/pingdotgg/t3code/releases/download/v${version}/t3-${version}-darwin-arm64.tar.gz";
@@ -66,8 +79,11 @@ stdenv.mkDerivation {
   installPhase = ''
     runHook preInstall
 
-    # Alpine variant of a lib the gnu one already covers; it would fail autoPatchelf.
-    rm -rf node_modules/@ff-labs/fff-bin-linux-arm64-musl node_modules/@koromix/koffi-linux-arm64/musl_arm64
+    # Alpine variants of libs the gnu ones already cover; they would fail autoPatchelf.
+    rm -rf \
+      node_modules/@ff-labs/fff-bin-linux-${cpu}-musl \
+      node_modules/@koromix/koffi-linux-${cpu}/musl_${cpu} \
+      node_modules/@yuuang/ffi-rs-linux-${cpu}-musl
 
     mkdir -p $out/libexec $out/bin
     cp -r . $out/libexec/t3code
@@ -90,6 +106,7 @@ stdenv.mkDerivation {
     mainProgram = "t3";
     platforms = [
       "aarch64-linux"
+      "x86_64-linux"
       "aarch64-darwin"
     ];
     sourceProvenance = [ lib.sourceTypes.binaryNativeCode ];

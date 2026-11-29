@@ -12,7 +12,7 @@ so the workflow (which the bot can't edit) needs no change.
 | `merge-upstream.sh` | merge the release into the fork's `nicos/fork-X.Y.Z` branch, keeping the fork's `.github/workflows` and `spec.md` base |
 | `assemble-linux.sh` | upstream's linux-arm64 archive with the fork's `t3` and `client/` |
 | `repack-mac.mjs` | upstream's macOS app with the fork's server and client, re-signed ad hoc |
-| `pin-hashes.py` | write the three asset hashes into `pkgs/agents/t3code*.nix` |
+| `pin-hashes.py` | write the four asset hashes into `pkgs/agents/t3code*.nix` |
 
 The Mac build keeps upstream's Electron main and preload processes: a fork change
 there never ships, so the fork changes only the server and the web client.
