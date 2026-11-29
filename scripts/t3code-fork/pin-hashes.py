@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Pin the three t3code release assets in pkgs/agents.
+"""Pin the four t3code release assets in pkgs/agents.
 
-    pin-hashes.py LINUX_TGZ DARWIN_TGZ DESKTOP_ZIP
+    pin-hashes.py LINUX_TGZ DARWIN_TGZ DESKTOP_ZIP LINUX_X64_TGZ
 
-LINUX_TGZ and DESKTOP_ZIP are the fork's -issues release; DARWIN_TGZ is
-upstream's CLI archive. scripts/nix-fix-hashes.py cannot do this: the URLs
+LINUX_TGZ and DESKTOP_ZIP are the fork's -issues release; DARWIN_TGZ and
+LINUX_X64_TGZ (beast's server) are upstream's CLI archives. scripts/nix-fix-hashes.py cannot do this: the URLs
 interpolate the version and the fork asset does not exist until it is built.
 """
 
@@ -35,10 +35,11 @@ def pin(path: str, key: str, asset: str) -> bool:
     return new != text
 
 
-linux, darwin, desktop = sys.argv[1:4]
+linux, darwin, desktop, linux_x64 = sys.argv[1:5]
 changed = [
     pin("pkgs/agents/t3code.nix", "linux-arm64 =", linux),
     pin("pkgs/agents/t3code.nix", "darwin-arm64 =", darwin),
+    pin("pkgs/agents/t3code.nix", "linux-x64 =", linux_x64),
     pin("pkgs/agents/t3code-desktop.nix", "src = fetchurl", desktop),
 ]
 print("pinned" if any(changed) else "already pinned")
