@@ -1,4 +1,4 @@
-> Frozen until 2027-01 — see `docs/adr/0010-beast-frozen-until-2027-01.md`.
+> Unfrozen 2026-11-30, off unless woken — see `docs/adr/0012-beast-back-as-t3-host.md`.
 
 - Primary display is incorrect for Games (SC/The Alter)
   - Trying Gamescope (Steam)

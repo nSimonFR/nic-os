@@ -1,6 +1,6 @@
 # 0010 — BeAsT is frozen until January 2027
 
-**Date:** 2026-11-02 · **Status:** Accepted · **Revisit:** 2027-01
+**Date:** 2026-11-02 · **Status:** Superseded by [0012](0012-beast-back-as-t3-host.md) · **Revisit:** 2027-01
 
 ## Context
 
