@@ -8,7 +8,7 @@
   alias: Door auto-open window
   description: >-
     Opens the Intratone hall door on a ring while sensor.door_auto_open_until is in
-    the future, and reports a failed unlock. Versioned in nic-os.
+    the future and the door has not opened since the arming, and reports a failed unlock. Versioned in nic-os.
   triggers:
     - trigger: state
       entity_id: event.intratone_doorbell
@@ -22,8 +22,12 @@
            and trigger.to_state.attributes.event_type == 'ring' }}
     - condition: template
       value_template: >-
+        {# The window closes once the door has opened: the lock changed after the arming
+           (the plugin's POST updates the sensor). A failed unlock leaves it open. #}
         {%- set until = states('sensor.door_auto_open_until') | as_datetime(none) -%}
-        {{ until is not none and now() < until }}
+        {%- set lock = states.lock.intratone_door -%}
+        {{ until is not none and now() < until
+           and (lock is none or lock.last_changed <= states.sensor.door_auto_open_until.last_updated) }}
   actions:
     # A failed open raises; the lock only shows "unlocked" (for 3 s) on success.
     - action: lock.unlock
@@ -40,7 +44,7 @@
             chat_id: "{{ state_attr('sensor.door_auto_open_until', 'chat_id') or 82389391 }}"
             message: >-
               <b>HA:</b> 🚪 Door auto-opened on a ring ({{ trigger.to_state.attributes.door_name }}).
-              Window until {{ as_timestamp(states('sensor.door_auto_open_until')) | timestamp_custom('%H:%M') }}.
+              Window closed: /door to arm it again.
       else:
         - action: telegram_bot.send_message
           data:
@@ -62,8 +66,12 @@
   conditions:
     - condition: template
       value_template: >-
+        {# The window closes once the door has opened: the lock changed after the arming
+           (the plugin's POST updates the sensor). A failed unlock leaves it open. #}
         {%- set until = states('sensor.door_auto_open_until') | as_datetime(none) -%}
-        {{ until is not none and now() < until }}
+        {%- set lock = states.lock.intratone_door -%}
+        {{ until is not none and now() < until
+           and (lock is none or lock.last_changed <= states.sensor.door_auto_open_until.last_updated) }}
   actions:
     - action: telegram_bot.send_message
       data:
