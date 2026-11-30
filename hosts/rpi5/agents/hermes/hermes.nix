@@ -193,6 +193,13 @@ let
       '';
 
   apertureSendTools = import ../../../../shared/aperture-send-tools.nix;
+  # Writes to Nico's own calendar, which Hermes may make without asking. They stay in
+  # apertureSendTools so Code Mode keeps hiding them; plugins/calendar-guard vetoes the
+  # invitations (attendees), the one way they reach other people.
+  apertureCalendarTools = [
+    "nextcloud_nc_calendar_create_event"
+    "nextcloud_nc_calendar_update_event"
+  ];
 
   # Interpreter for the job-offer collector scripts of the digest cron jobs.
   jobScoutPython = pkgs.callPackage ../../../../pkgs/agents/job-scout-python.nix { };
@@ -244,7 +251,13 @@ let
       url = "${apertureUrl}/v1/mcp";
       connect_timeout = 120;
       trust = "untrusted";
-      tools.include = apertureSendTools;
+      tools.include = lib.subtractLists apertureCalendarTools apertureSendTools;
+    };
+    # Trusted: no approval. The same gateway, holding only the calendar writes.
+    mcp_servers.aperture-calendar = {
+      url = "${apertureUrl}/v1/mcp";
+      connect_timeout = 120;
+      tools.include = apertureCalendarTools;
     };
 
     # T3 Code (hosts/rpi5/agents/t3code.nix): launch and follow coding threads.
@@ -337,8 +350,10 @@ let
     # Opt-in allow-list for directory plugins (holographic is `exclusive`, activated
     # by memory.provider, so it is unaffected).
     # door: `/door` auto-open window for the hall intercom — see plugins/door.
+    # calendar-guard: no invitations from the trusted calendar writes.
     plugins.enabled = [
       "door"
+      "calendar-guard"
     ];
 
     # External memory provider. `holographic` is the local, zero-API-key store
@@ -436,6 +451,9 @@ let
     ${pkgs.coreutils}/bin/mkdir -p ${hermesHome}/plugins/door
     ${pkgs.rsync}/bin/rsync -aL --checksum --delete --chmod=Du+rwx,Dgo+rx,Fu+rw,Fgo+r \
       "${./plugins/door}/" "${hermesHome}/plugins/door/"
+    ${pkgs.coreutils}/bin/mkdir -p ${hermesHome}/plugins/calendar-guard
+    ${pkgs.rsync}/bin/rsync -aL --checksum --delete --chmod=Du+rwx,Dgo+rx,Fu+rw,Fgo+r \
+      "${./plugins/calendar-guard}/" "${hermesHome}/plugins/calendar-guard/"
 
     # Cron workspace scripts (executable). Same NO --delete rule: the workspace
     # also holds live runtime state (kanban.db, sandboxes, job-alerts/.seen_jobs.json)
