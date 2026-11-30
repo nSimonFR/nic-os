@@ -1,3 +1,3 @@
 name: door
 version: 0.1.0
-description: "/door — open the Intratone hall door automatically on every ring for a while (default 1h). DM-only, no LLM; HA automation door_auto_open does the opening."
+description: "/door — open the Intratone hall door automatically on the next ring within a window (default 30m, closes once the door opened). DM-only, no LLM; HA automation door_auto_open does the opening."

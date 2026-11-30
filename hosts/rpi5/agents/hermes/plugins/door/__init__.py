@@ -1,8 +1,9 @@
-"""door — ``/door [30m|2h|off|status]``: an auto-open window for the hall door.
+"""door — ``/door [on] [30m|2h|off|status]``: an auto-open window for the hall door.
 
 Writes the window's end to ``sensor.door_auto_open_until`` in Home Assistant; the HA
 automation ``door_auto_open`` unlocks the Intratone door on a ring while it is in the
-future and reports a failed unlock; ``door_auto_open_shutdown`` warns when an HA
+future and reports a failed unlock; the window closes itself once the door has opened
+(the lock changed after the arming); ``door_auto_open_shutdown`` warns when an HA
 restart closes an open window (a REST-set state is not restored). Both are in
 hosts/rpi5/home-assistant/automations/door.yaml.
 Nico's DM and the group with Alfie only; « Alfie Postule ! » (her job-search group) stays out.
@@ -63,12 +64,12 @@ def describe(problem: str) -> str:
     return problem
 
 
-DEFAULT = timedelta(hours=1)
+DEFAULT = timedelta(minutes=30)
 MAX = timedelta(hours=12)
 
 
 def parse_duration(arg: str) -> timedelta | None:
-    """``""`` → 1h; ``30m``, ``2h``, ``1h30m``, ``45`` (minutes). None if unparseable."""
+    """``""`` → 30m; ``30m``, ``2h``, ``1h30m``, ``45`` (minutes). None if unparseable."""
     arg = arg.strip().lower()
     if not arg:
         return DEFAULT
@@ -123,6 +124,33 @@ def _get_until(opener) -> datetime | None:
         return None
 
 
+# True while the window is armed and the door has not opened since: the same test as
+# the door_auto_open automation (hosts/rpi5/home-assistant/automations/door.yaml).
+WINDOW_OPEN = """{%- set until = states('sensor.door_auto_open_until') | as_datetime(none) -%}
+{%- set lock = states.lock.intratone_door -%}
+{{ until is not none and now() < until
+   and (lock is none or lock.last_changed <= states.sensor.door_auto_open_until.last_updated) }}"""
+
+
+def _window_open(opener, until: datetime, now: datetime) -> bool:
+    """Has the door opened since the arming? Falls back to the clock if HA can't say."""
+    try:
+        req = urllib.request.Request(
+            os.environ.get("HA_URL", "http://ha.home.arpa:8123") + "/api/template",
+            method="POST",
+            data=json.dumps({"template": WINDOW_OPEN}).encode(),
+            headers={
+                "Authorization": f"Bearer {TOKEN}",
+                "Content-Type": "application/json",
+            },
+        )
+        with opener(req, timeout=15) as r:
+            return r.read().decode().strip().lower() == "true"
+    except Exception:  # noqa: BLE001
+        logger.warning("door: window check failed", exc_info=True)
+        return until > now
+
+
 def _health_warning(opener) -> str:
     """ "" when healthy; otherwise one ⚠️ line per problem, prefixed by a newline."""
     try:
@@ -160,21 +188,24 @@ def handle(raw_args: str, source=None, now=None, opener=urllib.request.urlopen) 
     try:
         if arg in ("status", "?"):
             until = _get_until(opener)
-            if until and until > now:
+            if until and until > now and _window_open(opener, until, now):
                 left = int((until - now).total_seconds() // 60)
                 return f"🚪 Auto-open ON until {_hhmm(until)} ({left} min left).{_health_warning(opener)}"
-            return f"🔒 Auto-open is off.{_health_warning(opener)}"
+            closed = " (the door opened: window closed)" if until and until > now else ""
+            return f"🔒 Auto-open is off{closed}.{_health_warning(opener)}"
         if arg in ("off", "stop", "cancel", "close"):
             _set_until(None, opener)
             return "🔒 Auto-open off."
+        if arg == "on" or arg.startswith("on "):
+            arg = arg[2:].strip()
         dur = parse_duration(arg)
         if dur is None or dur <= timedelta(0):
-            return "Usage: /door [30m|2h|1h30m|off|status] — default 1h."
+            return "Usage: /door [on] [30m|2h|1h30m|off|status] — default 30m."
         dur = min(dur, MAX)
         until = now + dur
         _set_until(until, opener, str(source.chat_id))
         return (
-            f"🚪 Auto-open ON until {_hhmm(until)}: every ring opens the hall door. /door off to stop."
+            f"🚪 Auto-open ON until {_hhmm(until)}: the next ring opens the hall door, then the window closes. /door off to cancel."
             + _health_warning(opener)
         )
     except Exception as e:  # noqa: BLE001
@@ -186,6 +217,6 @@ def register(ctx):
     ctx.register_command(
         "door",
         handle,
-        description="Auto-open the hall door on every ring (default 1h)",
-        args_hint="[30m|2h|off|status]",
+        description="Auto-open the hall door on the next ring (default 30m)",
+        args_hint="[on] [30m|2h|off|status]",
     )
