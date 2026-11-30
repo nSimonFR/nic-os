@@ -191,7 +191,9 @@ def handle(raw_args: str, source=None, now=None, opener=urllib.request.urlopen) 
             if until and until > now and _window_open(opener, until, now):
                 left = int((until - now).total_seconds() // 60)
                 return f"🚪 Auto-open ON until {_hhmm(until)} ({left} min left).{_health_warning(opener)}"
-            closed = " (the door opened: window closed)" if until and until > now else ""
+            closed = (
+                " (the door opened: window closed)" if until and until > now else ""
+            )
             return f"🔒 Auto-open is off{closed}.{_health_warning(opener)}"
         if arg in ("off", "stop", "cancel", "close"):
             _set_until(None, opener)
