@@ -212,8 +212,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "cat >/dev/null; echo '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"ask\",\"permissionDecisionReason\":\"aperture-send sends as Nico: check the room and text in the code\"}}'",
-            "timeout": 5
+            "command": "jq -c '{hookSpecificOutput:{hookEventName:\"PreToolUse\",permissionDecision:\"ask\",permissionDecisionReason:(\"aperture-send runs this code (a message goes out as Nico):\\n\"+((.tool_input.code // \"\")[0:1500]))}}' 2>/dev/null || printf '%s' '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"ask\",\"permissionDecisionReason\":\"aperture-send: a message is about to go out as Nico\"}}'",
+            "timeout": 10
           }
         ]
       },
