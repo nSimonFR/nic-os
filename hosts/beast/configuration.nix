@@ -727,6 +727,10 @@ in
 
   # stateVersion, experimental-features, auto-optimise-store, and the nix.gc
   # schedule come from ../../common/nixos.nix.
+  # Home Manager shares this pkgs (useGlobalPkgs): VSCode bundles electron-39.8.10,
+  # flagged insecure on 26.05, and its HM activation builds fail without this.
+  nixpkgs.config.permittedInsecurePackages = [ "electron-39.8.10" ];
+
   nix.settings = {
     # NOT [ "root" username ]: nix.settings.trusted-users already carries "root"
     # by default, so spelling it again rendered `trusted-users = root root nsimon`
@@ -741,6 +745,30 @@ in
     ];
     download-buffer-size = 536870912;
   };
+
+  # Builds follow main: the timer fetches the flake, builds and switches the system
+  # together with Home Manager (a NixOS module here). Unchanged CUDA outputs come
+  # from the local store; a bump of the ollama pin recompiles them (hours).
+  system.autoUpgrade = {
+    enable = true;
+    flake = "github:nSimonFR/nic-os#BeAsT";
+    dates = "*:0/15";
+    randomizedDelaySec = "2min";
+    persistent = true; # catches up at boot after the machine was off
+    allowReboot = false; # beast is also the gaming PC; a new kernel waits for a manual reboot
+    flags = [
+      "--refresh"
+      "--accept-flake-config" # the flake's nsimon-nicos substituter
+      # default parallelism OOM-killed the CUDA builds (2026-11-29)
+      "--max-jobs"
+      "1"
+      "--cores"
+      "6"
+    ];
+  };
+  # Keep a rebuild from stealing frames from a running game.
+  nix.daemonCPUSchedPolicy = "idle";
+  nix.daemonIOSchedClass = "idle";
 
   # 171 GB of NVMe and a 15-generation boot menu — a month of roots is affordable
   # here in a way it isn't on the Pi (7d, see hosts/rpi5/configuration.nix).
