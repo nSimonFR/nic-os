@@ -2,7 +2,6 @@
   config,
   pkgs,
   inputs,
-  unstablePkgs,
   ...
 }:
 let
@@ -33,7 +32,6 @@ in
     cinny-desktop
     cliphist
     libnotify
-    unstablePkgs.code-cursor
     dconf
     docker_29
     dualsensectl
