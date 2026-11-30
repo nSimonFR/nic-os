@@ -430,6 +430,15 @@ let
         };
       }
       {
+        # beast is tagged, so the owner grant above never matches it.
+        src = [ "tag:beast" ];
+        app = {
+          "tailscale.com/cap/aperture" = [
+            { connectors = connectorGrants; }
+          ];
+        };
+      }
+      {
         src = [ "*" ];
         app = {
           "tailscale.com/cap/aperture" = [
