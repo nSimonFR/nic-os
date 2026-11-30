@@ -338,6 +338,28 @@ in
     enable32Bit = true;
   };
 
+  # Boot entry for Warframe. The default profile disables GSP firmware + GPU TDR
+  # for Star Citizen; Warframe triggers an Xid 62 microcontroller HALT (~2min in,
+  # API/settings-independent) that GSP-off makes fatal and TDR-off makes an
+  # unrecoverable freeze. This entry reverts both to driver defaults (GSP on, TDR
+  # on) ONLY for this boot option — the default SC profile is unchanged.
+  # Select "NixOS (warframe)" at the systemd-boot menu for Warframe sessions.
+  specialisation.warframe.configuration = {
+    system.nixos.tags = [ "warframe" ];
+    boot.kernelParams = lib.mkForce [
+      "mem_sleep_default=s2idle"
+      "nvidia.NVreg_PreserveVideoMemoryAllocations=0"
+      "nvidia.NVreg_EnableGpuSuspend=1"
+      "nvidia-drm.modeset=1"
+      "nvidia-drm.fbdev=1"
+      "acpi_enforce_resources=lax"
+      "zswap.enabled=0"
+      "transparent_hugepage=always"
+      # dropped vs default: NVreg_EnableGpuFirmware=0 (GSP now ON)
+      # dropped vs default: RMGpuTdr=0x7FFFFFFF        (GPU TDR now ON)
+    ];
+  };
+
   hardware.nvidia = {
     open = false; # Proprietary modules: open modules have Vulkan pipeline compilation timeout bug (Xid 109)
     package = config.boot.kernelPackages.nvidiaPackages.production; # 595.112.07 on nixpkgs 26.05 (was 580.119.02; 590.x had the Vulkan pipeline timeout, 595 untested for Star Citizen). Flatpak games need the matching org.freedesktop.Platform.GL.nvidia-<version> runtime after a bump
