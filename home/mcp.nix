@@ -28,7 +28,8 @@ let
   '';
 
   # Code Mode limited to messaging_send_message: every `execute` is a send, so the `ask`
-  # rule in claude-settings.json shows its code (room and text) before anything goes out.
+  # rule and the PreToolUse hook in claude-settings.json show its code (room and text) before
+  # anything goes out; the hook covers bypassPermissions, which skips the rule.
   # The `aperture` server above keeps the send tools hidden.
   apertureSend = pkgs.writeShellScriptBin "aperture-send" ''
     export APERTURE_MCP_URL=${apertureUrl}/v1/mcp
