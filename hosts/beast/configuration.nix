@@ -68,7 +68,7 @@ in
       efi.efiSysMountPoint = "/boot/efi";
     };
 
-    kernelPackages = pkgs.linuxPackages_6_18; # 6.18.19 — NTSync support (6.14+), compatible with NVIDIA 580
+    kernelPackages = pkgs.linuxPackages_6_18; # NTSync support (6.14+), compatible with the NVIDIA driver below
 
     kernelParams = [
       "mem_sleep_default=s2idle"
@@ -340,7 +340,7 @@ in
 
   hardware.nvidia = {
     open = false; # Proprietary modules: open modules have Vulkan pipeline compilation timeout bug (Xid 109)
-    package = config.boot.kernelPackages.nvidiaPackages.production; # 580.119.02 — 590.x has Vulkan pipeline timeout
+    package = config.boot.kernelPackages.nvidiaPackages.production; # 595.112.07 on nixpkgs 26.05 (was 580.119.02; 590.x had the Vulkan pipeline timeout, 595 untested for Star Citizen). Flatpak games need the matching org.freedesktop.Platform.GL.nvidia-<version> runtime after a bump
 
     modesetting.enable = true;
     nvidiaSettings = true;
