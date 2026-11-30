@@ -419,13 +419,34 @@
 
       # nixpkgs-unstable for a given system. Four of the five `unstablePkgs`
       # spellings below were byte-identical modulo the system string; the fifth
-      # (BeAsT's home-manager config) needs an overlay and keeps its own.
+      # (BeAsT's) needs an overlay and is beastUnstablePkgs below.
       unstableFor =
         system:
         import nixpkgs-unstable {
           inherit system;
           config.allowUnfree = true;
         };
+
+      # BeAsT's `unstablePkgs` needs an overlay (Cursor's AppImage pin), so it
+      # cannot use unstableFor.
+      beastUnstablePkgs = import nixpkgs-unstable {
+        system = "x86_64-linux";
+        config.allowUnfree = true;
+        overlays = [
+          (_final: prev: {
+            code-cursor = prev.code-cursor.overrideAttrs (old: {
+              src = prev.appimageTools.extract {
+                pname = "cursor";
+                inherit (old) version;
+                src = prev.fetchurl {
+                  url = "https://downloads.cursor.com/production/475871d112608994deb2e3065dfb7c6b0baa0c54/linux/x64/Cursor-3.0.16-x86_64.AppImage";
+                  hash = "sha256-dN8tFSppIpO/P0Thst5uaNzlmfWZDh0Y81Lx1BuSYt0=";
+                };
+              };
+            });
+          })
+        ];
+      };
 
       # Systems we build first-party, pure-Python things for. Deliberately
       # includes x86_64 so the script checks can run on beast (or CI) instead of
@@ -638,6 +659,26 @@
           inherit immichVersion beastHost;
         };
         modules = [
+          inputs.home-manager.nixosModules.home-manager
+          {
+            home-manager = {
+              useGlobalPkgs = true;
+              useUserPackages = true;
+              backupFileExtension = "hm-backup";
+              extraSpecialArgs = baseArgs nixconfig // {
+                inherit (rpi5Params) tailnetFqdn apertureUrl;
+                devSetup = false;
+                unstablePkgs = beastUnstablePkgs;
+              };
+              users.${username} = {
+                imports = [
+                  inputs.ragenix.homeManagerModules.default
+                  ./home
+                  ./hosts/beast/home.nix
+                ];
+              };
+            };
+          }
           ./hosts/beast/configuration.nix
         ];
       };
@@ -709,43 +750,10 @@
       };
 
       homeConfigurations = {
-        "${username}@${nixconfig}" = home-manager.lib.homeManagerConfiguration {
-          pkgs = import nixpkgs {
-            system = "x86_64-linux";
-            config.allowUnfree = true;
-            # VSCode bundles electron-39.8.10, flagged insecure on 25.11
-            # (2026-06) nixpkgs. Permit it so the HM switch (notify hook) builds.
-            config.permittedInsecurePackages = [ "electron-39.8.10" ];
-            overlays = [ nicOsOverlay ];
-          };
-          extraSpecialArgs = baseArgs nixconfig // {
-            inherit (rpi5Params) tailnetFqdn apertureUrl;
-            devSetup = false;
-            unstablePkgs = import nixpkgs-unstable {
-              system = "x86_64-linux";
-              config.allowUnfree = true;
-              overlays = [
-                (_final: prev: {
-                  code-cursor = prev.code-cursor.overrideAttrs (old: {
-                    src = prev.appimageTools.extract {
-                      pname = "cursor";
-                      inherit (old) version;
-                      src = prev.fetchurl {
-                        url = "https://downloads.cursor.com/production/475871d112608994deb2e3065dfb7c6b0baa0c54/linux/x64/Cursor-3.0.16-x86_64.AppImage";
-                        hash = "sha256-dN8tFSppIpO/P0Thst5uaNzlmfWZDh0Y81Lx1BuSYt0=";
-                      };
-                    };
-                  });
-                })
-              ];
-            };
-          };
-          modules = [
-            inputs.ragenix.homeManagerModules.default
-            ./home
-            ./hosts/beast/home.nix
-          ];
-        };
+        # No standalone "nsimon@BeAsT": beast's Home Manager is the NixOS module
+        # above, switched with the system by system.autoUpgrade. The standalone
+        # profile sat unrefreshed from 2026-08-02 to 2026-11-30 (Hyprland 0.52
+        # config under a 0.55 system).
 
         # No standalone "nsimon@rpi5": rpi5's Home Manager is the NixOS module
         # above, activated by deploy-rpi5.yml with the system. A second profile
