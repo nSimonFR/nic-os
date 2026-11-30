@@ -5,9 +5,9 @@
 # exposed on the tailnet. Stock upstream `t3` (pkgs/agents/t3code.nix, linux-x64),
 # without the nSimonFR-ai fork's changes.
 #
-# beast is frozen until 2027-01 (ADR 0010); this is a deliberate exception. It
-# is also off unless woken: `beast-wake` from the rpi5, and `beast-wake
-# --no-poweroff` or `--after` to keep it up while sessions run.
+# beast is off unless woken: `beast-wake` from the rpi5 (ADR 0012). Its
+# auto-poweroff re-arms while `t3-live-threads` reports a live thread, so a
+# running thread is never cut off; it powers off an hour after the last one.
 #
 # Sign-in and link state live in ~/.t3/userdata, set up once by hand on beast:
 #   t3 connect login --headless && t3 connect link
@@ -31,10 +31,27 @@ let
   };
   inherit (unstablePkgs) cloudflared;
   homeDir = config.users.users.${username}.home;
+
+  # Live-thread count for the auto-poweroff guard and beast-idle-alert (rpi5).
+  t3LiveThreads = pkgs.writeShellApplication {
+    name = "t3-live-threads";
+    runtimeInputs = [
+      t3code
+      pkgs.jq
+      pkgs.sqlite
+      pkgs.systemd
+      pkgs.util-linux # runuser
+      pkgs.getent
+    ];
+    text = builtins.readFile ./t3-live-threads.sh;
+  };
 in
 {
   # `t3 pair`, `t3 connect status`, `t3 project …` talk to the running server.
-  environment.systemPackages = [ t3code ];
+  environment.systemPackages = [
+    t3code
+    t3LiveThreads
+  ];
 
   systemd.services.t3code = {
     description = "T3 Code server (T3 Connect host)";

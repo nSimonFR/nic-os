@@ -34,7 +34,8 @@ true)
       -o StrictHostKeyChecking=accept-new $BEAST_HOST '
         loginctl list-sessions --no-legend; echo __MARK__
         uptime -p; echo __MARK__
-        systemctl list-units --all --plain --no-legend --type=timer'" 2>/dev/null || true)
+        systemctl list-units --all --plain --no-legend --type=timer; echo __MARK__
+        if command -v t3-live-threads >/dev/null; then t3-live-threads 2>/dev/null || echo \?; else echo 0; fi'" 2>/dev/null || true)
 
   if [ -z "${remote//[[:space:]]/}" ]; then
     # Up but unreachable is still worth paging — "on and nobody can say why"
@@ -43,8 +44,12 @@ true)
   else
     # Column 3 is the user; greetd's own session is on every idle beast.
     users=$(sect 1 | awk '{ print $3 }' | grep -vx 'greeter' | sort -u | tr '\n' ' ' || true)
+    # Live T3 Code threads (hosts/beast/t3-live-threads.sh); "?" = couldn't tell.
+    threads=$(sect 4 | head -1)
     if [ -n "${users// /}" ]; then
       echo "beast-idle-alert: OK — $BEAST_HOST is up and in use by ${users% }"
+    elif [ "$threads" != 0 ] && [ -n "$threads" ]; then
+      echo "beast-idle-alert: OK — $BEAST_HOST is up with T3 thread(s) live ($threads)"
     else
       add "• <b>up</b> $(sect 2 | head -1) with no login session"
       if [ "$(sect 3 | grep -c 'beast-auto-poweroff' || true)" -gt 0 ]; then

@@ -26,6 +26,17 @@ if gpu=$(nvidia-smi --query-compute-apps=pid --format=csv,noheader 2>/dev/null) 
   busy+=("$(grep -c . <<<"$gpu") process(es) on the GPU")
 fi
 
+# T3 Code threads (hosts/beast/t3code.nix). t3-live-threads asks the server,
+# since the provider CLI outlives its turn; if it can't tell, assume a thread is
+# running rather than cut one off.
+if command -v t3-live-threads >/dev/null; then
+  if t3=$(t3-live-threads 2>&1); then
+    [ "$t3" -gt 0 ] && busy+=("$t3 T3 thread(s) running")
+  else
+    busy+=("T3 thread state unknown (${t3##*$'\n'})")
+  fi
+fi
+
 if [ ${#busy[@]} -gt 0 ]; then
   printf 'beast-auto-poweroff: in use (%s) — re-arming for %s\n' \
     "$(
