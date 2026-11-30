@@ -1751,17 +1751,17 @@
     "showmycards-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1784531137,
-        "narHash": "sha256-7H/2z1qJJk+rzNpYhO5d5hw53f3YpjGMwQiqVktjdQo=",
+        "lastModified": 1795977882,
+        "narHash": "sha256-b5sCCKx/1iq9cXJTjPYJqJEWy4y7/8WXE4MiJfVizv4=",
         "owner": "showmycards",
         "repo": "showmycards",
-        "rev": "28a976a61fadca282fea6a15f86172058a933cdc",
+        "rev": "b9b322c4acb16466c64c5da6a0be3d6ac6f1601a",
         "type": "github"
       },
       "original": {
         "owner": "showmycards",
         "repo": "showmycards",
-        "rev": "28a976a61fadca282fea6a15f86172058a933cdc",
+        "rev": "b9b322c4acb16466c64c5da6a0be3d6ac6f1601a",
         "type": "github"
       }
     },

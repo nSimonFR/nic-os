@@ -252,7 +252,7 @@
     #   released. Go back to a plain tag pin as soon as upstream cuts one that
     #   contains 38c0019b.
     showmycards-src = {
-      url = "github:showmycards/showmycards/28a976a61fadca282fea6a15f86172058a933cdc";
+      url = "github:showmycards/showmycards/b9b322c4acb16466c64c5da6a0be3d6ac6f1601a";
       flake = false;
     };
 
