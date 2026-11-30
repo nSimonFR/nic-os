@@ -6,8 +6,9 @@
 # without the nSimonFR-ai fork's changes.
 #
 # beast is off unless woken: `beast-wake` from the rpi5 (ADR 0012). Its
-# auto-poweroff re-arms while `t3-live-threads` reports a live thread, so a
-# running thread is never cut off; it powers off an hour after the last one.
+# auto-poweroff re-arms while `t3-live-threads` reports a live thread, and T3's
+# own sleep lock (polkit rule below) keeps hypridle from suspending it, so a
+# running thread is cut off by neither.
 #
 # Sign-in and link state live in ~/.t3/userdata, set up once by hand on beast:
 #   t3 connect login --headless && t3 connect link
@@ -52,6 +53,21 @@ in
     t3code
     t3LiveThreads
   ];
+
+  # T3 holds a logind sleep lock while agents work (`systemd-inhibit --what=sleep
+  # --mode=block`, KeepAwake.ts), so hypridle's 60-min `systemctl suspend` is
+  # refused mid-thread. As a system service it has no login session, so polkit
+  # only allows that lock interactively and T3 logged "Access denied" while beast
+  # suspended under a running thread (2026-11-30). Grant that one action to the
+  # service's user; the lock ends 60 s after the last run.
+  security.polkit.extraConfig = ''
+    polkit.addRule(function(action, subject) {
+      if (action.id === "org.freedesktop.login1.inhibit-block-sleep" &&
+          subject.user === "${username}") {
+        return polkit.Result.YES;
+      }
+    });
+  '';
 
   systemd.services.t3code = {
     description = "T3 Code server (T3 Connect host)";
