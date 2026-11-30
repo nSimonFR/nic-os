@@ -30,21 +30,31 @@ class Screencopy:
                 self.shm = r.bind(name, WlShm, version)
             elif iface == "wl_output":
                 out = r.bind(name, WlOutput, 4)
-                info = {"wl_output": out, "name": None}
+                info = {"wl_output": out, "name": None, "description": ""}
                 self.outputs.append(info)
                 out.dispatcher["name"] = lambda o, n, _i=info: _i.__setitem__("name", n)
+                out.dispatcher["description"] = lambda o, d, _i=info: _i.__setitem__(
+                    "description", d
+                )
             elif iface == "zwlr_screencopy_manager_v1":
                 self.scm = r.bind(name, ZwlrScreencopyManagerV1, version)
 
         reg.dispatcher["global"] = on_global
         self.display.roundtrip()
         self.display.roundtrip()
+        # "desc:<substring>" matches the monitor description: connector names
+        # (DP-1 → DP-2) shift across kernel/driver updates, descriptions don't.
+        want = self.output_name
         for info in self.outputs:
-            if info["name"] == self.output_name:
+            if (
+                info["description"].find(want[5:]) >= 0
+                if want.startswith("desc:")
+                else info["name"] == want
+            ):
                 self.target_output = info["wl_output"]
                 break
         if self.target_output is None:
-            names = [i["name"] for i in self.outputs]
+            names = [(i["name"], i["description"]) for i in self.outputs]
             raise RuntimeError(f"output {self.output_name!r} not found in {names}")
 
     def _alloc(self, w, h, stride, fmt):

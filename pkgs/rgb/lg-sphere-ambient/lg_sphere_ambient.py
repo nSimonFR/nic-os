@@ -525,7 +525,11 @@ def pick_global_color(mm, w, h, stride, algo="hue-histogram"):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--output", default="DP-1", help="wayland output name")
+    ap.add_argument(
+        "--output",
+        default="DP-1",
+        help="wayland output name, or desc:<substring> of its description",
+    )
     ap.add_argument("--fps", type=int, default=30, help="sampler/push rate cap")
     ap.add_argument("--brightness", type=int, default=12, choices=range(1, 13))
     ap.add_argument("--cursor", action="store_true", help="include cursor in capture")
