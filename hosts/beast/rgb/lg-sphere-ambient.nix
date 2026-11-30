@@ -62,7 +62,7 @@ in
       Type = "simple";
       ExecStart = ''
         ${lg-sphere-ambient}/bin/lg-sphere-ambient \
-                --output DP-1 --fps 30 --brightness 12 \
+                --output "desc:LG Electronics 38GN950" --fps 30 --brightness 12 \
                 --openrgb --openrgb-devices all \
                 --openrgb-zone-sizes "motherboard/Aura Addressable 1=24,motherboard/Aura Addressable 2=0,motherboard/Aura Addressable 3=8"'';
       Restart = "on-failure";
