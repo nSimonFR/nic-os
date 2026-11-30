@@ -70,6 +70,7 @@ in
       "macmediakeyforwarder"
       # Qualified: the bare `orca` cask is plotly's, not Stably's agent IDE.
       "stablyai/orca/orca"
+      "photocraft"
       "plex"
       "postman"
       "qbittorrent"
