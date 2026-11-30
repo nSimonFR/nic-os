@@ -357,3 +357,25 @@ test("http mode refuses browser origins, foreign Hosts and bad request targets",
     http.close();
   }
 });
+
+test("a cold-start timeout is retried for a read and flagged for a write", async () => {
+  const up = new Upstream("http://127.0.0.1:1/mcp");
+  const names = ["nextcloud_nc_calendar_list_events", "nextcloud_nc_calendar_create_event"];
+  up.tools = async () => new Map(names.map((n) => [n, { name: n }]));
+  const asked = [];
+  let cold = true;
+  up.withClient = async () => {
+    const r = cold
+      ? { isError: true, content: [{ type: "text", text: "tool call failed: request timeout" }] }
+      : { content: [{ type: "text", text: '"ok"' }] };
+    asked.push(cold);
+    cold = false;
+    return r;
+  };
+  assert.equal(await up.call("nextcloud_nc_calendar_list_events", {}), "ok");
+  assert.deepEqual(asked, [true, false]);
+  asked.length = 0;
+  cold = true;
+  await assert.rejects(up.call("nextcloud_nc_calendar_create_event", {}), /may not have run/);
+  assert.deepEqual(asked, [true]);
+});
