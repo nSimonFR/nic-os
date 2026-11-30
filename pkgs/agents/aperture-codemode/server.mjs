@@ -154,7 +154,7 @@ export class Upstream {
     });
   }
 
-  async call(name, input) {
+  async call(name, input, retryCold = true) {
     const tool = (await this.tools()).get(name);
     if (!tool) throw new Error(`Unknown tool codemode.${name}; use search to find tool names`);
     const r = await this.withClient((client) =>
@@ -164,7 +164,18 @@ export class Upstream {
       .filter((c) => c.type === "text")
       .map((c) => c.text)
       .join("\n");
-    if (r.isError) throw new Error(text || `${tool.name} failed`);
+    if (r.isError) {
+      // Aperture gives a call ~30 s. A sleeping backend that needs longer answers
+      // "request timeout" but keeps starting, so a read can simply be asked again.
+      // A write may have run: say so instead of repeating it.
+      if (COLD_START_TIMEOUT.test(text)) {
+        if (retryCold && READ_ONLY.test(tool.name)) return this.call(name, input, false);
+        throw new Error(
+          `${text} (the backend was probably asleep and is now starting; the call may not have run: check with a read tool before repeating a write)`,
+        );
+      }
+      throw new Error(text || `${tool.name} failed`);
+    }
     if (r.structuredContent != null) return r.structuredContent;
     try {
       return JSON.parse(text);
@@ -173,6 +184,9 @@ export class Upstream {
     }
   }
 }
+
+const COLD_START_TIMEOUT = /request timeout/i;
+const READ_ONLY = /^[a-z0-9]+_(?:[a-z0-9]+_)*?(?:get|list|search|find|read|query|check|fetch|describe|status)(?:_|$)/i;
 
 const connectorOf = (name) => name.split("_")[0];
 

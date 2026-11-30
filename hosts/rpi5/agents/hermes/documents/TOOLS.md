@@ -47,6 +47,14 @@ no HTTP gateway to curl.
   session-scoped. Plan quota except `asale-*` and the local models. `asale-*` ids spend paid credits: only on purpose. **No Anthropic fallback** — deliberately; see the long
   note in `hermes.nix`, do not re-add one.
 
+## Writes through `aperture-send`
+
+Its tools (mail, messaging, calendar create/update, shares, Cal.com, Linear Trusk) ask Nico for approval on Telegram first. Backends sleep when idle and a cold start can outlast Aperture's ~30 s call timeout.
+
+- Before such a write, call one read tool of the same connector through `aperture` (for example `nextcloud_nc_calendar_list_calendars`): it wakes the backend and checks the names you are about to use.
+- An approval nobody answered within 5 minutes means "not answered", not "refused". Say that, and ask again.
+- `tool call failed: request timeout` means the backend was waking up and the write may not have run. Check with a read tool (list the events, look for the title) and retry once if it is absent. Never retry blind, never tell Nico the service refused.
+
 ## Config Changes
 
 | Change | Edit | Then |
