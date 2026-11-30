@@ -1,3 +1,4 @@
+#!/usr/bin/env bash
 # Prints how many T3 Code threads on this machine are live, for the auto-poweroff
 # guard (hosts/rpi5/scripts/beast-auto-poweroff.sh) and beast-idle-alert. Exits
 # non-zero when it cannot tell, so callers can treat "unknown" as busy.
