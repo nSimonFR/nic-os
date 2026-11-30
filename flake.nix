@@ -771,8 +771,20 @@
 
         # Stock SteamOS; see hosts/steamdeck/README.md.
         "deck@steamdeck" = home-manager.lib.homeManagerConfiguration {
-          pkgs = nixpkgs.legacyPackages.x86_64-linux;
-          extraSpecialArgs = { inherit (rpi5Params) tailnetFqdn; };
+          pkgs = import nixpkgs {
+            system = "x86_64-linux";
+            # nix-flatpak calls pkgs.flatpak: use SteamOS's own so the user
+            # installation stays readable by the Deck's flatpak.
+            overlays = [
+              (final: _: {
+                flatpak = final.writeShellScriptBin "flatpak" ''exec /usr/bin/flatpak "$@"'';
+              })
+            ];
+          };
+          extraSpecialArgs = {
+            inherit (rpi5Params) tailnetFqdn;
+            inherit inputs;
+          };
           modules = [ ./hosts/steamdeck/home.nix ];
         };
       };
