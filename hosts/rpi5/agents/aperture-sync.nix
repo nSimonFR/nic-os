@@ -121,11 +121,12 @@ let
     }
     // bearer "KARAKEEP_MCP_TOKEN"
     // sleepy;
+    # Not sleepy: a cold start (11 s quiet, over Aperture's ~30 s call timeout
+    # under memory pressure) made a calendar write time out. Awake costs ~30 MB.
     nextcloud = {
       url = "${publicUrl "nextcloud-mcp"}/mcp";
     }
-    // bearer "NEXTCLOUD_MCP_TOKEN"
-    // sleepy;
+    // bearer "NEXTCLOUD_MCP_TOKEN";
     immich = {
       url = "${publicUrl "immich-mcp"}/mcp";
     }
