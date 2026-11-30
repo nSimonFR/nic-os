@@ -50,7 +50,7 @@ in
     mangohud
     mpv
     qbittorrent
-    neofetch
+    fastfetch
     papirus-icon-theme
     pavucontrol
     pipewire
