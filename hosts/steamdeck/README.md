@@ -40,9 +40,12 @@ Until then the agent fails to start.
 `findmy-advertise.py` makes the Deck broadcast a Find My offline-finding key, so Apple
 devices nearby relay its location (works while the Deck is awake: sleep stops the radio
 advertising; AC keeps it awake). `bootstrap.sh` installs `nic-findmy-advertise.service`;
-it starts once `~/.config/findmy/adv-key` exists (28-byte advertisement key, base64).
+it runs at boot when `~/.config/findmy/adv-key` exists (28-byte advertisement key, base64);
+after adding the key, `sudo systemctl start nic-findmy-advertise`.
 Keep the key out of this public repo; the matching private key stays with whoever
-fetches reports (FindMy.py with an Apple account).
+fetches reports (FindMy.py with an Apple account). One fixed key means a fixed BLE
+address: anyone scanning can recognise the Deck, and nearby iPhones may warn about an
+unknown accessory travelling with them.
 
 Check: `systemctl status nic-findmy-advertise`; from another BLE host, scan for an
 Apple `12 19` manufacturer payload at the address the unit logs.

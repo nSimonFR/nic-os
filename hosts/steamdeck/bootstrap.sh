@@ -52,7 +52,9 @@ grep -q '^Include /etc/ssh/sshd_config.d/' /etc/ssh/sshd_config ||
   sudo sed -i '1i Include /etc/ssh/sshd_config.d/*.conf' /etc/ssh/sshd_config
 # Keep these /etc files across SteamOS updates.
 printf '%s\n' /etc/ssh/sshd_config /etc/ssh/sshd_config.d/10-nic-os.conf \
-  /etc/systemd/system/nic-ac-keepawake.service /etc/udev/rules.d/90-nic-ac-keepawake.rules |
+  /etc/systemd/system/nic-ac-keepawake.service /etc/udev/rules.d/90-nic-ac-keepawake.rules \
+  /etc/systemd/system/nic-findmy-advertise.service \
+  /etc/systemd/system/multi-user.target.wants/nic-findmy-advertise.service |
   sudo tee /etc/atomic-update.conf.d/nic-os.conf >/dev/null
 # A new Deck has no host keys until sshd first starts; `sshd -t` needs them.
 sudo ssh-keygen -A
@@ -96,16 +98,22 @@ SUBSYSTEM=="power_supply", KERNEL=="ACAD", ATTR{online}=="1", RUN+="/usr/bin/sys
 SUBSYSTEM=="power_supply", KERNEL=="ACAD", ATTR{online}=="0", RUN+="/usr/bin/systemctl --no-block stop nic-ac-keepawake.service"
 EOF
 # 4b. Find My tag: broadcasts the key in ~/.config/findmy/adv-key (home.nix ships the
-#     script; no key, no start). Raw HCI needs root.
+#     script; no key, no start). Runs as deck: raw HCI commands only need CAP_NET_RAW,
+#     and the script is deck-writable, so it must not run as root.
 sudo tee /etc/systemd/system/nic-findmy-advertise.service >/dev/null <<'EOF'
 [Unit]
 Description=Advertise the Deck as an OpenHaystack / Find My tag
-After=bluetooth.service
+After=bluetooth.service nix.mount
+RequiresMountsFor=/home /nix
 ConditionPathExists=/home/deck/.config/findmy/adv-key
 ConditionPathExists=/home/deck/.local/share/nic-os/findmy-advertise.py
 
 [Service]
-ExecStart=/usr/bin/python3 /home/deck/.local/share/nic-os/findmy-advertise.py --key-file /home/deck/.config/findmy/adv-key
+User=deck
+AmbientCapabilities=CAP_NET_RAW
+CapabilityBoundingSet=CAP_NET_RAW
+NoNewPrivileges=yes
+ExecStart=/usr/bin/python3 -I /home/deck/.local/share/nic-os/findmy-advertise.py --key-file /home/deck/.config/findmy/adv-key
 Restart=on-failure
 RestartSec=30
 
@@ -116,6 +124,7 @@ sudo systemctl daemon-reload
 sudo udevadm control --reload
 sudo systemctl enable --now nic-ac-keepawake.service
 sudo systemctl enable nic-findmy-advertise.service
+sudo systemctl try-restart nic-findmy-advertise.service
 
 # 5. Nix (Determinate's installer keeps /nix in /home, so it survives SteamOS updates),
 #    then Home Manager from nic-os.
