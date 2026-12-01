@@ -22,7 +22,13 @@
   nss,
   pango,
   systemd,
-  xorg,
+  libx11,
+  libxcomposite,
+  libxdamage,
+  libxext,
+  libxfixes,
+  libxrandr,
+  libxcb,
   zstd,
 }:
 
@@ -62,13 +68,13 @@ stdenv.mkDerivation rec {
     nss
     pango
     systemd # libudev
-    xorg.libX11
-    xorg.libXcomposite
-    xorg.libXdamage
-    xorg.libXext
-    xorg.libXfixes
-    xorg.libXrandr
-    xorg.libxcb
+    libx11
+    libxcomposite
+    libxdamage
+    libxext
+    libxfixes
+    libxrandr
+    libxcb
   ];
 
   runtimeDependencies = [

@@ -34,7 +34,7 @@ let
       enabled = false
     }
     exec-once = XDG_CONFIG_HOME=${greeterHypridleConfig} ${pkgs.hypridle}/bin/hypridle
-    exec-once = ${pkgs.greetd.regreet}/bin/regreet; hyprctl dispatch exit
+    exec-once = ${pkgs.regreet}/bin/regreet; hyprctl dispatch exit
   '';
 
 in
@@ -112,9 +112,9 @@ in
   # RuntimeWatchdogSec was 0, so the HW timer was unarmed at runtime and the
   # 2026-07-15 stalled reboot never self-reset (needed a physical power-cycle).
   # Arming it continuously lets the chipset force-reset a hard lockup on its own.
-  systemd.watchdog = {
-    runtimeTime = "120s"; # pet every 60s; hard lockup resets after 120s
-    rebootTime = "5min"; # stalled reboot force-resets after 5min
+  systemd.settings.Manager = {
+    RuntimeWatchdogSec = "120s"; # pet every 60s; hard lockup resets after 120s
+    RebootWatchdogSec = "5min"; # stalled reboot force-resets after 5min
   };
 
   # A hung GPU leaves PID 1 alive, so the watchdog above never fires; the driver's
@@ -137,7 +137,7 @@ in
   # never while frozen); only the brief sleep->resume window is unguarded.
   # ExecStart runs before sleep.target is reached; ExecStop runs when it's torn
   # down on resume (StopWhenUnneeded + WantedBy=sleep.target). The 120000000us
-  # re-arm value must stay in sync with systemd.watchdog.runtimeTime above.
+  # re-arm value must stay in sync with systemd.settings.Manager.RuntimeWatchdogSec above.
   systemd.services.watchdog-sleep-guard = {
     description = "Disarm HW watchdog across sleep, re-arm on resume";
     before = [ "sleep.target" ];
@@ -737,13 +737,13 @@ in
     "100.122.54.2" # RPi5 – Tailscale
   ];
 
-  services.resolved = {
-    fallbackDns = [
+  services.resolved.settings.Resolve = {
+    FallbackDNS = [
       "1.1.1.1" # Cloudflare – last resort if RPi5 is down
       "8.8.8.8" # Google – last resort (Quad9 left France 2026-11-24)
     ];
     # Don't let DHCP override our DNS settings
-    dnsovertls = "opportunistic";
+    DNSOverTLS = "opportunistic";
   };
 
   hardware.bluetooth.enable = true;

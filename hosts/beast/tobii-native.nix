@@ -14,9 +14,11 @@ let
 
   # Cross-compiled to Windows; `writeText` is passed from the NATIVE package set
   # so the C source file derivation is unchanged by the cross stdenv.
-  npclient-shm-dll = pkgs.pkgsCross.mingwW64.callPackage ../../pkgs/tobii/npclient-shm-dll.nix {
-    inherit (pkgs) writeText;
-  };
+  npclient-shm-dll =
+    pkgs.pkgsCross.mingw-msvcrt-x86_64.callPackage ../../pkgs/tobii/npclient-shm-dll.nix
+      {
+        inherit (pkgs) writeText;
+      };
 
   opentrack-sc = pkgs.callPackage ../../pkgs/tobii/opentrack-sc.nix {
     inherit tobii-stream-engine npclient-shm-dll;

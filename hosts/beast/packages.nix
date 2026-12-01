@@ -62,7 +62,7 @@ in
     waybar
     wireplumber
     wl-clipboard
-    xorg.xeyes
+    xeyes
 
     # ISO mounting / reading
     fuseiso

@@ -8,7 +8,7 @@
   autoPatchelfHook,
   fetchzip,
   gcc,
-  xorg,
+  libx11,
 }:
 
 stdenvNoCC.mkDerivation rec {
@@ -29,7 +29,7 @@ stdenvNoCC.mkDerivation rec {
   nativeBuildInputs = [ autoPatchelfHook ];
   buildInputs = [
     gcc.cc.lib
-    xorg.libX11
+    libx11
   ];
 
   installPhase = ''

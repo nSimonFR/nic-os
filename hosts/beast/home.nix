@@ -119,6 +119,8 @@
       package = pkgs.flat-remix-gtk;
       name = "Flat-Remix-GTK-Grey-Darkest";
     };
+    # Pin the pre-26.05 default (gtk4 follows gtk.theme) until home.stateVersion moves.
+    gtk4.theme = config.gtk.theme;
 
     iconTheme = {
       package = pkgs.adwaita-icon-theme;
@@ -139,6 +141,8 @@
 
   wayland.windowManager.hyprland = {
     enable = true;
+    # Pin the pre-26.05 default: the config is a hyprlang .conf, not Lua.
+    configType = "hyprlang";
     extraConfig = builtins.readFile ./dotfiles/hypr/hyprland.conf;
   };
 
