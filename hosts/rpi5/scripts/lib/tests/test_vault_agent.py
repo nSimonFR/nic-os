@@ -356,3 +356,48 @@ def test_add_stores_a_totp(keys):
     )
     assert dec(server.ciphers[0]["login"]["totp"]) == "otpauth://totp/x?secret=ABC"
     assert server.ciphers[0]["login"]["password"] is None
+
+
+ITEM_KEY = bytes(range(128, 192))
+
+
+def with_item_key(server, name="Rekeyed", password="old"):
+    """An item a client re-saved with its own key, wrapped by the org key."""
+    server.ciphers.append(
+        {
+            "id": "k1",
+            "collectionIds": ["col1"],
+            "revisionDate": "r0",
+            "key": enc_bytes(ITEM_KEY, ORG_KEY),
+            "name": enc(name, ITEM_KEY),
+            "login": {
+                "username": enc("u", ITEM_KEY),
+                "password": enc(password, ITEM_KEY),
+                "uris": [{"uri": enc("https://x", ITEM_KEY)}],
+            },
+        }
+    )
+
+
+def test_items_with_their_own_key_are_listed_beside_plain_ones(keys, run):
+    server = FakeVault(keys)
+    with_item_key(server)
+    run(server, "add", "--name", "Plain", "--password-file", "-", stdin="p")
+    rc, out, _ = run(server, "list")
+    assert rc == 0
+    assert [i["name"] for i in json.loads(out[0])] == ["Plain", "Rekeyed"]
+    assert json.loads(out[0])[1]["uris"] == ["https://x"]
+
+
+def test_update_keeps_an_items_own_key(keys, run):
+    server = FakeVault(keys)
+    with_item_key(server)
+    wrapped = server.ciphers[0]["key"]
+    rc, _, _ = run(
+        server, "add", "--name", "Rekeyed", "--password-file", "-", "--update",
+        stdin="new",
+    )  # fmt: skip
+    c = server.ciphers[0]
+    assert rc == 0 and c["key"] == wrapped
+    assert dec(c["login"]["password"], ITEM_KEY) == "new"
+    assert [dec(h["password"], ITEM_KEY) for h in c["passwordHistory"]] == ["old"]
