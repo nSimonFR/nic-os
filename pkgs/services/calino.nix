@@ -40,7 +40,7 @@
 stdenv.mkDerivation (finalAttrs: {
   pname = "calino";
   # renovate: datasource=github-releases depName=Ivan-Malinovski/calino extractVersion=^v(?<version>.+)$
-  version = "0.42.0";
+  version = "0.43.0";
 
   src = fetchFromGitHub {
     owner = "Ivan-Malinovski";
@@ -52,7 +52,7 @@ stdenv.mkDerivation (finalAttrs: {
     # re-serves the OLD tree under the new version number. See
     # known_issue_nix_fod_hash_desync; that trap shipped sure-0.7.3 as v0.7.2.
     name = "calino-${finalAttrs.version}-source";
-    hash = "sha256-zoBzuL1adjFG1EIwBfvM3VGefa+YKlGbLUSh/z9baAM=";
+    hash = "sha256-eSU57MOdgWCU1j94nX50owqi8W5egErWl8XsZxOGxas=";
   };
 
   pnpmDeps = pnpm_10_latest.fetchDeps {
@@ -70,7 +70,7 @@ stdenv.mkDerivation (finalAttrs: {
     # showmycards.nix this hash is ONE value across aarch64 and x86_64 — no
     # per-system attrset needed.
     fetcherVersion = 3;
-    hash = "sha256-VB/DQoqIv5OWmoSqBr0LEHxtxrG9C/4MUPUu8N+9up4=";
+    hash = "sha256-PbpI4aq2uSJSLM1O5ypoJ/GZdJIPXgEJybGuuYq/Xuw=";
   };
 
   nativeBuildInputs = [
