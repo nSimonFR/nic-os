@@ -26,13 +26,6 @@ repository:
   enable_automated_security_fixes: false
 
 labels:
-  # Set by .github/workflows/review-gate.yml.
-  - name: needs-human
-    color: b60205
-    description: The review gate will not pass this on CodeRabbit alone; Nico reviews it
-  - name: auto-merge-eligible
-    color: 0e8a16
-    description: CodeRabbit approved and the review gate passed it; merges once green
   - name: bug
     color: d73a4a
     description: Something isn't working
@@ -132,7 +125,7 @@ branches:
 # The repository ruleset, which holds the merge rule (classic protection above
 # keeps only the CI checks): no required approval, but the `review-gate` status
 # from GitHub Actions (integration 15368), which review-gate.yml posts on the PR
-# head once Nico or CodeRabbit approved it. probot/settings matches by `name`, compares the whole
+# head once Nico approved it. probot/settings matches by `name`, compares the whole
 # object with what GitHub returns, and DELETES any ruleset not listed here — so
 # keep every field, in GitHub's rule order, and add rulesets here rather than in
 # the UI.
