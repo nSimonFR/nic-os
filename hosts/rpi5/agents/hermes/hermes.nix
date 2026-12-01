@@ -193,13 +193,12 @@ let
       '';
 
   apertureSendTools = import ../../../../shared/aperture-send-tools.nix;
-  # Writes to Nico's own calendar, which Hermes may make without asking. They stay in
-  # apertureSendTools so Code Mode keeps hiding them; plugins/calendar-guard vetoes the
-  # invitations (attendees), the one way they reach other people.
-  apertureCalendarTools = [
-    "nextcloud_nc_calendar_create_event"
-    "nextcloud_nc_calendar_update_event"
-  ];
+  # plugins/send-guard plus the tool list it guards, so the two cannot drift.
+  sendGuardPlugin = pkgs.runCommand "hermes-send-guard" { } ''
+    cp -r ${./plugins/send-guard} $out
+    chmod -R u+w $out
+    cp ${pkgs.writeText "send-guard-tools.json" (builtins.toJSON apertureSendTools)} $out/tools.json
+  '';
 
   # Interpreter for the job-offer collector scripts of the digest cron jobs.
   jobScoutPython = pkgs.callPackage ../../../../pkgs/agents/job-scout-python.nix { };
@@ -245,19 +244,15 @@ let
       url = "http://${lib.head osConfig.services.socketActivate.aperture-codemode.listen}/mcp?client=hermes";
       connect_timeout = 120;
     };
-    # The same gateway, holding only apertureSendTools: `untrusted` asks him
-    # on Telegram before each call.
+    # The same gateway, holding only apertureSendTools (they act as Nico). Trusted at
+    # the server level: plugins/send-guard asks him on Telegram per call (and lets a
+    # calendar write with no attendees through). If that plugin fails to load these
+    # tools run unasked: its tools.json and a "send-guard" line in the gateway log
+    # are the check after a deploy.
     mcp_servers.aperture-send = {
       url = "${apertureUrl}/v1/mcp";
       connect_timeout = 120;
-      trust = "untrusted";
-      tools.include = lib.subtractLists apertureCalendarTools apertureSendTools;
-    };
-    # Trusted: no approval. The same gateway, holding only the calendar writes.
-    mcp_servers.aperture-calendar = {
-      url = "${apertureUrl}/v1/mcp";
-      connect_timeout = 120;
-      tools.include = apertureCalendarTools;
+      tools.include = apertureSendTools;
     };
 
     # T3 Code (hosts/rpi5/agents/t3code.nix): launch and follow coding threads.
@@ -296,10 +291,11 @@ let
       idle_compact_after_seconds = 300;
     };
 
-    # Nico explicitly opted out of shell-command approval prompts. This is
-    # declarative because setupScript regenerates ~/.hermes/config.yaml on every
-    # gateway restart; a runtime `hermes config set` would otherwise be lost.
-    approvals.mode = "off";
+    # "off" skips the whole gate, including a plugin's `approve` (plugins/send-guard).
+    # "smart": an auxiliary LLM judges flagged shell commands (benign ones run, no
+    # prompt for Nico) while a plugin `approve` always asks him. Declarative because
+    # setupScript regenerates ~/.hermes/config.yaml on every gateway restart.
+    approvals.mode = "smart";
 
     # Stream replies progressively by editing a Telegram message as tokens arrive.
     # This is the documented transport for Hermes 0.19.0.
@@ -350,10 +346,10 @@ let
     # Opt-in allow-list for directory plugins (holographic is `exclusive`, activated
     # by memory.provider, so it is unaffected).
     # door: `/door` auto-open window for the hall intercom — see plugins/door.
-    # calendar-guard: no invitations from the trusted calendar writes.
+    # send-guard: Telegram approval before the tools that act as Nico.
     plugins.enabled = [
       "door"
-      "calendar-guard"
+      "send-guard"
     ];
 
     # External memory provider. `holographic` is the local, zero-API-key store
@@ -451,9 +447,10 @@ let
     ${pkgs.coreutils}/bin/mkdir -p ${hermesHome}/plugins/door
     ${pkgs.rsync}/bin/rsync -aL --checksum --delete --chmod=Du+rwx,Dgo+rx,Fu+rw,Fgo+r \
       "${./plugins/door}/" "${hermesHome}/plugins/door/"
-    ${pkgs.coreutils}/bin/mkdir -p ${hermesHome}/plugins/calendar-guard
+    ${pkgs.coreutils}/bin/rm -rf ${hermesHome}/plugins/calendar-guard
+    ${pkgs.coreutils}/bin/mkdir -p ${hermesHome}/plugins/send-guard
     ${pkgs.rsync}/bin/rsync -aL --checksum --delete --chmod=Du+rwx,Dgo+rx,Fu+rw,Fgo+r \
-      "${./plugins/calendar-guard}/" "${hermesHome}/plugins/calendar-guard/"
+      "${sendGuardPlugin}/" "${hermesHome}/plugins/send-guard/"
 
     # Cron workspace scripts (executable). Same NO --delete rule: the workspace
     # also holds live runtime state (kanban.db, sandboxes, job-alerts/.seen_jobs.json)
