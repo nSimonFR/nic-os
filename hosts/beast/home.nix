@@ -22,6 +22,8 @@
     user = "nsimon";
     identityFile = "~/.ssh/ai_id_ed25519";
     identitiesOnly = true;
+    # The global Bitwarden IdentityAgent hangs while the vault is locked.
+    extraOptions.IdentityAgent = "none";
   };
 
   # Grant RSILauncher access to:
