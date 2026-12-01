@@ -106,6 +106,17 @@
 			"users":  ["autogroup:nonroot", "root"],
 		},
 		{
+			// beast -> rpi5, unattended, non-root. beast is tagged, so it is not an
+			// autogroup:member source of the rules around it and had no SSH rule
+			// at all ("tailnet policy does not permit you to SSH"). The linked T3
+			// environment already gives beast agents this shell; root still needs
+			// mac-sudo.
+			"action": "accept",
+			"src":    ["tag:beast"],
+			"dst":    ["nSimonFR@github"],
+			"users":  ["nsimon"],
+		},
+		{
 			// Everything else keeps the interactive check.
 			"action":      "check",
 			"src":         ["autogroup:member"],
