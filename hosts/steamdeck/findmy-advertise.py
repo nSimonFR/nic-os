@@ -2,7 +2,9 @@
 """Advertise one OpenHaystack / Find My offline-finding key over BLE (raw HCI, stdlib only).
 
 Standard LE commands only: OpenHaystack's HCI.py sets the address with a Broadcom
-vendor command, which the Deck's Realtek chip does not have.
+vendor command, which the Deck's Realtek chip does not have. Extended advertising on
+the controller's last set when supported: once the kernel uses extended commands (the
+Deck does), legacy ones fail with Command Disallowed. Legacy commands otherwise.
 Needs CAP_NET_RAW (the systemd unit grants it to deck).
 """
 
@@ -18,6 +20,13 @@ OCF_SET_RANDOM_ADDR = 0x0005
 OCF_SET_ADV_PARAMS = 0x0006
 OCF_SET_ADV_DATA = 0x0008
 OCF_SET_ADV_ENABLE = 0x000A
+OCF_SET_EXT_ADV_RANDOM_ADDR = 0x0035
+OCF_SET_EXT_ADV_PARAMS = 0x0036
+OCF_SET_EXT_ADV_DATA = 0x0037
+OCF_SET_EXT_ADV_ENABLE = 0x0039
+OCF_READ_NUM_ADV_SETS = 0x003B
+UNKNOWN_COMMAND = 0x01
+UNKNOWN_ADV_ID = 0x42
 
 BTPROTO_HCI = 1
 SOL_HCI = 0
@@ -25,6 +34,7 @@ HCI_FILTER = 2
 
 
 def command(sock, ocf, params=b""):
+    """Send an LE command; return (status, return parameters)."""
     opcode = (OGF_LE << 10) | ocf
     sock.send(struct.pack("<BHB", 0x01, opcode, len(params)) + params)
     deadline = time.monotonic() + 2
@@ -33,19 +43,20 @@ def command(sock, ocf, params=b""):
             ev = sock.recv(260)
         except TimeoutError:
             break
-        # 0x04 event packet; 0x0e command complete: ncmd, opcode, status
-        if (
-            len(ev) >= 7
-            and ev[0] == 0x04
-            and ev[1] == 0x0E
-            and struct.unpack_from("<H", ev, 4)[0] == opcode
-        ):
-            return ev[6]
+        if len(ev) < 7 or ev[0] != 0x04:
+            continue
+        # Command Complete: ncmd, opcode, status, params
+        if ev[1] == 0x0E and struct.unpack_from("<H", ev, 4)[0] == opcode:
+            return ev[6], ev[7:]
+        # Command Status (how a controller may reject an unknown command): status, ncmd, opcode
+        if ev[1] == 0x0F and struct.unpack_from("<H", ev, 5)[0] == opcode and ev[3]:
+            return ev[3], b""
     raise RuntimeError(f"no response to LE command {ocf:#06x}")
 
 
-def check(status, what):
-    if status != 0:
+def check(result, what, ok=(0,)):
+    status = result[0]
+    if status not in ok:
         raise RuntimeError(f"{what}: HCI status {status:#04x}")
 
 
@@ -54,13 +65,9 @@ def payload(key):
     return b"\x1e\xff\x4c\x00\x12\x19\x00" + key[6:28] + bytes([key[0] >> 6, 0])
 
 
-def advertise(sock, key, interval_ms):
-    addr = bytearray(key[:6])
-    addr[0] |= 0b11000000
-    units = int(interval_ms / 0.625)  # LE advertising interval unit
-    adv = payload(key)
+def advertise_legacy(sock, addr, adv, units):
     check(command(sock, OCF_SET_ADV_ENABLE, b"\x00"), "disable advertising")
-    check(command(sock, OCF_SET_RANDOM_ADDR, bytes(addr[::-1])), "set random address")
+    check(command(sock, OCF_SET_RANDOM_ADDR, addr), "set random address")
     # ADV_NONCONN_IND, random own address, all channels, no filter
     params = struct.pack(
         "<HHBBB6sBB", units, units, 0x03, 0x01, 0x00, bytes(6), 0x07, 0x00
@@ -71,7 +78,65 @@ def advertise(sock, key, interval_ms):
         "set advertising data",
     )
     check(command(sock, OCF_SET_ADV_ENABLE, b"\x01"), "enable advertising")
-    return addr.hex(":")
+    return "legacy"
+
+
+def advertise_extended(sock, addr, adv, units, handle):
+    def enable(on):
+        return command(
+            sock, OCF_SET_EXT_ADV_ENABLE, struct.pack("<BBBHB", on, 1, handle, 0, 0)
+        )
+
+    check(enable(0), "disable advertising set", ok=(0, UNKNOWN_ADV_ID))
+    # Legacy ADV_NONCONN_IND PDU (iPhones listen for legacy), random own address,
+    # all channels, no filter, no tx power preference, LE 1M.
+    params = struct.pack(
+        "<BH3s3sBBB6sBbBBBBB",
+        handle,
+        0x0010,
+        units.to_bytes(3, "little"),
+        units.to_bytes(3, "little"),
+        0x07,
+        0x01,
+        0x00,
+        bytes(6),
+        0x00,
+        0x7F,
+        0x01,
+        0x00,
+        0x01,
+        0x00,
+        0x00,
+    )
+    check(command(sock, OCF_SET_EXT_ADV_PARAMS, params), "set advertising parameters")
+    check(
+        command(sock, OCF_SET_EXT_ADV_RANDOM_ADDR, bytes([handle]) + addr),
+        "set random address",
+    )
+    check(
+        command(
+            sock, OCF_SET_EXT_ADV_DATA, bytes([handle, 0x03, 0x01, len(adv)]) + adv
+        ),
+        "set advertising data",
+    )
+    check(enable(1), "enable advertising set")
+    return f"extended set {handle}"
+
+
+def advertise(sock, key, interval_ms):
+    addr = bytearray(key[:6])
+    addr[0] |= 0b11000000
+    units = int(interval_ms / 0.625)  # LE advertising interval unit
+    adv = payload(key)
+    status, ret = command(sock, OCF_READ_NUM_ADV_SETS)
+    if status == 0 and ret and ret[0]:
+        # The kernel numbers its sets from 1 up; the last one is the least likely to clash.
+        mode = advertise_extended(sock, bytes(addr[::-1]), adv, units, ret[0] - 1)
+    elif status == UNKNOWN_COMMAND:
+        mode = advertise_legacy(sock, bytes(addr[::-1]), adv, units)
+    else:
+        raise RuntimeError(f"read advertising sets: HCI status {status:#04x}")
+    return f"{addr.hex(':')} ({mode})"
 
 
 def main():
@@ -98,7 +163,9 @@ def main():
 
     sock = socket.socket(socket.AF_BLUETOOTH, socket.SOCK_RAW, BTPROTO_HCI)
     sock.setsockopt(
-        SOL_HCI, HCI_FILTER, struct.pack("<IIIHxx", 1 << 0x04, 1 << 0x0E, 0, 0)
+        SOL_HCI,
+        HCI_FILTER,
+        struct.pack("<IIIHxx", 1 << 0x04, (1 << 0x0E) | (1 << 0x0F), 0, 0),
     )
     sock.bind((args.hci,))
     sock.settimeout(2)
