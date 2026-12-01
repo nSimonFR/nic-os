@@ -3,7 +3,7 @@
 
 Standard LE commands only: OpenHaystack's HCI.py sets the address with a Broadcom
 vendor command, which the Deck's Realtek chip does not have.
-Needs CAP_NET_RAW + CAP_NET_ADMIN (the systemd unit grants both).
+Needs CAP_NET_RAW (the systemd unit grants it to deck).
 """
 
 import argparse
@@ -84,7 +84,10 @@ def main():
     ap.add_argument("--hci", type=int, default=0)
     ap.add_argument("--interval-ms", type=int, default=2000)
     ap.add_argument(
-        "--refresh", type=int, default=300, help="re-apply every N seconds; 0 = once"
+        "--refresh",
+        type=int,
+        default=60,
+        help="re-apply every N seconds (a controller reset clears it); 0 = once",
     )
     args = ap.parse_args()
 
