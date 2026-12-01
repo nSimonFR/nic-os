@@ -49,6 +49,33 @@ in
       };
     };
 
+    # One job per queue. The defaults run up to 5 at once; with beast's ML back the
+    # backlog (faces, CLIP embeddings, thumbnails) hit the 4 GB Pi all at once and the
+    # watchdog reset it five times on 2026-12-01 (psi-oom stopping immich-server, the
+    # stop hanging under thrash). Slower, but it finishes. Every key of the 3.4 schema.
+    settings.job =
+      lib.genAttrs
+        [
+          "backgroundTask"
+          "editor"
+          "faceDetection"
+          "integrityCheck"
+          "library"
+          "metadataExtraction"
+          "migration"
+          "notifications"
+          "ocr"
+          "search"
+          "sidecar"
+          "smartSearch"
+          "thumbnailGeneration"
+          "videoConversion"
+          "workflow"
+        ]
+        (_: {
+          concurrency = 1;
+        });
+
     # SSO through Pocket ID (hosts/rpi5/security/pocket-id.nix). The first
     # OAuth login links the Immich account with the same email; nobody new is
     # created. Password login stays on as the fallback.
