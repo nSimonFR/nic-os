@@ -78,14 +78,23 @@ class Agent:
     def call(self, method, path, payload=None):
         return self.session.vault._call(method, path, self.session.token, payload)
 
-    def enc(self, text):
+    def item_key(self, cipher):
+        """Clients that re-save an item give it its own key (wrapped by the org
+        key); its fields are encrypted with that one, not the org key."""
+        if not (cipher or {}).get("key"):
+            return self.key
+        return bwcrypto.decrypt(cipher["key"], *bwcrypto.split(self.key))
+
+    def enc(self, text, key=None):
         return (
-            bwcrypto.encrypt(text.encode(), *bwcrypto.split(self.key)) if text else None
+            bwcrypto.encrypt(text.encode(), *bwcrypto.split(key or self.key))
+            if text
+            else None
         )
 
-    def dec(self, encstring):
+    def dec(self, encstring, cipher=None):
         return (
-            bwcrypto.decrypt(encstring, *bwcrypto.split(self.key)).decode()
+            bwcrypto.decrypt(encstring, *bwcrypto.split(self.item_key(cipher))).decode()
             if encstring
             else None
         )
@@ -100,7 +109,7 @@ class Agent:
 
 
 def add(agent, item, update, dry_run, log):
-    found = [c for c in agent.items() if agent.dec(c["name"]) == item["name"]]
+    found = [c for c in agent.items() if agent.dec(c["name"], c) == item["name"]]
     if len(found) > 1:
         raise VaultError(
             f"{len(found)} items are named {item['name']!r}; fix it in the web vault"
@@ -113,28 +122,30 @@ def add(agent, item, update, dry_run, log):
         return None, 3
     history = list((old or {}).get("passwordHistory") or [])
     old_pw = ((old or {}).get("login") or {}).get("password")
-    if old_pw and agent.dec(old_pw) != item["password"]:
+    if old_pw and agent.dec(old_pw, old) != item["password"]:
         now = (
             datetime.now(timezone.utc)
             .isoformat(timespec="milliseconds")
             .replace("+00:00", "Z")
         )
         history.append({"password": old_pw, "lastUsedDate": now})
+    key = agent.item_key(old)
     body = {
         "type": 1,
         "organizationId": agent.org_id,
         "encryptedFor": agent.user_id,
-        "name": agent.enc(item["name"]),
-        "notes": agent.enc(item["notes"]),
+        "key": (old or {}).get("key"),
+        "name": agent.enc(item["name"], key),
+        "notes": agent.enc(item["notes"], key),
         "favorite": False,
         "reprompt": 0,
         "passwordHistory": history or None,
         "login": {
-            "username": agent.enc(item["username"]),
-            "password": agent.enc(item["password"]),
-            "uris": [{"uri": agent.enc(u), "match": None} for u in item["uris"]]
+            "username": agent.enc(item["username"], key),
+            "password": agent.enc(item["password"], key),
+            "uris": [{"uri": agent.enc(u, key), "match": None} for u in item["uris"]]
             or None,
-            "totp": agent.enc(item.get("totp")),
+            "totp": agent.enc(item.get("totp"), key),
         },
     }
     action = "updated" if old else "created"
@@ -163,7 +174,7 @@ def purge(agent, name, dry_run, log):
         c
         for c in agent.sync.get("ciphers", [])
         if agent.collection_id in (c.get("collectionIds") or [])
-        and agent.dec(c["name"]) == name
+        and agent.dec(c["name"], c) == name
     ]
     if any(not c.get("deletedDate") for c in named):
         log(f"{name!r} is still in the vault: delete it first")
@@ -182,10 +193,10 @@ def listing(agent):
     out = [
         {
             "id": c["id"],
-            "name": agent.dec(c["name"]),
-            "username": agent.dec((c.get("login") or {}).get("username")),
+            "name": agent.dec(c["name"], c),
+            "username": agent.dec((c.get("login") or {}).get("username"), c),
             "uris": [
-                agent.dec(u["uri"]) for u in (c.get("login") or {}).get("uris") or []
+                agent.dec(u["uri"], c) for u in (c.get("login") or {}).get("uris") or []
             ],
         }
         for c in agent.items()
