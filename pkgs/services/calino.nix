@@ -130,10 +130,12 @@ stdenv.mkDerivation (finalAttrs: {
     # sw.js caches EVERY same-origin 200 GET cache-first, forever — including
     # the `/feeds/*.ics` mirrors, so a webcal subscription froze at its first
     # SW-era fetch (TRUSK: no request reached nginx after 2026-09-29). Honour
-    # `no-store`; the CACHE_NAME bump makes `activate` purge the pinned copy.
-    # Prefix only: upstream bumps the name itself (v7 → v8 in 0.40.0).
+    # `no-store`. Since 0.43.0 the cache is `calino:<scope>:v1` and `activate`
+    # purges only legacy `calino-vN` caches at scope `/`; widen that to our old
+    # `nostore-calino-vN` name too, so the pinned pre-0.43 copy is dropped
+    # instead of lingering against the origin's storage quota.
     substituteInPlace public/sw.js \
-      --replace-fail "const CACHE_NAME = '" "const CACHE_NAME = 'nostore-" \
+      --replace-fail "/^calino-v\d+$/" "/^(nostore-)?calino-v\d+$/" \
       --replace-fail \
     "if (response.ok && response.status === 200 && response.type === 'basic') {" \
     "if (response.ok && response.status === 200 && response.type === 'basic' && !/no-store/i.test(response.headers.get('Cache-Control') || \"\")) {"
