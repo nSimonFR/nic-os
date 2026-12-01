@@ -142,7 +142,7 @@
     # Rev-pinned: a bump can need new python deps packaged in gramps-web-nix
     # (#438 broke main that way), so Renovate's digest PRs must pass `build rpi5`.
     gramps-web-nix = {
-      url = "github:nSimonFR/gramps-web-nix/cbb61b1618207f8f995a91ae9bedb3f880446ebf";
+      url = "github:nSimonFR/gramps-web-nix/e7f32a95b678a270da4f796c326a8afbedce701f";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
