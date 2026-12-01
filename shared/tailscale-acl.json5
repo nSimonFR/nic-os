@@ -106,6 +106,19 @@
 			"users":  ["autogroup:nonroot", "root"],
 		},
 		{
+			// beast -> rpi5, unattended. Tagging beast (see tagOwners) took it out of
+			// `autogroup:member`, so the `check` rule below no longer matched it as a
+			// source and beast could not SSH to rpi5 at all ("tailnet policy does not
+			// permit you to SSH to this node"). Agents on beast need it to run the
+			// rpi5-side half of a task (Immich API key, mac-sudo, hermes). Non-root
+			// only: root on rpi5 stays behind mac-sudo. dst is the owner's user, which
+			// covers rpi5 without tagging it (rpi5 must never be tagged, see tagOwners).
+			"action": "accept",
+			"src":    ["tag:beast"],
+			"dst":    ["nSimonFR@github"],
+			"users":  ["nsimon"],
+		},
+		{
 			// Everything else keeps the interactive check.
 			"action":      "check",
 			"src":         ["autogroup:member"],
