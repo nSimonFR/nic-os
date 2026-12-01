@@ -1,0 +1,3 @@
+name: send-guard
+version: 0.1.0
+description: "Asks Nico on Telegram before Hermes runs a tool that acts as him (send mail or messages, delete, share, book), except a calendar write with no attendees. The tool list comes from shared/aperture-send-tools.nix."

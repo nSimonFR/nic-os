@@ -1,3 +1,0 @@
-name: calendar-guard
-version: 0.1.0
-description: "Vetoes a Nextcloud calendar create/update that carries attendees: invitations go out as Nico, so only he sends them. Plain events pass without a Telegram approval."
