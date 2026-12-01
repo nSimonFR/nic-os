@@ -72,7 +72,6 @@ in
 
     kernelParams = [
       "mem_sleep_default=s2idle"
-      "nvidia.NVreg_PreserveVideoMemoryAllocations=0"
       "nvidia.NVreg_EnableGpuSuspend=1"
       "nvidia.NVreg_RegistryDwords=RMGpuTdr=0x7FFFFFFF" # Disable GPU TDR timeout (Star Citizen pipeline rebuild)
       "nvidia.NVreg_EnableGpuFirmware=0" # Disable GSP firmware (fixes Vulkan pipeline compile timeouts)
@@ -127,7 +126,8 @@ in
     "kernel.panic" = 10;
   };
 
-  # Suspend guard: the runtime watchdog above is incompatible with s2idle sleep.
+  # Sleep guard (hibernate too, via sleep.target): the runtime watchdog above
+  # is incompatible with sleep.
   # During s2idle PID 1 is frozen and stops petting /dev/watchdog0, so the SP5100
   # force-resets after 120s -- i.e. any suspend >2min = guaranteed reboot (this
   # bit us 2026-07-17). systemd owns the watchdog fd and does NOT disarm it on
@@ -347,28 +347,6 @@ in
     enable32Bit = true;
   };
 
-  # Boot entry for Warframe. The default profile disables GSP firmware + GPU TDR
-  # for Star Citizen; Warframe triggers an Xid 62 microcontroller HALT (~2min in,
-  # API/settings-independent) that GSP-off makes fatal and TDR-off makes an
-  # unrecoverable freeze. This entry reverts both to driver defaults (GSP on, TDR
-  # on) ONLY for this boot option — the default SC profile is unchanged.
-  # Select "NixOS (warframe)" at the systemd-boot menu for Warframe sessions.
-  specialisation.warframe.configuration = {
-    system.nixos.tags = [ "warframe" ];
-    boot.kernelParams = lib.mkForce [
-      "mem_sleep_default=s2idle"
-      "nvidia.NVreg_PreserveVideoMemoryAllocations=0"
-      "nvidia.NVreg_EnableGpuSuspend=1"
-      "nvidia-drm.modeset=1"
-      "nvidia-drm.fbdev=1"
-      "acpi_enforce_resources=lax"
-      "zswap.enabled=0"
-      "transparent_hugepage=always"
-      # dropped vs default: NVreg_EnableGpuFirmware=0 (GSP now ON)
-      # dropped vs default: RMGpuTdr=0x7FFFFFFF        (GPU TDR now ON)
-    ];
-  };
-
   hardware.nvidia = {
     open = false; # Proprietary modules: open modules have Vulkan pipeline compilation timeout bug (Xid 109)
     package = config.boot.kernelPackages.nvidiaPackages.production; # 595.112.07 on nixpkgs 26.05 (was 580.119.02; 590.x had the Vulkan pipeline timeout, 595 untested for Star Citizen). Flatpak games need the matching org.freedesktop.Platform.GL.nvidia-<version> runtime after a bump
@@ -376,10 +354,13 @@ in
     modesetting.enable = true;
     nvidiaSettings = true;
 
+    # Saves VRAM across hibernate (PreserveVideoMemoryAllocations=1 + the
+    # nvidia-{hibernate,resume} units). Dump to disk: /tmp would land in the image.
     powerManagement = {
-      enable = false;
+      enable = true;
       finegrained = false;
     };
+    moduleParams.nvidia.NVreg_TemporaryFilePath = "/var/tmp";
 
     # Enable explicit sync for better Wayland support (requires driver >= 560)
     # This helps with Xwayland applications like games
@@ -567,8 +548,19 @@ in
     ];
   };
 
-  # Disk swap disabled - using zram only for better performance
-  swapDevices = [ ];
+  # Hibernate target only: zram (priority 5) still takes normal swapping. The
+  # systemd initrd finds it through the HibernateLocation EFI variable, so no
+  # resume= / resume_offset is needed.
+  swapDevices = [
+    {
+      device = "/var/lib/swapfile";
+      size = 32 * 1024; # MiB, = RAM
+      priority = 0;
+    }
+  ];
+
+  # Power button hibernates (default: poweroff). WOL wakes it like a poweroff.
+  services.logind.settings.Login.HandlePowerKey = "hibernate";
 
   zramSwap = {
     memoryPercent = 100; # 32GB zram = ~64-96GB effective with compression
