@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Runs ON beast, fired by the transient timer beast-wake.sh armed. beast may only
-# be ON or OFF (suspend is disabled — see hosts/beast/configuration.nix), so a
-# wake expires as a real poweroff; if beast turns out to be in use this re-arms
+# Runs ON beast, fired by the transient timer beast-wake.sh armed. A wake expires
+# as a hibernate (WOL wakes it, and the session survives; poweroff if hibernate
+# is refused or fails); if beast turns out to be in use this re-arms
 # instead, since losing a rebuild or an ML job to a timer beats the idle draw it
 # is preventing. Lives in /run so it always matches the beast-wake that armed it
 # and a reboot clears guard and timer together.
@@ -50,5 +50,7 @@ if [ ${#busy[@]} -gt 0 ]; then
     --description='beast auto-poweroff (re-armed: in use)' "${BASH_SOURCE[0]}"
 fi
 
-echo 'beast-auto-poweroff: idle — powering off'
+echo 'beast-auto-poweroff: idle — hibernating'
+systemctl hibernate && exit 0
+echo 'beast-auto-poweroff: hibernate failed — powering off'
 exec systemctl poweroff

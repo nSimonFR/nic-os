@@ -58,7 +58,7 @@ in
   # --mode=block`, KeepAwake.ts), so hypridle's 60-min `systemctl hibernate` is
   # refused mid-thread. As a system service it has no login session, so polkit
   # only allows that lock interactively and T3 logged "Access denied" while beast
-  # suspended under a running thread (2026-11-30). Grant that one action to the
+  # suspended under a running thread (2026-11-30); the lock blocks hibernate too. Grant that one action to the
   # service's user; the lock ends 60 s after the last run.
   security.polkit.extraConfig = ''
     polkit.addRule(function(action, subject) {
