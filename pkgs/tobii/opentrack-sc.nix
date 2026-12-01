@@ -23,7 +23,7 @@
   pkg-config,
   procps,
   tobii-stream-engine,
-  xorg,
+  libxdmcp,
 }:
 
 let
@@ -109,7 +109,7 @@ stdenv.mkDerivation rec {
     aruco
     tobii-stream-engine
     eigen
-    xorg.libXdmcp
+    libxdmcp
     libevdev
     onnxruntime
     opencv4

@@ -6,7 +6,7 @@
 # (via the /tmp Unix domain socket for the shared WINEPREFIX), so the named
 # object is accessible from SC regardless of Flatpak isolation.
 #
-# Cross-compiled: call this with `pkgs.pkgsCross.mingwW64.callPackage`, passing
+# Cross-compiled: call this with `pkgs.pkgsCross.mingw-msvcrt-x86_64.callPackage`, passing
 # the NATIVE `writeText` so the C source derivation is a plain build-host file.
 # Consumer: pkgs/tobii/opentrack-sc.nix (replaces the stock NPClient64.dll).
 {

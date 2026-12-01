@@ -47,7 +47,7 @@
       less
       mosh
       nano
-      nixfmt-rfc-style
+      nixfmt
       # lowPrio so a package that vendors its own node (claude-code, hermes, …)
       # wins the profile collision instead of erroring. Originally added for
       # OpenClaw (retired — ADR 0001); kept because the hazard outlived it.
