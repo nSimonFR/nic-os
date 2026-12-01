@@ -150,13 +150,20 @@
 
   services.hyprpaper = {
     enable = true;
+    # hyprpaper 0.8 dropped `preload` and `wallpaper=mon,path`; it wants blocks.
     settings = {
       ipc = "on";
-      preload = [ "~/wallpaper.png" ];
-      wallpaper = [
-        "desc:LG Electronics 38GN950 008NTKFBE741,~/wallpaper.png"
-        "desc:Acer Technologies GN246HL LW3EE0058532,~/wallpaper.png"
-      ];
+      wallpaper =
+        map
+          (monitor: {
+            inherit monitor;
+            path = "/home/${username}/wallpaper.png";
+            fit_mode = "cover";
+          })
+          [
+            "desc:LG Electronics 38GN950 008NTKFBE741"
+            "desc:Acer Technologies GN246HL LW3EE0058532"
+          ];
     };
   };
 
