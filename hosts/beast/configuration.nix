@@ -806,10 +806,10 @@ in
     ];
     preStart = ''
       d=/home/nsimon/nic-os
-      runuser -u nsimon -- sh -c '
+      runuser -u nsimon -- ${pkgs.runtimeShell} -c '
         cd "$1" || exit 0
         [ "$(git branch --show-current)" = main ] && [ -z "$(git status --porcelain)" ] || exit 0
-        git pull --ff-only --quiet https://github.com/nSimonFR/nic-os.git main
+        ${pkgs.coreutils}/bin/timeout 120 git pull --ff-only --quiet https://github.com/nSimonFR/nic-os.git main
       ' sh "$d" || true
     '';
   };
