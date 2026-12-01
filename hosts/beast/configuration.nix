@@ -788,22 +788,13 @@ in
       "6"
     ];
   };
-  # ~/nic-os feeds Home Manager's out-of-store symlinks (Claude settings, CLAUDE.md):
-  # keep it on main. Fast-forward only, skipped when the tree is dirty or off main.
-  systemd.services.nixos-upgrade = {
-    path = [
-      pkgs.git
-      pkgs.util-linux
-    ];
-    preStart = ''
-      d=/home/nsimon/nic-os
-      runuser -u nsimon -- ${pkgs.runtimeShell} -c '
-        cd "$1" || exit 0
-        [ "$(git branch --show-current)" = main ] && [ -z "$(git status --porcelain)" ] || exit 0
-        ${pkgs.coreutils}/bin/timeout 120 git pull --ff-only --quiet https://github.com/nSimonFR/nic-os.git main
-      ' sh "$d" || true
-    '';
-  };
+  # ~/nic-os feeds Home Manager's out-of-store symlinks (Claude settings): follow main.
+  # --ff-only never loses local work; it just fails on a dirty or diverged tree.
+  systemd.services.nixos-upgrade.preStart = ''
+    ${pkgs.util-linux}/bin/runuser -u nsimon -- ${pkgs.coreutils}/bin/timeout 120 \
+      ${pkgs.git}/bin/git -C /home/nsimon/nic-os pull --ff-only --quiet \
+      https://github.com/nSimonFR/nic-os.git main || true
+  '';
   # Keep a rebuild from stealing frames from a running game.
   nix.daemonCPUSchedPolicy = "idle";
   nix.daemonIOSchedClass = "idle";
