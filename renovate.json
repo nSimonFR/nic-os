@@ -164,8 +164,8 @@
     {
       "description": "pkgs/ and hosts/ bumps: Renovate rewrites `version` via the regex manager, and postUpgradeTasks recomputes the fixed-output hashes beside it (scripts/nix-fix-hashes.py) before committing, so the bump and its hashes land as one commit. Needs the self-hosted runner (.github/workflows/renovate.yml) — the Mend app ignores postUpgradeTasks. Dependency-store hashes (pnpmDeps, vendorHash, cargoHash) are recomputed by building that one fixed-output derivation; the `hashes` check stays as the gate for anything the script still cannot speak for. The `src` half only holds because every fetcher under pkgs/ passes an explicit version-bearing `name` — see pkgs/README.md, 'Fixed-output names'.",
       "matchFileNames": [
-        "pkgs/**",
-        "hosts/**"
+        "pkgs/**/*.nix",
+        "hosts/**/*.nix"
       ],
       "postUpgradeTasks": {
         "commands": [
