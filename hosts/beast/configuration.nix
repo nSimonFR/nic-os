@@ -50,7 +50,7 @@ in
     ./piper-autoprofile.nix
     ./tobii-native.nix # Tobii Eye Tracker 5 native Linux (experimental)
     ./music-production.nix # Audacity + Graillon voice plugins for alfie
-    ./game-gpu-guard.nix # no ollama/Immich ML on the GPU while a game runs
+    ./game-gpu-guard.nix
     # Tailscale client configuration
     (import ../../shared/tailscale.nix {
       role = "client";
@@ -484,16 +484,15 @@ in
         start = toString (
           pkgs.writeShellScript "gamemode-start" ''
             ${pkgs.libnotify}/bin/notify-send 'GameMode started'
-            # game-gpu-guard.nix keeps ollama/Immich ML stopped while this flag
-            # exists and restarts them after the game. Stop now, not in ≤5 s.
-            touch "$XDG_RUNTIME_DIR/gamemode-active"
+            # Free VRAM for the game: stop the LLM and Immich ML services. Immich
+            # ML jobs the rpi5 dispatches queue in BullMQ and drain on end.
             ${pkgs.systemd}/bin/systemctl stop ollama immich-machine-learning || true
           ''
         );
         end = toString (
           pkgs.writeShellScript "gamemode-end" ''
             ${pkgs.libnotify}/bin/notify-send 'GameMode ended'
-            rm -f "$XDG_RUNTIME_DIR/gamemode-active"
+            ${pkgs.systemd}/bin/systemctl start ollama immich-machine-learning
           ''
         );
       };
