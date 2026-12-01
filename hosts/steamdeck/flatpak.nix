@@ -22,6 +22,8 @@
       # Media.
       "com.spotify.Client"
       "tv.plex.PlexHTPC"
+      # Voice chat.
+      "dev.vencord.Vesktop"
     ];
   };
 }
