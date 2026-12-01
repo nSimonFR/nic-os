@@ -32,8 +32,39 @@ let
       exec ${pkgs.beszel}/bin/beszel-agent
     '';
   };
+
+  label = "org.nix-community.home.beszel-agent";
+
+  # The agent can hang after a dropped WebSocket: process alive, no socket, no retry,
+  # nothing logged (2026-11-28). Restart it when the hub answers but it holds no connection.
+  watchdog = pkgs.writeShellApplication {
+    name = "beszel-agent-watchdog";
+    runtimeInputs = [ pkgs.curl ];
+    text = ''
+      pid=$(launchctl print "gui/$(id -u)/${label}" | awk '/^[[:space:]]*pid =/ { print $3 }')
+      [ -n "$pid" ] || exit 0 # not running: launchd is already restarting it
+      curl -fsS -m 10 -o /dev/null "https://${tailnetFqdn}:3000/api/health" || exit 0 # hub unreachable: nothing to join
+      connected() { /usr/sbin/lsof -nP -a -p "$pid" -iTCP -sTCP:ESTABLISHED > /dev/null; }
+      connected && exit 0
+      sleep 60 # the hub drops the socket every few minutes and the agent redials within seconds
+      connected && exit 0
+      echo "$(date '+%F %T') beszel-agent has no hub connection: restarting" >> "${logs}"
+      launchctl kickstart -k "gui/$(id -u)/${label}"
+    '';
+  };
 in
 {
+  launchd.agents.beszel-agent-watchdog = {
+    enable = true;
+    config = {
+      ProgramArguments = [ (lib.getExe watchdog) ];
+      StartInterval = 300;
+      ProcessType = "Background";
+      StandardOutPath = logs;
+      StandardErrorPath = logs;
+    };
+  };
+
   launchd.agents.beszel-agent = {
     enable = true;
     config = {
