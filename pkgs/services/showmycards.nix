@@ -41,13 +41,14 @@
 #
 #     go: go.mod requires go >= 1.26.5 (running go 1.26.4; GOTOOLCHAIN=local)
 #
-#   So postPatch rewrites the directive back to 1.26.4. Safe: 1.26.5 is a patch
-#   release, and Go patch releases add no language features — the directive is
-#   toolchain selection, not a source-compatibility gate. What we DON'T get is
-#   whatever stdlib fix landed in 1.26.5; that is unobtainable here regardless,
-#   since 1.26.4 is the nixpkgs ceiling and is what this host already runs.
-#   DROP THE go.mod REWRITE the moment nixpkgs ships go 1.26.5 — re-check with
-#   `nix eval --raw nixpkgs#go_1_26.version`.
+#   So postPatch rewrites any `go 1.26.N` directive to the toolchain's own
+#   version (`go.version`), and the grep after it fails the build if the line
+#   did not land (e.g. upstream moves to 1.27). Upstream has kept raising the
+#   patch level (1.26.5, then 1.26.11 at b9b322c while nixpkgs had 1.26.10), so
+#   a fixed-string rewrite broke on every bump. Safe: Go patch releases add no
+#   language features — the directive is toolchain selection, not a
+#   source-compatibility gate. What we DON'T get is whatever stdlib fix landed
+#   in the newer patch release, unobtainable here regardless.
 {
   lib,
   stdenv,
@@ -98,8 +99,8 @@ let
       substituteInPlace backend/services/bulk_data.go \
         --replace-fail 'Timeout: 30 * time.Minute' 'Timeout: 6 * time.Hour' \
         --replace-fail 'batch = append(batch, card)' 'if card.Lang != "en" && card.Lang != "fr" { continue }; batch = append(batch, card)'
-      substituteInPlace backend/go.mod \
-        --replace-fail 'go 1.26.5' 'go 1.26.4'
+      sed -i -E 's/^go 1\.26\.[0-9]+$/go ${go.version}/' backend/go.mod
+      grep -qx 'go ${go.version}' backend/go.mod
     '';
 
     # Upstream tests hit the network / fixtures; skip for the packaged build.
