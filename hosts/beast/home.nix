@@ -14,6 +14,16 @@
     ./audio.nix
   ];
 
+  # beast is a tagged tailnet node, so Tailscale SSH refuses it as a source
+  # for the untagged rpi5. Go over the LAN sshd with the agent key already in
+  # rpi5's nsimon authorized_keys.
+  programs.ssh.matchBlocks.rpi5 = {
+    hostname = "192.168.1.68";
+    user = "nsimon";
+    identityFile = "~/.ssh/ai_id_ed25519";
+    identitiesOnly = true;
+  };
+
   # Grant RSILauncher access to:
   # - /nix/store:ro  so Wine can load NPClient64.dll from its nix store path
   # - /run/current-system:ro  so Z:/run/current-system/sw/libexec/opentrack/ is reachable inside the sandbox
