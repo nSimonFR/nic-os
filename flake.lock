@@ -1735,11 +1735,11 @@
         "rust-overlay": "rust-overlay_3"
       },
       "locked": {
-        "lastModified": 1795463465,
-        "narHash": "sha256-gr2D38/4Uh3WzcN47qpOtF7MOh9kDGXyZJKib4hw49Y=",
+        "lastModified": 1796149653,
+        "narHash": "sha256-1YnU9XirrpoFSl3kJQQtYdsK+U1M4vCcHW7ALymqZg4=",
         "owner": "nSimonFR",
         "repo": "ryot-nix",
-        "rev": "d25137a3efbce08ad42cb09f5517edca06f9c0fd",
+        "rev": "7d491114be43b805832da3567fb49f8d9a09e5bf",
         "type": "github"
       },
       "original": {
@@ -1773,11 +1773,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795464343,
-        "narHash": "sha256-+bhqr4X5KLMCUheLcS1kJQQ1w31wZuG/sPaPJ7ZrVWc=",
+        "lastModified": 1796149647,
+        "narHash": "sha256-p8h/ZcAW1cyWtKoHseY3YdjWs8HFX7wWI8edJcu7nvs=",
         "owner": "nSimonFR",
         "repo": "sure-nix",
-        "rev": "3392ea8fdb50100e7900cf4b7033a29352cbe281",
+        "rev": "4b090b6cbaa6fbcf9e6f0c36c6347643662dbdf2",
         "type": "github"
       },
       "original": {
