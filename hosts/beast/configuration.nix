@@ -58,7 +58,6 @@ in
     ./beszel-agent.nix
     ./immich-ml.nix # native GPU-accelerated Immich machine-learning (CLIP) for the rpi5
     ./t3code.nix # T3 Connect node (stock upstream t3, linux-x64)
-    ./gpu-hang-reboot.nix # reboot when the GPU stays hung
   ];
 
   boot = {
@@ -117,6 +116,15 @@ in
   systemd.watchdog = {
     runtimeTime = "120s"; # pet every 60s; hard lockup resets after 120s
     rebootTime = "5min"; # stalled reboot force-resets after 5min
+  };
+
+  # A hung GPU leaves PID 1 alive, so the watchdog above never fires; the driver's
+  # nvidia-modeset thread then sits in D state (2026-11-30 23:59). Panic on a task
+  # stuck that long and reboot 10 s later (a panic skips the driver's shutdown).
+  boot.kernel.sysctl = {
+    "kernel.hung_task_timeout_secs" = 300;
+    "kernel.hung_task_panic" = 1;
+    "kernel.panic" = 10;
   };
 
   # Suspend guard: the runtime watchdog above is incompatible with s2idle sleep.
