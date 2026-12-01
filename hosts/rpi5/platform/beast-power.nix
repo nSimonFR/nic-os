@@ -1,8 +1,7 @@
-# beast power discipline. beast may only be ON or OFF — suspend is disabled in
-# hosts/beast/configuration.nix (s2idle freezes PID 1, the SP5100 watchdog
-# force-resets after 120s) and nothing on the box turns it off, so every wake is
+# beast power discipline. beast hibernates on its own only after 60 min without
+# input (hypridle), which a wake over ssh never gives, so a remote wake is
 # permanent until a human notices. Two halves, because discipline alone does not
-# hold: `beast-wake` arms a 1h self-expiring poweroff on beast, and
+# hold: `beast-wake` arms a 1h self-expiring hibernate on beast, and
 # `beast-idle-alert` pages every 4h for whatever bypassed it. The rpi5 owns both
 # — WOL is layer-2 only and this is the only box on beast's LAN, and a watcher
 # has to outlive what it watches.

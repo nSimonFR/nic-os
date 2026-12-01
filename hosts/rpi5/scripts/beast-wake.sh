@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Wake beast and arm a self-expiring poweroff on it. Runs from the rpi5 because
+# Wake beast and arm a self-expiring hibernate on it. Runs from the rpi5 because
 # WOL is layer-2 only and this is the only box on beast's LAN.
 #
-# beast may only be ON or OFF — hosts/beast/configuration.nix disables suspend
-# (s2idle freezes PID 1, so the SP5100 watchdog force-resets after 120s) and
-# nothing turns it off, so an unguarded wake lasts until a human notices: once
-# 2d20h, after a 3-minute nix eval. beast-auto-poweroff.sh re-arms rather than
-# powering off a beast that is in use, so a wake you keep using is never yanked.
+# beast is ON, hibernated or OFF; WOL wakes it from both (not from s2idle, which
+# it no longer uses). Its own hypridle hibernates only after 60 min without
+# input, and a wake over ssh never counts as input: once 2d20h after a 3-minute
+# nix eval. beast-auto-poweroff.sh re-arms rather than hibernating a beast that
+# is in use, so a wake you keep using is never yanked.
 #
 # Usage: beast-wake [--after <systemd span>] [--no-poweroff] [--cancel]
 # Env: BEAST_MAC / BEAST_HOST / BEAST_LAN_BROADCAST / BEAST_WAIT_SECS;
@@ -96,9 +96,9 @@ ssh_beast "sudo tee $guard > /dev/null && sudo chmod 0755 $guard" <"$BEAST_AUTOP
   }
 disarm
 ssh_beast "sudo systemd-run --collect --on-active=$after --unit=beast-auto-poweroff-\$(date +%s) \
-    --setenv=BEAST_POWEROFF_AFTER=$after --description='beast auto-poweroff (beast-wake)' $guard" >/dev/null 2>&1 ||
+    --setenv=BEAST_POWEROFF_AFTER=$after --description='beast auto-hibernate (beast-wake)' $guard" >/dev/null 2>&1 ||
   {
     echo "beast-wake: FAILED to arm — $unguarded" >&2
     exit 1
   }
-echo "beast-wake: armed — $BEAST_HOST powers off in $after unless in use ('beast-wake --cancel' keeps it up)"
+echo "beast-wake: armed — $BEAST_HOST hibernates in $after unless in use ('beast-wake --cancel' keeps it up)"
