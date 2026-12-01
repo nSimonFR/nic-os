@@ -7,7 +7,7 @@
 #
 # beast is off unless woken: `beast-wake` from the rpi5 (ADR 0012). Its
 # auto-poweroff re-arms while `t3-live-threads` reports a live thread, and T3's
-# own sleep lock (polkit rule below) keeps hypridle from suspending it, so a
+# own sleep lock (polkit rule below) keeps hypridle from hibernating it, so a
 # running thread is cut off by neither.
 #
 # Sign-in and link state live in ~/.t3/userdata, set up once by hand on beast:
@@ -55,7 +55,7 @@ in
   ];
 
   # T3 holds a logind sleep lock while agents work (`systemd-inhibit --what=sleep
-  # --mode=block`, KeepAwake.ts), so hypridle's 60-min `systemctl suspend` is
+  # --mode=block`, KeepAwake.ts), so hypridle's 60-min `systemctl hibernate` is
   # refused mid-thread. As a system service it has no login session, so polkit
   # only allows that lock interactively and T3 logged "Access denied" while beast
   # suspended under a running thread (2026-11-30). Grant that one action to the
