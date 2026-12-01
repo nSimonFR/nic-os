@@ -34,3 +34,15 @@ missing. On a new or reinstalled Deck, or after replacing that key:
    AC, or `ssh steamdeck home-manager switch --flake github:nSimonFR/nic-os#deck@steamdeck`.
 
 Until then the agent fails to start.
+
+## Find My tag (OpenHaystack)
+
+`findmy-advertise.py` makes the Deck broadcast a Find My offline-finding key, so Apple
+devices nearby relay its location (works while the Deck is awake: sleep stops the radio
+advertising; AC keeps it awake). `bootstrap.sh` installs `nic-findmy-advertise.service`;
+it starts once `~/.config/findmy/adv-key` exists (28-byte advertisement key, base64).
+Keep the key out of this public repo; the matching private key stays with whoever
+fetches reports (FindMy.py with an Apple account).
+
+Check: `systemctl status nic-findmy-advertise`; from another BLE host, scan for an
+Apple `12 19` manufacturer payload at the address the unit logs.

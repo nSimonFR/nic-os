@@ -95,9 +95,27 @@ sudo tee /etc/udev/rules.d/90-nic-ac-keepawake.rules >/dev/null <<'EOF'
 SUBSYSTEM=="power_supply", KERNEL=="ACAD", ATTR{online}=="1", RUN+="/usr/bin/systemctl --no-block start nic-ac-keepawake.service"
 SUBSYSTEM=="power_supply", KERNEL=="ACAD", ATTR{online}=="0", RUN+="/usr/bin/systemctl --no-block stop nic-ac-keepawake.service"
 EOF
+# 4b. Find My tag: broadcasts the key in ~/.config/findmy/adv-key (home.nix ships the
+#     script; no key, no start). Raw HCI needs root.
+sudo tee /etc/systemd/system/nic-findmy-advertise.service >/dev/null <<'EOF'
+[Unit]
+Description=Advertise the Deck as an OpenHaystack / Find My tag
+After=bluetooth.service
+ConditionPathExists=/home/deck/.config/findmy/adv-key
+ConditionPathExists=/home/deck/.local/share/nic-os/findmy-advertise.py
+
+[Service]
+ExecStart=/usr/bin/python3 /home/deck/.local/share/nic-os/findmy-advertise.py --key-file /home/deck/.config/findmy/adv-key
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target
+EOF
 sudo systemctl daemon-reload
 sudo udevadm control --reload
 sudo systemctl enable --now nic-ac-keepawake.service
+sudo systemctl enable nic-findmy-advertise.service
 
 # 5. Nix (Determinate's installer keeps /nix in /home, so it survives SteamOS updates),
 #    then Home Manager from nic-os.
