@@ -37,6 +37,8 @@
   # Plugins (Cursor, VS Code, Zed, Vim, browser ext, Claude Code hook) all
   # read this file. Editor-specific wiring lives in ./editors.nix.
   home.activation.wakatimeConfig = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    # The secret path expands $XDG_RUNTIME_DIR, unset when this runs at boot (set -u).
+    XDG_RUNTIME_DIR=''${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
     if [ -f "${config.nic.userSecrets.wakatime-cfg}" ]; then
       run install -m 600 "${config.nic.userSecrets.wakatime-cfg}" "$HOME/.wakatime.cfg"
     fi
