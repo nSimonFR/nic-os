@@ -1574,11 +1574,11 @@
         "nixpkgs-pnpm": "nixpkgs-pnpm"
       },
       "locked": {
-        "lastModified": 1795550174,
-        "narHash": "sha256-aC2u8VGyG7e6DZlBV+8nMiU/w7uaoqBKs6da/dfIH0s=",
+        "lastModified": 1796148336,
+        "narHash": "sha256-yXNYGk0Axnk49OA1pDXqeSOp6j8SLJaVFcJfL5PAmzA=",
         "owner": "nSimonFR",
         "repo": "reactive-resume-nix",
-        "rev": "7b9a462cd6130702d88f1c9c350728a41a349add",
+        "rev": "ab1292c3ed45f7d5275d633ca8b43395eec0d9ab",
         "type": "github"
       },
       "original": {
