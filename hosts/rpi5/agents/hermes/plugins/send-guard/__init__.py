@@ -43,6 +43,15 @@ def _verdict(name, args):
     return f"{tool} acts as Nico (sends, deletes, shares or books)."
 
 
+def _approve(reason):
+    # rule_key = the tool name: "always" then covers that tool only.
+    return {
+        "action": "approve",
+        "message": reason,
+        "rule_key": reason.split(":")[0].split(" ")[0],
+    }
+
+
 def guard(tool_name=None, args=None, **_):
     name = str(tool_name or "")
     # The model batches calls in a `tool_call` wrapper: judge what is inside.
@@ -51,12 +60,10 @@ def guard(tool_name=None, args=None, **_):
             if isinstance(call, dict):
                 reason = _verdict(call.get("name"), call.get("arguments"))
                 if reason:
-                    return {"action": "approve", "message": reason, "rule_key": reason.split(":")[0].split(" ")[0]}
+                    return _approve(reason)
         return None
     reason = _verdict(name, args)
-    if reason:
-        return {"action": "approve", "message": reason, "rule_key": reason.split(":")[0].split(" ")[0]}
-    return None
+    return _approve(reason) if reason else None
 
 
 def register(ctx):
