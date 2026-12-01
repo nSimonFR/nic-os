@@ -113,7 +113,7 @@
 			// mac-sudo.
 			"action": "accept",
 			"src":    ["tag:beast"],
-			"dst":    ["nSimonFR@github"],
+			"dst":    ["autogroup:member"],
 			"users":  ["nsimon"],
 		},
 		{
