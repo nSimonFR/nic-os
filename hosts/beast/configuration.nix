@@ -204,6 +204,10 @@ in
   # Hyprland (after exiting gamescope). She has no home-manager, so these are root-owned
   # symlinks recreated on each rebuild.
   systemd.tmpfiles.rules = [
+    # Nix fetcher/eval caches: drop entries unused for 14 days.
+    "e /root/.cache/nix - - - 14d"
+    "e /home/${username}/.cache/nix - - - 14d"
+    "e /home/alfie/.cache/nix - - - 14d"
     "L+ /home/alfie/.config/hypr/hyprland.conf - - - - ${./dotfiles/hypr/hyprland.conf}"
     "L+ /home/alfie/.config/rofi - - - - ${./dotfiles/rofi}"
     # Per-user Proton prefix root for alfie (see alfie-proton-prefixes service below).
@@ -755,6 +759,9 @@ in
   nixpkgs.config.permittedInsecurePackages = [ "electron-39.8.10" ];
 
   nix.settings = {
+    # GC during a build when free space drops under 30 GiB, up to 60 GiB free.
+    min-free = 30 * 1024 * 1024 * 1024;
+    max-free = 60 * 1024 * 1024 * 1024;
     # NOT [ "root" username ]: nix.settings.trusted-users already carries "root"
     # by default, so spelling it again rendered `trusted-users = root root nsimon`
     # into nix.conf. The rpi5 states only [ username ] and ends up with exactly
@@ -782,6 +789,10 @@ in
     flags = [
       "--refresh"
       "--accept-flake-config" # the flake's nsimon-nicos substituter
+      # Own profile (system-profiles/auto), so nix-gc can prune it hard and leave
+      # hand-run `nixos-rebuild` generations (profiles/system) alone.
+      "--profile-name"
+      "auto"
       # default parallelism OOM-killed the CUDA builds (2026-11-29)
       "--max-jobs"
       "1"
@@ -800,9 +811,18 @@ in
   nix.daemonCPUSchedPolicy = "idle";
   nix.daemonIOSchedClass = "idle";
 
-  # 171 GB of NVMe and a 15-generation boot menu — a month of roots is affordable
-  # here in a way it isn't on the Pi (7d, see hosts/rpi5/configuration.nix).
-  nix.gc.options = "--delete-older-than 30d";
+  # Generations from the auto-upgrade and Home Manager keep the last 3; generations
+  # from a hand-run `nixos-rebuild` (profiles/system), `nix profile` and `result`
+  # links are never deleted. Then a plain collect drops everything unreferenced.
+  nix.gc = {
+    dates = lib.mkForce "daily"; # common/nixos.nix: weekly
+    options = "";
+  };
+  systemd.services.nix-gc.preStart = ''
+    for p in /nix/var/nix/profiles/system-profiles/auto /home/*/.local/state/nix/profiles/home-manager; do
+      [ -e "$p" ] && ${config.nix.package}/bin/nix-env -p "$p" --delete-generations +3 || true
+    done
+  '';
 
   # Limit journal size to 200MB
   services.journald.extraConfig = ''
