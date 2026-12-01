@@ -58,6 +58,7 @@ in
     ./beszel-agent.nix
     ./immich-ml.nix # native GPU-accelerated Immich machine-learning (CLIP) for the rpi5
     ./t3code.nix # T3 Connect node (stock upstream t3, linux-x64)
+    ./gpu-hang-reboot.nix # reboot when the GPU stays hung
   ];
 
   boot = {
