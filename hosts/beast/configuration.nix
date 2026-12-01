@@ -53,7 +53,11 @@ in
     # Tailscale client configuration
     (import ../../shared/tailscale.nix {
       role = "client";
-      enableSSH = true;
+      # Plain OpenSSH, not Tailscale SSH: a tagged node can't be an SSH source
+      # for the user's own devices, and `check` needs a browser. The explicit
+      # =false is what lets `tailscale up` drop the pref it already holds.
+      enableSSH = false;
+      extraUpFlags = [ "--ssh=false" ];
     })
     ./beszel-agent.nix
     ./immich-ml.nix # native GPU-accelerated Immich machine-learning (CLIP) for the rpi5
@@ -171,6 +175,11 @@ in
   # Environment variables moved to hyprland.conf for Hyprland-specific setup
 
   users.users.${username} = {
+    # rpi5's own key (nsimon@rpi5-openclaw): beast-wake and the other rpi5 -> beast
+    # jobs log in with it.
+    openssh.authorizedKeys.keys = [
+      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIoO5ICofBCfox+M2Uz91qBRF794BwHhQJBL/9dSZahr nsimon@rpi5-openclaw"
+    ];
     extraGroups = [
       "wheel" # Enables 'sudo'
       "video"
