@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Wait for a PR to merge and for its rpi5 and nBookPro deploys to be live, then exit:
 # 0 = this PR's systems are active (or the Mac's is queued while it sleeps; each
-# host is checked locally, else over ssh, so it works from rpi5, the Mac or elsewhere),
+# host is checked locally, else over ssh; where ssh is refused the run result stands in),
 # 1 = closed unmerged / deploy failed / timed out.
 #
 # A T3 PR watch wakes on checks, reviews and conflicts but never on the merge or
@@ -91,14 +91,20 @@ on_pi() {
 activated() {
   on_pi "for g in /nix/var/nix/profiles/system-*-link; do [ \"\$(readlink -f \"\$g\")\" = $want ] && exit 0; done; exit 1" 2>/dev/null
 }
-until activated; do
-  tick "rpi5 still on $(on_pi 'readlink /run/current-system' 2>/dev/null || echo '?'), waiting for $want"
-done
-now=$(on_pi 'readlink /run/current-system' 2>/dev/null || true)
-if [ "$now" = "$want" ]; then
-  say "rpi5 live: /run/current-system = $want"
+if on_pi true 2>/dev/null; then
+  until activated; do
+    tick "rpi5 still on $(on_pi 'readlink /run/current-system' 2>/dev/null || echo '?'), waiting for $want"
+  done
+  now=$(on_pi 'readlink /run/current-system' 2>/dev/null || true)
+  if [ "$now" = "$want" ]; then
+    say "rpi5 live: /run/current-system = $want"
+  else
+    say "rpi5 activated $want, since replaced by ${now:-?}"
+  fi
 else
-  say "rpi5 activated $want, since replaced by ${now:-?}"
+  # Tagged nodes (beast) may not ssh to rpi5. Its Activate step waits for the agent,
+  # so a successful run already means the Pi activated $want.
+  say "rpi5 not reachable over ssh from here: the successful run stands in for /run/current-system"
 fi
 
 # The Mac's Cachix agent activates when the laptop is awake; asleep is not a failure.
@@ -119,7 +125,7 @@ mac_has() {
 }
 until mac_has; do
   if ! on_mac true 2>/dev/null; then
-    say "Mac unreachable (asleep?): $want_mac is queued for its Cachix agent"
+    say "Mac unreachable (asleep, or no ssh from here): $want_mac is queued for its Cachix agent"
     exit 0
   fi
   tick "Mac still on $(on_mac 'readlink /run/current-system' 2>/dev/null), waiting for $want_mac"
