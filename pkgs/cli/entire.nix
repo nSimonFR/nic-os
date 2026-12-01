@@ -16,7 +16,7 @@ let
     .${stdenv.hostPlatform.system};
 
   # renovate: datasource=github-releases depName=entireio/cli extractVersion=^v(?<version>.+)$
-  version = "0.13.4";
+  version = "0.13.5";
   # renovate: datasource=github-releases depName=entireio/entire-brain extractVersion=^v(?<version>.+)$
   brainVersion = "0.5.1";
   # renovate: datasource=github-releases depName=entireio/entire-graph extractVersion=^v(?<version>.+)$
@@ -28,8 +28,8 @@ let
     url = "https://github.com/entireio/cli/releases/download/v${version}/entire_${platform}.tar.gz";
     hash =
       {
-        linux_arm64 = "sha256-TXAjlPwymG0jo+DR435CaYmUQYWAvmJim66leOR2R+U=";
-        darwin_arm64 = "sha256-Grjpa1ltTs5A7PIXPVOFVnbuhZ0t/FwbRZFX4ZKxjJ4=";
+        linux_arm64 = "sha256-JfnvO/Xd1tWsC7iUEND2DbqUI5xjsOBGxguIIyA6a0k=";
+        darwin_arm64 = "sha256-gTLitf5MRE0EfG986kg69dd+XU/bam6hx86j5UfKI+E=";
       }
       .${platform};
   };
