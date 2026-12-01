@@ -1,16 +1,14 @@
 # Review gate: posts the `review-gate` status that ruleset `main` requires.
-# Green on the PR head when Nico approved that commit, or when CodeRabbit
-# approved an agent PR that stays small and away from protected paths
-# (.github/scripts/review_gate.py). auto-merge.yml has armed every PR, so
-# GitHub merges once this and the CI checks are green. Agent PRs it will not
-# pass get `needs-human`.
+# Green on the PR head when Nico approved that commit (.github/scripts/review_gate.py).
+# auto-merge.yml has armed every PR, so GitHub merges once this and the CI checks
+# are green.
 #
 # The ruleset accepts the status only from GitHub Actions (integration 15368):
 # no workflow a PR triggers may hold `statuses` or `checks` write, no job may be
 # named `review-gate`, and nSimonFR-ai's token must never get the `workflow` scope.
 #
-# pull_request_target (a new head starts pending), issue_comment, workflow_run of
-# review-signal.yml (a review or review comment changed) and the schedule (sweep) run
+# pull_request_target (a new head starts pending), workflow_run of
+# review-signal.yml (a review changed) and the schedule (sweep) run
 # this file from main. A dispatch runs it from the ref it names (dispatch with
 # `--ref main`); every trigger checks the script out from main.
 name: Review gate
@@ -19,9 +17,6 @@ on:
   pull_request_target:
     branches: [main]
     types: [opened, reopened, ready_for_review, synchronize]
-  # A comment can void CodeRabbit's approval. issue_comment runs from main.
-  issue_comment:
-    types: [created, edited]
   workflow_run:
     workflows: [Review signal]
     types: [completed]
@@ -31,20 +26,19 @@ on:
 
 permissions:
   contents: read
-  pull-requests: write
+  pull-requests: read
   statuses: write
 
 jobs:
   gate:
     runs-on: ubuntu-latest
-    # A review signal counts only when its job ran; a comment only on a PR.
+    # A review signal counts only when its job ran.
     # Renovate's own new heads are skipped: this run's check lands on the head,
     # and a queued run another replaces ends `cancelled`, which Renovate counts
     # as red and so never automerges. Skipped counts as green. Renovate gets no
     # status until Nico approves anyway, and the other triggers still sweep it.
     if: >-
       (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success') &&
-      (github.event_name != 'issue_comment' || github.event.issue.pull_request) &&
       (github.event_name != 'pull_request_target' || github.event.pull_request.user.login != 'nic-os-renovate[bot]')
     # Never cancel a running gate. A queued run that a newer one replaces loses
     # nothing: every run sweeps all open PRs.
@@ -61,38 +55,23 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          EVENT_PR: ${{ github.event.pull_request.number || github.event.issue.number }}
+          EVENT_PR: ${{ github.event.pull_request.number }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           list=$(gh api --paginate "repos/$REPO/pulls?state=open&base=main&per_page=100" --jq '.[].number') ||
             { echo "::error::Could not list the open PRs"; exit 1; }
           prs=$( { printf '%s\n' "$list"; [ -n "$EVENT_PR" ] && echo "$EVENT_PR"; } | sort -un)
           set -o pipefail
-          # Files come from the compare of two SHAs, so they describe the head in
-          # pr.json whatever is pushed meanwhile; reviews count only on that head.
-          # Comments and threads tell whether CodeRabbit's approval is its own.
+          # Reviews count only on the head in pr.json.
           # Returns 1 when a read fails, 2 when review_gate.py crashed (d.json then
           # holds the fail-closed decision: pending, nothing on Renovate's PRs).
-          # shellcheck disable=SC2016 # GraphQL variables, not shell ones
           decide() {
             gh api "repos/$REPO/pulls/$1" > pr.json || return 1
             seen=$(jq -r .head.sha pr.json)
-            gh api --paginate "repos/$REPO/compare/$(jq -r .base.sha pr.json)...$seen?per_page=100" \
-              --jq '.files' | jq -s . > files.json &&
-              gh api --paginate --slurp "repos/$REPO/pulls/$1/reviews" > reviews.json ||
-              return 1
-            # Unreadable comments or threads are null: they void only CodeRabbit's route.
-            { gh api --paginate "repos/$REPO/issues/$1/comments?per_page=100" --jq '.[] | {login: .user.login, body}' &&
-              gh api --paginate "repos/$REPO/pulls/$1/comments?per_page=100" --jq '.[] | {login: .user.login, body}'
-            } | jq -s . > comments.json || echo null > comments.json
-            gh api graphql -F owner="${REPO%/*}" -F name="${REPO#*/}" -F n="$1" -f query='
-              query($owner: String!, $name: String!, $n: Int!) { repository(owner: $owner, name: $name) {
-                pullRequest(number: $n) { reviewThreads(first: 100) { pageInfo { hasNextPage }
-                  nodes { isResolved resolvedBy { login } comments(first: 1) { nodes { author { login } } } } } } } }' \
-              --jq .data.repository.pullRequest.reviewThreads > threads.json || echo null > threads.json
-            python3 -I .github/scripts/review_gate.py pr.json files.json reviews.json comments.json threads.json > d.json &&
+            gh api --paginate --slurp "repos/$REPO/pulls/$1/reviews" > reviews.json || return 1
+            python3 -I .github/scripts/review_gate.py pr.json reviews.json > d.json &&
               return 0
-            jq '{ok:false, reasons:["review_gate.py failed"], label:"needs-human", head:.head.sha, crashed:true,
+            jq '{head:.head.sha, crashed:true,
                  state:(if .user.login == "nic-os-renovate[bot]" then null else "pending" end),
                  description:"The gate failed: Nico reviews"}' pr.json > d.json && return 2
             return 1
@@ -166,13 +145,6 @@ jobs:
                 { failed=1; continue; }
               posted=pending
             fi
-            # Labels from the decision. Only fixed values leave the JSON:
-            # filenames stay inside it.
-            case "$(jq -r '.label // ""' d.json)" in
-              needs-human) gh pr edit "$pr" --repo "$REPO" --add-label needs-human --remove-label auto-merge-eligible ;;
-              auto-merge-eligible) gh pr edit "$pr" --repo "$REPO" --add-label auto-merge-eligible --remove-label needs-human ;;
-              *) gh pr edit "$pr" --repo "$REPO" --remove-label needs-human --remove-label auto-merge-eligible ;;
-            esac || failed=1
-            jq -c --arg pr "$pr" --arg posted "$posted" '{pr: $pr, ok, label, state, posted: $posted, reasons}' d.json >> "$GITHUB_STEP_SUMMARY"
+            jq -c --arg pr "$pr" --arg posted "$posted" '{pr: $pr, state, posted: $posted}' d.json >> "$GITHUB_STEP_SUMMARY"
           done
           exit "$failed"
