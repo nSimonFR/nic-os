@@ -38,7 +38,7 @@ let
   # Tags are bare (`2.2.1`). The iOS app 2.2 needs a 2.2 server: older builds
   # 404 its /api/v1/sync-state and log its uploads as `hae_rest`.
   # renovate: datasource=github-releases depName=meltforce/FreeReps
-  version = "2.2.1";
+  version = "2.3.1";
 
   src = fetchFromGitHub {
     owner = "meltforce";
@@ -50,7 +50,7 @@ let
     # re-serves the OLD tree. See known_issue_nix_fod_hash_desync — that trap
     # shipped sure-0.7.3 as v0.7.2.
     name = "freereps-${version}-source";
-    hash = "sha256-m+o04DUa0cSNvbmnhWbYfy1ZocuhAdMa20dZJdYcR0U=";
+    hash = "sha256-gxPeYYSkRPcWXOpL9s1jJVwfaHjseXgnqDGAbP8xdPk=";
   };
 
   # React 19 + Vite 6 + Tailwind 4. Output is a plain directory of static
@@ -60,7 +60,7 @@ let
     inherit version src;
     sourceRoot = "${src.name}/server/web";
 
-    npmDepsHash = "sha256-wcTXEPJj9k2jDPkJyOcUbXRNbrakplep881LihDjNC8=";
+    npmDepsHash = "sha256-R/Zy4oDakmmRgBe0GyNzyloQXAmhcwkShrNKQ52/Y08=";
 
     nodejs = nodejs_22;
     npmBuildScript = "build"; # tsc -b && vite build
@@ -85,7 +85,7 @@ in
   inherit version src;
 
   modRoot = "server";
-  vendorHash = "sha256-oQO5XKYGKXkwEd0wNzMzY5PV92k475LDPkPaN/J1vdo=";
+  vendorHash = "sha256-9rA2eWK5ZxM4ksAfYu0nw3IAtiXqzcJ5Z2eSrDa+voo=";
 
   # cmd/freereps-upload is a dev helper for replaying exports by hand; the
   # server binary carries the MCP mode (-mcp) and the migrator (-migrate-only).
