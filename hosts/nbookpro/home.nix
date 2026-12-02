@@ -12,7 +12,7 @@
     ./mautrix-imessage.nix
     ./entire-brain.nix
     ./sudo-agent-forward.nix
-    ./agent-vault.nix
+    ../../home/agent-vault.nix
     ./rex.nix
     ./beszel-agent.nix
   ];
