@@ -2,7 +2,7 @@
 # Pi's own broadcaster.
 #
 # Tailnet : Tailscale Serve :6176 → 127.0.0.1:3176 (socket-activate proxy)
-#           → `findmy map` on 127.0.0.1:3177, asleep after 10 min.
+#           → `findmy map` on 127.0.0.1:3177, asleep after 1 h.
 #           The iPhone opens https://<tailnet>:6176/ in Safari (Add to Home Screen)
 #           and imports the *_devices.json once: the private keys stay in that
 #           browser; the Pi only relays Apple's encrypted reports.
@@ -52,7 +52,8 @@ in
     realUnit = "findmy-map.service";
     listen = [ "127.0.0.1:${toString proxyPort}" ];
     backend = "127.0.0.1:${toString backendPort}";
-    idleSec = 600;
+    # A cold start re-imports FindMy.py (8-90 s on the Pi's busy disk): stay warm an hour.
+    idleSec = 3600;
     readyProbe = {
       url = "http://127.0.0.1:${toString backendPort}/macless-haystack/";
       timeoutSec = 30;

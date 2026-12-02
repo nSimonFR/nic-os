@@ -207,9 +207,30 @@ def cmd_map(args) -> int:
     import http.server
     import webbrowser
 
-    acc = account(interactive=False)
+    check_adid()
+    if not ACCOUNT.exists():
+        die("not signed in to Apple: run `findmy login` first.")
     lock = threading.Lock()
     web = os.environ.get("FINDMY_WEB")
+    # Serve the page at once; FindMy.py takes 8-90 s to import on a busy Pi, so it
+    # loads in the background and the first fetch waits for it.
+    ready = threading.Event()
+    state: dict = {}
+
+    def warm() -> None:
+        try:
+            state["acc"] = account(interactive=False)
+        except BaseException as e:  # noqa: BLE001 - die() raises SystemExit
+            state["err"] = str(e)
+            print(
+                f"findmy: cannot load the Apple session: {e}",
+                file=sys.stderr,
+                flush=True,
+            )
+        finally:
+            ready.set()
+
+    threading.Thread(target=warm, daemon=True).start()
 
     class Handler(http.server.SimpleHTTPRequestHandler):
         def do_GET(self):
@@ -232,6 +253,10 @@ def cmd_map(args) -> int:
             except (ValueError, KeyError, TypeError):
                 self.send_error(400, "expected {ids, days}")
                 return
+            if not ready.wait(300) or "err" in state:
+                self.send_error(503, state.get("err", "still loading, try again"))
+                return
+            acc = state["acc"]
             try:
                 with lock:
                     raw = acc._evt_loop.run_until_complete(
