@@ -5,6 +5,7 @@
     ./agent-access.nix
     ./sudo-password.nix
     ./sudo-ssh-agent.nix
+    ./sudo-pocket-id.nix
     ./pocket-id.nix
     ./death-plan-switch.nix
     ./vaultwarden.nix

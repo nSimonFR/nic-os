@@ -23,12 +23,14 @@ let
 
   # sudo may admit nsimon only on the Unix password, never an empty one
   # (sudo-password.nix), optionally preceded by an SSH-agent signature checked
-  # against a root-owned key file (sudo-ssh-agent.nix); then pam_deny, with no
-  # session cache.
+  # against a root-owned key file (sudo-ssh-agent.nix) and a Pocket ID passkey
+  # approval run as root by pam_exec (sudo-pocket-id.nix); then pam_deny, with
+  # no session cache.
   sudoAuth = lib.filter (l: lib.hasPrefix "auth " l) (
     lib.splitString "\n" config.security.pam.services.sudo.text
   );
   rsshRule = "auth sufficient [^ ]*/libpam_rssh\\.so auth_key_file=/etc/ssh/sudo_keys/\\$ruser( #.*)?";
+  pocketRule = "auth sufficient [^ ]*/pam_exec\\.so quiet stdout seteuid [^ ]*-pam-sudo-pocket-id( #.*)?";
   unixRule = "auth sufficient [^ ]*/pam_unix\\.so likeauth try_first_pass( #.*)?";
   denyRule = "auth required [^ ]*/pam_deny\\.so( #.*)?";
   matches =
@@ -43,6 +45,12 @@ let
       ]
       || matches [
         rsshRule
+        unixRule
+        denyRule
+      ]
+      || matches [
+        rsshRule
+        pocketRule
         unixRule
         denyRule
       ]
@@ -123,7 +131,7 @@ in
         );
       message =
         "security-policy: nsimon must not be in wheel or a trusted nix user, and may be in "
-        + "a sudo rule only behind sudo-password.nix (and sudo-ssh-agent.nix) with no session cache.";
+        + "a sudo rule only behind sudo-password.nix (and sudo-ssh-agent.nix, sudo-pocket-id.nix) with no session cache.";
     }
   ];
 }

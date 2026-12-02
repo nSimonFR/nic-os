@@ -356,3 +356,14 @@ def test_update_without_allowed_groups_keeps_the_restriction(tmp_path):
     assert rc == 0
     assert calls(op)[2] == ("PUT", "/api/oidc/clients/immich")
     assert op.body_of(2)["isGroupRestricted"] is True
+
+
+def test_reauthentication_is_sent_and_updated_in_place(tmp_path):
+    hold(tmp_path)
+    plain = client(tmp_path)
+    c = client(tmp_path, requiresReauthentication=True)
+    rc, op, _ = run(tmp_path, [c], [OK, current(plain), OK, listed("sec-1")])
+    assert rc == 0
+    assert calls(op)[2] == ("PUT", "/api/oidc/clients/immich")
+    assert op.body_of(2)["requiresReauthentication"] is True
+    assert pic.desired(plain)["requiresReauthentication"] is False

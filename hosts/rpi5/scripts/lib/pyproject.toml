@@ -118,6 +118,8 @@ vault-agent = "nicos_scripts.vaultwarden.agents:main"
 security-drift = "nicos_scripts.security.drift:main"
 # After pocket-id: upsert nic.sso.clients, write each client secret (security/pocket-id.nix).
 pocket-id-clients = "nicos_scripts.security.pocket_id_clients:main"
+# pam_exec in sudo: wait for a Pocket ID passkey approval (security/sudo-pocket-id.nix).
+sudo-pocket-id = "nicos_scripts.security.sudo_pocket_id:main"
 # Every 2 min: earlyoom kills, one Telegram message per memory-pressure episode.
 earlyoom-alert = "nicos_scripts.monitoring.earlyoom_alert:main"
 # Long-running: kernel OOM kill on a sustained PSI memory stall.

@@ -51,6 +51,7 @@ let
         logoutCallbackURLs = c.logoutCallbackUrls;
         launchURL = c.launchUrl;
         inherit (c) allowedGroups;
+        requiresReauthentication = c.requireReauth;
         isPublic = c.public;
         pkceEnabled = c.pkce;
       }) config.nic.sso.clients
@@ -90,6 +91,11 @@ let
             is open to every user, and Pocket ID drops its (unused) groups on
             any update.
           '';
+        };
+        requireReauth = mkOption {
+          type = types.bool;
+          default = false;
+          description = "Ask for a fresh passkey on every authorization.";
         };
         pkce = mkOption {
           type = types.bool;

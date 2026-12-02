@@ -18,6 +18,9 @@ nothing, and Pocket ID drops them on any update). The flag is what Pocket ID che
 unrestricted client lets every user in whatever groups it lists, and any update
 that leaves the flag off clears those groups.
 
+`requiresReauthentication` makes the client ask for a fresh passkey on every
+authorization (the sudo client, security/sudo-pocket-id.nix).
+
 Clients that exist in Pocket ID but are not declared are left alone.
 """
 
@@ -95,6 +98,7 @@ def desired(c):
         "isPublic": c.get("isPublic", False),
         "pkceEnabled": c.get("pkceEnabled", False),
         "skipConsent": True,
+        "requiresReauthentication": c.get("requiresReauthentication", False),
     }
     if c.get("allowedGroups") is not None:
         want["isGroupRestricted"] = True
