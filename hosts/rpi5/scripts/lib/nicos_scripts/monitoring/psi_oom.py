@@ -26,6 +26,12 @@ once the trigger has stayed quiet for PSI_OOM_SHED_RESTORE_SEC. Without them
 the largest process was a T3 agent session (adj is ignored above 0): 4
 sessions SIGKILLed 2026-11-27 17:46-18:33, then a watchdog reset at 18:51.
 
+A unit shed again within twice that delay of its restore brought the stall
+back: its next restore waits twice as long, up to SHED_BACKOFF_MAX times.
+On 2026-12-02 immich-server was restored and re-stopped 3-5 minutes later,
+over and over. Units in PSI_OOM_SHED_ON_DEMAND (socket-activated) are not
+started again at all: their socket starts them when a request comes.
+
 Not sysrq f: it picks by oom_score, where T3's agents (adj 800) and
 ryot-sandboxd (adj 1000) outrank everything. On 2026-11-11 it killed sleep,
 bash and a 1 MiB ryot-sandboxd over and over until the watchdog reset.
@@ -58,6 +64,8 @@ RESPAWN_SEC = 600
 SHED_RESTORE_SEC = 900
 # How long a stopping unit that still has processes holds off the kill.
 SHED_STOP_GRACE_SEC = 30
+# Cap on the restore delay multiplier of a unit that keeps bringing the stall back.
+SHED_BACKOFF_MAX = 8
 # Start attempts per shed unit before it is left to its socket or the next boot.
 SHED_START_TRIES = 3
 DEFERRABLE_CGROUP = "/sys/fs/cgroup/system.slice/nix-daemon.service"
@@ -83,6 +91,7 @@ class Config:
     dry_run: bool = True
     last_resort: tuple = ()
     shed: tuple = ()
+    shed_on_demand: tuple = ()
     shed_restore_sec: int = SHED_RESTORE_SEC
 
     def __init__(self, **kw):
@@ -102,6 +111,7 @@ class Config:
             dry_run=env_str("PSI_OOM_DRY_RUN", "1", env) != "0",
             last_resort=tuple(env_str("PSI_OOM_LAST_RESORT", "", env).split()),
             shed=tuple(env_str("PSI_OOM_SHED", "", env).split()),
+            shed_on_demand=tuple(env_str("PSI_OOM_SHED_ON_DEMAND", "", env).split()),
             shed_restore_sec=env_int("PSI_OOM_SHED_RESTORE_SEC", SHED_RESTORE_SEC, env),
         )
 
@@ -239,6 +249,8 @@ class Guard:
         # started before the second are the ones still stopping
         self.stop_at = {}
         self.start_tries = {}  # unit -> failed start requests
+        self.restored = {}  # unit -> when it was last started again
+        self.backoff = {}  # unit -> restore delay multiplier
         self.last_action = float("-inf")
         self.last_stall = float("-inf")
         self.frozen = False
@@ -268,18 +280,32 @@ class Guard:
         if self.frozen and now - self.last_stall >= self.cfg.thaw_sec:
             self.thaw()
         # One at a time, so a restore that brings the stall back stops there.
-        if now - self.last_stall >= self.cfg.shed_restore_sec:
-            if not self.shed:
+        quiet = now - self.last_stall
+        if not self.shed:
+            if quiet >= self.cfg.shed_restore_sec:
                 self.stop_at.clear()
-            elif now - self.last_action >= self.cfg.cooldown_sec:
-                self.last_action = now
-                self.restore_one()
+            return
+        if now - self.last_action < self.cfg.cooldown_sec:
+            return
+        due = [u for u in reversed(self.shed) if quiet >= self.restore_after(u)]
+        if due:
+            self.last_action = now
+            self.restore_one(due[0], now)
 
-    def restore_one(self):
-        unit = self.shed.pop()
+    def restore_after(self, unit):
+        return self.cfg.shed_restore_sec * self.backoff.get(unit, 1)
+
+    def restore_one(self, unit=None, now=None):
+        unit = unit or self.shed[-1]
+        self.shed.remove(unit)
+        if unit in self.cfg.shed_on_demand:
+            self.stop_at.pop(unit, None)
+            self.log(f"stall over: {unit} left to its socket")
+            return
         if self.systemctl("start", unit):
             self.stop_at.pop(unit, None)
             self.start_tries.pop(unit, None)
+            self.restored[unit] = self.clock() if now is None else now
             self.log(f"stall over: started {unit} again")
             return
         tries = self.start_tries.get(unit, 0) + 1
@@ -342,8 +368,17 @@ class Guard:
             self.stop_at[unit] = (now, self.clock())
             if unit not in self.shed:
                 self.shed.append(unit)
+                self._back_off(unit, now)
             self.log(f"memory stall (full avg10={avg}): stopped {what}")
             return True
+
+    def _back_off(self, unit, now):
+        """Double the restore delay of a unit whose last restore brought the stall back."""
+        since = now - self.restored.pop(unit, float("-inf"))
+        if since < 2 * self.cfg.shed_restore_sec:
+            self.backoff[unit] = min(2 * self.backoff.get(unit, 1), SHED_BACKOFF_MAX)
+        else:
+            self.backoff.pop(unit, None)
 
     def thaw(self):
         self.deferrable.freeze(False)

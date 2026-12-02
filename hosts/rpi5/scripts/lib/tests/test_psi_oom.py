@@ -322,6 +322,9 @@ def test_config_shed():
     assert cfg.shed == ("a.service", "b.service")
     assert Config.from_env({}).shed == ()
     assert Config.from_env({"PSI_OOM_SHED_RESTORE_SEC": "60"}).shed_restore_sec == 60
+    assert Config.from_env({"PSI_OOM_SHED_ON_DEMAND": "a.service"}).shed_on_demand == (
+        "a.service",
+    )
 
 
 def test_pick_shed_sums_a_units_processes():
@@ -473,3 +476,50 @@ def test_dry_run_never_stops(logged):
     g.on_stall(100.0)
     assert (calls, kills, g.shed) == ([], [], [])
     assert "would stop immich-server.service" in lines[0]
+
+
+def test_restore_that_brings_the_stall_back_doubles_the_delay(logged):
+    lines, log = logged
+    procs = list(PROCS)
+    g, calls = shed_guard(log, procs, shed_restore_sec=900)
+    g.on_stall(100.0)
+    g.on_quiet(1000.0)
+    assert calls[-1] == ("start", "immich-server.service")
+    procs[:] = list(PROCS)  # back up, and the stall returns 3 min later
+    g.on_stall(1180.0)
+    assert g.backoff == {"immich-server.service": 2}
+    calls.clear()
+    g.on_quiet(1180.0 + 900)
+    assert calls == []  # now 1800 s
+    g.on_quiet(1180.0 + 1800)
+    assert calls == [("start", "immich-server.service")]
+
+
+def test_backoff_resets_after_a_long_quiet_restore(logged):
+    _, log = logged
+    procs = list(PROCS)
+    g, calls = shed_guard(log, procs, shed_restore_sec=900)
+    g.backoff["immich-server.service"] = 4
+    g.restored["immich-server.service"] = 0.0
+    g.on_stall(5000.0)  # restored long ago: not its fault
+    assert g.backoff == {}
+
+
+def test_backoff_is_capped(logged):
+    _, log = logged
+    g, _ = shed_guard(log, list(PROCS), shed_restore_sec=900)
+    g.backoff["immich-server.service"] = 8
+    g.restored["immich-server.service"] = 50.0
+    g.on_stall(100.0)
+    assert g.backoff["immich-server.service"] == 8
+
+
+def test_on_demand_unit_is_left_to_its_socket(logged):
+    lines, log = logged
+    g, calls = shed_guard(log, list(PROCS), shed_on_demand=("immich-server.service",))
+    g.on_stall(100.0)
+    calls.clear()
+    g.on_quiet(1010.0)
+    assert calls == []
+    assert (g.shed, g.stop_at) == ([], {})
+    assert "left to its socket" in lines[-1]
