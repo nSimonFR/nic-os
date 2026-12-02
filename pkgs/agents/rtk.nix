@@ -9,14 +9,16 @@
 # Build notes (verified against v0.51.0):
 #   - Pure-Rust crates.io deps; Cargo.lock has no git sources, so
 #     `cargoLock.lockFile` alone suffices (no outputHashes/vendorHash).
-#   - `rusqlite { features = ["bundled"] }` compiles SQLite's C via the `cc`
-#     crate — stdenv's compiler covers it; no system sqlite, no bindgen/libclang.
+#   - `rusqlite { features = ["bundled"] }`, but nixpkgs' cargo setup hook sets
+#     LIBSQLITE3_SYS_USE_PKG_CONFIG=1 (26.11), so it links the system sqlite.
 #   - `ureq` uses rustls → no OpenSSL.
 #   - rtk's release profile is `lto = true, codegen-units = 1` → a heavy compile.
 #     On the rpi5 build with `--max-jobs 1 -j1` (won't hit a binary cache).
 {
   lib,
   rustPlatform,
+  pkg-config,
+  sqlite,
   rtk-src,
 }:
 rustPlatform.buildRustPackage {
@@ -27,6 +29,9 @@ rustPlatform.buildRustPackage {
   src = rtk-src;
 
   cargoLock.lockFile = "${rtk-src}/Cargo.lock";
+
+  nativeBuildInputs = [ pkg-config ];
+  buildInputs = [ sqlite ];
 
   # Upstream's tests carry fixtures and shell out to real dev tools (git, cargo,
   # …) not present in the Nix sandbox; smoke-test the built binary instead.
