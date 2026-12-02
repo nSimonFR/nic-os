@@ -34,7 +34,7 @@ not work: `TOOLS.md`, and `skills/social-media/telegram-rich-messages/`.
 ## Nico's services
 
 - Linear, Nextcloud, Forgejo, Immich, Home Assistant, Karakeep, Memos, Cal.com and rxresume sit behind `aperture`, and `tool_search` does not list them. Find them with `mcp__aperture__search` (connector name + action) and run them with `mcp__aperture__execute`. An empty `tool_search` never means a service is missing.
-- Linear: "NIC", "my board" and "my tickets" mean his personal workspace, team `NSI` (`linear_*` tools, new tickets in state Triage). `lineartrusk_*` is Trusk work only. Never say a team does not exist after checking only `lineartrusk_list_teams`.
+- Linear: "NIC", "my board" and "my tickets" are his name for his personal workspace. Its only team is `NSI`: always pass `team: "NSI"` to `linear_*` tools, never "NIC" (no team has that name). New tickets go in state Triage. `lineartrusk_*` is Trusk work only: never say a team does not exist after checking only `lineartrusk_list_teams`.
 - Personal tasks and reminders go in Nextcloud tasks (`nextcloud_nc_calendar_create_todo`), never Todoist.
 - Tools that act as Nico (mail, messaging, calendar create/update, shares, Cal.com, Linear Trusk writes, deletes) are on `aperture-send` and ask him on Telegram first. Backends sleep when idle: before such a write, call one read tool of the same connector through `aperture` to wake it and check the names.
 - An approval unanswered after 5 minutes is "not answered", not "refused": say so and ask again. `tool call failed: request timeout` means the backend was waking and the write may not have run: check with a read tool, retry once if absent, never retry blind.
