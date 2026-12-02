@@ -28,7 +28,7 @@ make_dirs() {
 adopt() {
   local name=$1 a
   shift
-  [ -e "$by_user/.adopted/$name" ] && return
+  if [ -e "$by_user/.adopted/$name" ]; then return; fi
   for a in "${ACCOUNTS[@]}"; do
     "$@" "$by_user/$a"
   done
@@ -52,13 +52,13 @@ copy_retroarch() {
 copy_gci() {
   local id=$1 dest=$2 f
   for f in "$dolphin"/GC/*/"Card A"/*-"${id:0:4}"-*.gci; do
-    [ -f "$f" ] && cp -n "$f" "$dest/dolphin/gc/$id/"
+    if [ -f "$f" ]; then cp -n "$f" "$dest/dolphin/gc/$id/"; fi
   done
 }
 
 copy_wii() {
   local src=$1 dest=$2
-  [ -z "$(ls -A "$dest")" ] && cp -a "$src/." "$dest/"
+  if [ -z "$(ls -A "$dest")" ]; then cp -a "$src/." "$dest/"; fi
 }
 
 # key = "value" lines (RetroArch .cfg, Dolphin game .ini under [Core]).
