@@ -21,6 +21,11 @@ in
       default = 0;
       description = "Bluetooth controller index (hciN).";
     };
+    keyOwner = lib.mkOption {
+      type = lib.types.str;
+      default = "root";
+      description = "Owner of the key's directory; the key is broadcast in clear, so a user may own it.";
+    };
     keyFile = lib.mkOption {
       type = lib.types.str;
       default = "/var/lib/findmy-advertise/adv-key";
@@ -31,7 +36,13 @@ in
   config = lib.mkIf cfg.enable {
     hardware.bluetooth.enable = lib.mkDefault true;
 
-    systemd.tmpfiles.rules = [ "d /var/lib/findmy-advertise 0755 root root -" ];
+    systemd.tmpfiles.rules = [ "d /var/lib/findmy-advertise 0755 ${cfg.keyOwner} root -" ];
+
+    # Starts the broadcaster as soon as the key is put in place, without a reboot.
+    systemd.paths.findmy-advertise = {
+      wantedBy = [ "multi-user.target" ];
+      pathConfig.PathExists = cfg.keyFile;
+    };
 
     systemd.services.findmy-advertise = {
       description = "Find My (OpenHaystack) advertisement";

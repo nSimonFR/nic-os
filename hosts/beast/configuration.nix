@@ -152,7 +152,10 @@ in
   # ExecStart runs before sleep.target is reached; ExecStop runs when it's torn
   # down on resume (StopWhenUnneeded + WantedBy=sleep.target). The 120000000us
   # re-arm value must stay in sync with systemd.settings.Manager.RuntimeWatchdogSec above.
-  nic.findmyAdvertise.enable = true;
+  nic.findmyAdvertise = {
+    enable = true;
+    keyOwner = username;
+  };
 
   systemd.services.watchdog-sleep-guard = {
     description = "Disarm HW watchdog across sleep, re-arm on resume";
