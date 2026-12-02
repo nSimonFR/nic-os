@@ -27,28 +27,18 @@ let
     exec ${lib.getExe pkgs.aperture-codemode}
   '';
 
-  # Code Mode limited to messaging_send_message: every `execute` is a send, so the `ask`
-  # rule and the PreToolUse hook in claude-settings.json show its code (room and text) before
-  # anything goes out; the hook covers bypassPermissions, which skips the rule.
-  # The `aperture` server above keeps the send tools hidden.
-  apertureSend = pkgs.writeShellScriptBin "aperture-send" ''
-    export APERTURE_MCP_URL=${apertureUrl}/v1/mcp
-    export CODEMODE_INCLUDE=messaging_send_message
-    exec ${lib.getExe pkgs.aperture-codemode}
-  '';
 in
 {
   # Miro and GitHub come from the claude.ai connectors.
   programs.claude-code.mcpServers = {
     # Every MCP server, aggregated by Aperture (the `connectors` list in
     # hosts/rpi5/agents/aperture-sync.nix); access is by tailnet identity.
+    # Plus a messaging_send_message tool (outside `execute`) for Claude alone: the
+    # PreToolUse hook in claude-settings.json asks Nico with the room and text first.
     aperture = {
       type = "stdio";
       command = lib.getExe apertureCodemode;
-    };
-    aperture-send = {
-      type = "stdio";
-      command = lib.getExe apertureSend;
+      env.CODEMODE_SEND_MESSAGE = "1";
     };
   };
 
