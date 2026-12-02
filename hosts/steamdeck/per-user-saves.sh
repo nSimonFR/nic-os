@@ -1,0 +1,115 @@
+# shellcheck shell=bash disable=SC2154
+# Gives each Steam account its own saves for the games listed in per-user-saves.nix,
+# which sets ACCOUNTS, RETROARCH, GAMECUBE and WII before this file.
+# Saves live in ~/Emulation/saves/by-user/<account>/ (Decky Cloud Save syncs it);
+# emulators reach them through $active, a link to the logged-in account's folder.
+by_user="$HOME/Emulation/saves/by-user"
+state="${XDG_STATE_HOME:-$HOME/.local/state}/nic-per-user-saves"
+active="$state/active"
+retroarch_cfg="$HOME/.var/app/org.libretro.RetroArch/config/retroarch/config"
+retroarch_saves="$HOME/Emulation/saves/retroarch"
+dolphin="$HOME/.var/app/org.DolphinEmu.dolphin-emu/data/dolphin-emu"
+
+# Steam rewrites registry.vdf at login; AutoLoginUser is the account now signed in.
+account=$(sed -n 's/^[[:space:]]*"AutoLoginUser"[[:space:]]*"\([A-Za-z0-9_.-]*\)".*/\1/p' \
+  "$HOME/.steam/registry.vdf" 2>/dev/null | head -n 1)
+account=${account:-${ACCOUNTS[0]}}
+
+wii_hex() { printf '%s' "${1:0:4}" | od -An -tx1 | tr -d ' \n'; }
+
+make_dirs() {
+  local dir=$1 id
+  mkdir -p "$dir/retroarch/saves" "$dir/retroarch/states"
+  for id in "${GAMECUBE[@]}"; do mkdir -p "$dir/dolphin/gc/$id"; done
+  for id in "${WII[@]}"; do mkdir -p "$dir/dolphin/wii/$(wii_hex "$id")"; done
+}
+
+# Copies shared saves made before the split to every account, once.
+adopt() {
+  local name=$1 a
+  shift
+  [ -e "$by_user/.adopted/$name" ] && return
+  for a in "${ACCOUNTS[@]}"; do
+    "$@" "$by_user/$a"
+  done
+  mkdir -p "$by_user/.adopted"
+  touch "$by_user/.adopted/$name"
+}
+
+copy_retroarch() {
+  local rom=$1 dest=$2 f
+  for f in "$retroarch_saves/saves/$rom.srm" "$retroarch_saves/states/$rom".state*; do
+    # A stale auto state would roll the copied in-game save back on load.
+    case $f in *.state.auto | *.state.auto.png) continue ;; esac
+    [ -f "$f" ] || continue
+    case $f in
+    *.srm) cp -n "$f" "$dest/retroarch/saves/" ;;
+    *) cp -n "$f" "$dest/retroarch/states/" ;;
+    esac
+  done
+}
+
+copy_gci() {
+  local id=$1 dest=$2 f
+  for f in "$dolphin"/GC/*/"Card A"/*-"${id:0:4}"-*.gci; do
+    [ -f "$f" ] && cp -n "$f" "$dest/dolphin/gc/$id/"
+  done
+}
+
+copy_wii() {
+  local src=$1 dest=$2
+  [ -z "$(ls -A "$dest")" ] && cp -a "$src/." "$dest/"
+}
+
+# key = "value" lines (RetroArch .cfg, Dolphin game .ini under [Core]).
+set_key() {
+  local file=$1 key=$2 value=$3 header=$4
+  mkdir -p "$(dirname "$file")"
+  if grep -q "^$key = " "$file" 2>/dev/null; then
+    sed -i "s|^$key = .*|$key = $value|" "$file"
+  else
+    printf '%s%s = %s\n' "$header" "$key" "$value" >>"$file"
+  fi
+}
+
+for a in "${ACCOUNTS[@]}" "$account"; do make_dirs "$by_user/$a"; done
+
+mkdir -p "$state"
+if [ "$(readlink "$active")" != "$by_user/$account" ]; then
+  ln -sfn "$by_user/$account" "$active.tmp"
+  mv -Tf "$active.tmp" "$active"
+  echo "saves now follow Steam account $account"
+fi
+
+# Wiring a game's saves while its emulator runs would pull them from under it.
+if pgrep -x retroarch >/dev/null; then
+  echo "RetroArch running: setup skipped"
+else
+  for entry in "${RETROARCH[@]}"; do
+    core=${entry%%/*} rom=${entry#*/}
+    adopt "retroarch-$rom" copy_retroarch "$rom"
+    cfg="$retroarch_cfg/$core/$rom.cfg"
+    set_key "$cfg" savefile_directory "\"$active/retroarch/saves\"" ""
+    set_key "$cfg" savestate_directory "\"$active/retroarch/states\"" ""
+  done
+fi
+
+if pgrep -x dolphin-emu >/dev/null; then
+  echo "Dolphin running: setup skipped"
+else
+  for id in "${GAMECUBE[@]}"; do
+    adopt "gc-$id" copy_gci "$id"
+    set_key "$dolphin/GameSettings/$id.ini" GCIFolderAPathOverride "$active/dolphin/gc/$id" $'[Core]\n'
+  done
+  for id in "${WII[@]}"; do
+    hex=$(wii_hex "$id")
+    live="$dolphin/Wii/title/00010000/$hex/data"
+    if [ -d "$live" ] && [ ! -L "$live" ]; then
+      adopt "wii-$id" copy_wii "$live"
+      mkdir -p "$by_user/.pre-split"
+      mv "$live" "$by_user/.pre-split/wii-$id"
+    fi
+    mkdir -p "$(dirname "$live")"
+    ln -sfn "$active/dolphin/wii/$hex" "$live"
+  done
+fi
