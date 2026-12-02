@@ -785,18 +785,21 @@ in
     # into nix.conf. The rpi5 states only [ username ] and ends up with exactly
     # the same effective set — the two hosts never actually diverged here.
     trusted-users = [ username ];
+    # nixos-cuda: the CUDA team's cache (cache.nixos.org has no unfree CUDA builds).
     substituters = [
       "https://nix-citizen.cachix.org"
+      "https://cache.nixos-cuda.org"
     ];
     trusted-public-keys = [
       "nix-citizen.cachix.org-1:lPMkWc2X8XD4/7YPEEwXKKBg+SVbYTVrAaLA2wQTKCo="
+      "cache.nixos-cuda.org:74DUi4Ye579gUqzH4ziL9IyiJBlDpMRn9MBN8oNan9M="
     ];
     download-buffer-size = 536870912;
   };
 
   # Builds follow main: the timer fetches the flake, builds and switches the system
-  # together with Home Manager (a NixOS module here). Unchanged CUDA outputs come
-  # from the local store; a bump of the ollama pin recompiles them (hours).
+  # together with Home Manager (a NixOS module here). CUDA outputs come from
+  # cache.nixos-cuda.org; a miss (e.g. an odd ollama pin) compiles here (hours).
   system.autoUpgrade = {
     enable = true;
     flake = "github:nSimonFR/nic-os#BeAsT";
