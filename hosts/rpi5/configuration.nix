@@ -98,9 +98,21 @@ let
   };
 in
 {
-  # nixos-raspberrypi's kernel (built on its own 26.05 nixpkgs, cached) lacks
-  # `buildDTBs`, the 26.11 default for this option (nvmd/nixos-raspberrypi#201).
-  hardware.deviceTree.enable = true;
+  # nixos-raspberrypi builds its (cached) kernel on 26.05 nixpkgs, which lacks the
+  # `buildDTBs` and `target` attributes 26.11 modules read (nvmd/nixos-raspberrypi#201).
+  # Add them as passthru with 26.05's values: the kernel derivation is unchanged.
+  boot.kernelPackages =
+    nixos-raspberrypi.packages.${pkgs.stdenv.hostPlatform.system}.linuxPackages_rpi5.extend
+      (
+        _: super: {
+          kernel = super.kernel.overrideAttrs (old: {
+            passthru = old.passthru or { } // {
+              target = "Image";
+              buildDTBs = true;
+            };
+          });
+        }
+      );
   # Override the bootloader installer (nixos-raspberrypi sets mkOverride 60;
   # mkForce = priority 50 wins) with the patched version built above.
   system.build.installBootLoader = lib.mkForce "${patchedBootloader} -g ${toString rpiCfg.configurationLimit} -f ${rpiCfg.firmwarePath} -c";
