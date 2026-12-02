@@ -570,6 +570,9 @@ in
       RestartSec = 5;
       # Python runtime plus a headless Chromium (~500-700MB) when browsing.
       MemoryMax = "2G";
+      # An OOM kill of Chromium must not stop the gateway (the user manager's
+      # default OOMPolicy is stop; platform/memory.nix sets the system one).
+      OOMPolicy = "continue";
     };
     # Hermes is the sole Telegram agent (PicoClaw retired), so always autostart.
     Install.WantedBy = [ "default.target" ];
