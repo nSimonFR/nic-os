@@ -1,13 +1,21 @@
 # No ollama/Immich ML on the GPU while a Steam game runs, gamemoderun or not
-# (2026-12-01: PEAK + an ollama load → Xid 62, wedged GPU). Restarted 2 min after.
+# (2026-12-01: PEAK + an ollama load → Xid 62, wedged GPU). They refuse to start
+# during a game, are stopped within 5 s of one starting, restarted 2 min after.
 { pkgs, ... }:
+let
+  gaming = pkgs.writeShellScript "gaming" "${pkgs.procps}/bin/pgrep -f 'SteamLaunch AppId=' >/dev/null";
+  # `+`: outside the unit sandbox (ProtectProc hides other users' processes).
+  noGame.serviceConfig.ExecCondition = "+${pkgs.writeShellScript "no-game" "! ${gaming}"}";
+in
 {
+  systemd.services.ollama = noGame;
+  systemd.services.immich-machine-learning = noGame;
+
   systemd.services.game-gpu-guard = {
     wantedBy = [ "multi-user.target" ];
-    path = [ pkgs.procps ];
     script = ''
       while sleep 5; do
-        if pgrep -f 'SteamLaunch AppId=' >/dev/null; then
+        if ${gaming}; then
           systemctl stop ollama immich-machine-learning
           last=$SECONDS
         elif [ -n "$last" ] && ((SECONDS - last >= 120)); then
