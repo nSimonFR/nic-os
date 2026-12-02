@@ -49,3 +49,22 @@ unknown accessory travelling with them.
 
 Check: `systemctl status nic-findmy-advertise`; from another BLE host, scan for an
 Apple `12 19` manufacturer payload at the address the unit logs.
+
+## Per-account saves
+
+Single-player emulated games (list in `per-user-saves.nix`) keep one save per Steam
+account; party games (Mario Kart Wii, Mario Party 6, Melee, Wii Sports, NSMB Wii) stay
+shared. Saves live in `~/Emulation/saves/by-user/<AccountName>/`, which Decky Cloud
+Save syncs. `~/.local/state/nic-per-user-saves/active` links to the logged-in
+account's folder, and the emulators reach the saves through it:
+
+- RetroArch: per-game override `config/<core>/<rom>.cfg` sets the save and state dirs;
+- Dolphin GameCube: per-game `GameSettings/<ID>.ini` sets `GCIFolderAPathOverride`;
+- Dolphin Wii: `Wii/title/00010000/<hex ID>/data` is a link.
+
+`nic-per-user-saves` flips the link whenever Steam rewrites `~/.steam/registry.vdf`
+(each login), at session start and on every Home Manager switch. It skips wiring an
+emulator that is running. To split another game, add it to the lists: saves made
+before the split are copied to every account once (originals stay; Wii ones move to
+`by-user/.pre-split/`). With no Steam login (Desktop Mode before Steam starts), the
+last account stays active.
