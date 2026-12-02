@@ -9,6 +9,7 @@ active="$state/active"
 retroarch_cfg="$HOME/.var/app/org.libretro.RetroArch/config/retroarch/config"
 retroarch_saves="$HOME/Emulation/saves/retroarch"
 dolphin="$HOME/.var/app/org.DolphinEmu.dolphin-emu/data/dolphin-emu"
+decky="$HOME/homebrew/settings/decky-cloud-save"
 
 # Steam rewrites registry.vdf at login; AutoLoginUser is the account now signed in.
 account=$(sed -n 's/^[[:space:]]*"AutoLoginUser"[[:space:]]*"\([A-Za-z0-9_.-]*\)".*/\1/p' \
@@ -61,6 +62,18 @@ copy_wii() {
   if [ -z "$(ls -A "$dest")" ]; then cp -a "$src/." "$dest/"; fi
 }
 
+# Decky Cloud Save runs rclone with --copy-links: it would also sync each Wii link's
+# target under the shared Dolphin path, as whichever account is active, on top of
+# its real copy in by-user/. Excluded in its list and in the filter it generates.
+decky_exclude() {
+  local pattern=$1
+  [ -f "$decky/sync_paths_excludes.txt" ] || return 0
+  grep -qxF "$pattern" "$decky/sync_paths_excludes.txt" && return 0
+  [ -z "$(tail -c1 "$decky/sync_paths_excludes.txt")" ] || echo >>"$decky/sync_paths_excludes.txt"
+  echo "$pattern" >>"$decky/sync_paths_excludes.txt"
+  sed -i "0,/^+ /s|^+ |- $pattern\n+ |" "$decky/sync_paths_filter.txt"
+}
+
 # key = "value" lines (RetroArch .cfg, Dolphin game .ini under [Core]).
 set_key() {
   local file=$1 key=$2 value=$3 header=$4
@@ -111,5 +124,6 @@ else
     fi
     mkdir -p "$(dirname "$live")"
     ln -sfn "$active/dolphin/wii/$hex" "$live"
+    decky_exclude "**/dolphin/Wii/title/00010000/$hex/data/**"
   done
 fi
