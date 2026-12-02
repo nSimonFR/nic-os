@@ -58,6 +58,12 @@ let
     automation nic-os: !include_dir_merge_list automations-nic-os
   '';
 
+  helpersInclude = pkgs.writeText "nic-os-helpers.yaml" ''
+
+    # nic-os-managed: helpers
+    input_datetime: !include helpers-nic-os/input_datetime.yaml
+  '';
+
   # Drops the migrated `http:` mapping: its indented settings go, top-level
   # comments (e.g. the next block's marker) are kept, and the skip ends at the
   # next top-level key.
@@ -215,6 +221,16 @@ in
     if [ -e "$cfg" ] && ! grep -q 'nic-os-managed: automations' "$cfg"; then
       cat ${automationsInclude} >> "$cfg"
       chown hass:hass "$cfg"
+    fi
+
+    ln -fns ${./helpers} /var/lib/hass/helpers-nic-os
+    if [ -e "$cfg" ] && ! grep -q 'nic-os-managed: helpers' "$cfg"; then
+      if grep -Eq '^input_datetime:' "$cfg"; then
+        echo "hass: existing 'input_datetime:' key in configuration.yaml; skipping managed helpers block" >&2
+      else
+        cat ${helpersInclude} >> "$cfg"
+        chown hass:hass "$cfg"
+      fi
     fi
 
     # HA migrated the YAML `http:` block (loopback bind, X-Forwarded-For from

@@ -1,0 +1,7 @@
+# Written by the iPhone Shortcut "Towel warmer: next alarm" (Home Assistant app,
+# Perform action → input_datetime.set_datetime); read by automations/towel-warmer.yaml.
+sdb_next_wake:
+  name: SDB next wake
+  has_date: true
+  has_time: true
+  icon: mdi:alarm
