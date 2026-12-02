@@ -15,7 +15,6 @@
     ./agent-vault.nix
     ./rex.nix
     ./beszel-agent.nix
-    ./t3-version-watch.nix
   ];
 
   home = {
