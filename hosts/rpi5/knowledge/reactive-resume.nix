@@ -67,7 +67,7 @@ in
   };
 
   # ── Runtime env file (DATABASE_URL with password + AUTH_SECRET) ───────────
-  # Pattern from homepage-dashboard-env. Written by root; the
+  # Pattern from homepage-stats-env. Written by root; the
   # EnvironmentFile is read by systemd (as root) before dropping to ${osUser},
   # so root-only 0400 is sufficient. We mkdir /run/reactive-resume in-script
   # (no RuntimeDirectory=) to avoid the known RuntimeDirectory-wipe crash-loop.

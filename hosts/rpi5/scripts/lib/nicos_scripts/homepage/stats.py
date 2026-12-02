@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tiny stats aggregation API for homepage-dashboard widgets.
+"""Tiny stats aggregation API for the homepage tiles.
 
 Aggregates data from multiple service APIs into simple JSON endpoints,
 refreshed once per day. Serves on 127.0.0.1:8087.
@@ -143,7 +143,7 @@ class Config:
     psql: str = "psql"
     runuser: str = "runuser"
 
-    env_file: str = "/run/homepage-dashboard/env"
+    env_file: str = "/run/homepage-stats/env"
 
     # Read karakeep's SQLite directly (read-only) instead of its HTTP API: no API
     # key needed, and — crucially — it never wakes karakeep, so the socket-activated
@@ -252,7 +252,7 @@ class Config:
             sqlite=s("SQLITE_BIN", "sqlite3"),
             psql=s("PSQL_BIN", "psql"),
             runuser=s("RUNUSER_BIN", "runuser"),
-            env_file=s("HOMEPAGE_ENV_FILE", "/run/homepage-dashboard/env"),
+            env_file=s("HOMEPAGE_ENV_FILE", "/run/homepage-stats/env"),
             karakeep_db=s("KARAKEEP_DB", cls.karakeep_db),
             papra_db=s("PAPRA_DB", cls.papra_db),
             gramps_trees_glob=s("GRAMPS_TREES_GLOB", cls.gramps_trees_glob),
@@ -380,10 +380,9 @@ class Stats:
 
 
 def env_var(cfg, name):
-    """Read a HOMEPAGE_VAR_* value out of the env file homepage-dashboard shares.
+    """Read a HOMEPAGE_VAR_* value out of the env file.
 
-    Written by the homepage-dashboard-env oneshot (hosts/rpi5/network/homepage.nix), so the
-    secrets live in exactly one place for both the dashboard and this aggregator.
+    Written by the homepage-stats-env oneshot (hosts/rpi5/network/homepage.nix).
     """
     with open(cfg.env_file) as f:
         for line in f:

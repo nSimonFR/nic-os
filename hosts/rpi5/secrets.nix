@@ -301,7 +301,7 @@
     };
     nextcloud-homepage-password = {
       file = ./secrets/nextcloud-homepage-password.age;
-      owner = "nsimon"; # homepage-dashboard-env reads this
+      owner = "nsimon"; # homepage-stats-env reads this
     };
     # Feed list for ics-mirror (calino.nix). Root-readable only: the unit runs as
     # root and each value is an unexpiring read token for a whole calendar.

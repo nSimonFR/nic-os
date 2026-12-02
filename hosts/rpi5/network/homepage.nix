@@ -2,12 +2,11 @@
   config,
   lib,
   pkgs,
-  tailnetFqdn,
   apertureUrl,
   ...
 }:
 let
-  # Secrets homepage-dashboard-env copies into /run/homepage-dashboard/env.
+  # Secrets homepage-stats-env copies into /run/homepage-stats/env.
   homepageSecretFiles = map (n: config.age.secrets.${n}.file) [
     "immich-api-key"
     "agent-brokered-env"
@@ -57,76 +56,187 @@ let
     serviceTiles ++ externalTiles
   );
 
-  # Build tile config, including widget if the entry has one.
-  #
-  # No tile sets `siteMonitor`. Homepage pings it every ~5 min from the browser,
-  # which (a) reported the Backend tiles as down — tiny-llm-gate and Cyrus answer
-  # 404 on `/` and Hydroxide answers 401, none of which means "unhealthy" — and
-  # (b) kept every socket-activated backend pinned in memory on a 3.9 GB box.
-  # Liveness is Beszel's job; the tiles are links plus a daily stat.
+  statsPrefix = "http://127.0.0.1:8087/";
+
+  # Icon names as homepage resolved them; mdi-/si- icons are monochrome and
+  # are drawn as a CSS mask so they follow the text colour.
+  iconOf =
+    icon:
+    if lib.hasPrefix "http" icon then
+      {
+        src = icon;
+        mask = false;
+      }
+    else if lib.hasPrefix "mdi-" icon then
+      {
+        src = "https://cdn.jsdelivr.net/npm/@mdi/svg@7.4.47/svg/${lib.removePrefix "mdi-" icon}.svg";
+        mask = true;
+      }
+    else if lib.hasPrefix "si-" icon then
+      {
+        src = "https://cdn.jsdelivr.net/npm/simple-icons@13.21.0/icons/${lib.removePrefix "si-" icon}.svg";
+        mask = true;
+      }
+    else
+      {
+        src = "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/${
+          if lib.hasSuffix ".png" icon then "png" else "svg"
+        }/${icon}";
+        mask = false;
+      };
+
+  # No tile pings its service: liveness is Beszel's job, and a browser poll
+  # would keep every socket-activated backend awake.
   mkTile =
     t:
+    let
+      i = iconOf t.icon;
+    in
     {
-      inherit (t) icon description;
-    }
-    // lib.optionalAttrs (t.href != null) { inherit (t) href; }
-    // lib.optionalAttrs (t.widget != null) { inherit (t) widget; };
+      inherit (t) name;
+      description = t.description or null;
+      href = t.href or null;
+      icon = i.src;
+      inherit (i) mask;
+      widget =
+        if (t.widget or null) == null then
+          null
+        else
+          {
+            key = lib.removePrefix statsPrefix t.widget.url;
+            inherit (t.widget) mappings;
+          };
+    };
 
-  # Build the services list: one attrset per category, each containing service tiles
-  servicesByCategory = builtins.filter (group: group != null) (
-    map (
-      cat:
-      let
-        entries = builtins.filter (t: t.category == cat) allTiles;
-      in
-      if entries == [ ] then
-        null
-      else
-        {
-          "${cat}" = map (t: { "${t.name}" = mkTile t; }) entries;
-        }
-    ) categoryOrder
+  widgets = builtins.filter (w: w != null) (map (t: t.widget) allTiles);
+  # Fetched by name on every request (stats.py LIVE_KEYS); the rest come from
+  # the daily cache in one request.
+  liveKeys = [
+    "memos"
+    "blocky"
+  ];
+  refreshOf =
+    keys:
+    lib.foldl' lib.min 3600000 (
+      map (w: w.refreshInterval or 3600000) (
+        builtins.filter (w: builtins.elem (lib.removePrefix statsPrefix w.url) keys) widgets
+      )
+    );
+  widgetKeys = map (w: lib.removePrefix statsPrefix w.url) widgets;
+
+  quickLinks = [
+    {
+      name = "GitHub Notifications";
+      icon = "github.svg";
+      href = "https://github.com/notifications";
+    }
+    {
+      name = "Tailscale Admin";
+      icon = "tailscale.svg";
+      href = "https://login.tailscale.com/admin/machines";
+    }
+    {
+      name = "nic-os PRs";
+      icon = "github.svg";
+      href = "https://github.com/nSimonFR/nic-os/pulls";
+    }
+    {
+      name = "IT Tools";
+      icon = "si-hackthebox";
+      href = "https://it-tools.tech/";
+    }
+    {
+      name = "BentoPDF";
+      icon = "mdi-file-pdf-box";
+      href = "https://bentopdf.com/";
+    }
+  ];
+
+  # Apps is 4 across because `public.order` groups it in fours, one subject per
+  # row (lib/service-registration.nix). Quick Links holds 5 bookmarks.
+  groups = builtins.filter (g: g.tiles != [ ]) (
+    [
+      {
+        name = "Quick Links";
+        columns = 5;
+        header = false;
+        tiles = map mkTile quickLinks;
+      }
+    ]
+    ++ map (cat: {
+      name = cat;
+      columns = 4;
+      header = true;
+      tiles = map mkTile (builtins.filter (t: t.category == cat) allTiles);
+    }) categoryOrder
+  );
+
+  pageConfig = {
+    inherit groups liveKeys;
+    refresh = refreshOf (lib.subtractLists liveKeys widgetKeys);
+    liveRefresh = refreshOf liveKeys;
+    weather = {
+      label = "Paris";
+      latitude = 48.8566;
+      longitude = 2.3522;
+      refresh = 900000;
+    };
+  };
+
+  # A static page in place of gethomepage (Next.js, ~110 MiB RAM+swap,
+  # 2026-12-02). The browser reads homepage-stats through /stats/.
+  page = pkgs.writeTextDir "index.html" (
+    builtins.replaceStrings
+      [ "@CONFIG@" "@FAVICON@" "@SEARCH_URL@" ]
+      [
+        (builtins.replaceStrings [ "</" ] [ "<\\/" ] (builtins.toJSON pageConfig))
+        (iconOf "nixos.svg").src
+        # The tailnet origin: the browser makes this request. First search of
+        # the day pays SearXNG's ~9 s cold start.
+        "${config.nic.services.searxng.public.publicUrl}/search"
+      ]
+      (builtins.readFile ./homepage/index.html)
   );
 
 in
 {
-  # Bind to localhost only — Tailscale Serve proxies from the tailnet interface
-  # and would conflict on 0.0.0.0:8082.
-  # Allow statfs on /home so the resources widget can report disk usage
-  systemd.services.homepage-dashboard.serviceConfig.ProtectHome = lib.mkForce "read-only";
-  systemd.services.homepage-dashboard.environment.HOSTNAME = "127.0.0.1";
-  # Cap V8 heap — Next.js idles at ~61 MB; 128 MB gives headroom for widget rendering
-  # A dashboard: down for a few minutes under a memory stall costs nothing.
-  nic.psiOom.shed = [ "homepage-dashboard.service" ];
-  systemd.services.homepage-dashboard.environment.NODE_OPTIONS = "--max-old-space-size=128";
+  assertions = map (w: {
+    assertion = w.type == "customapi" && lib.hasPrefix statsPrefix w.url;
+    message = "homepage tile widget ${w.url}: every widget must read homepage-stats (${statsPrefix}<key>)";
+  }) widgets;
 
-  # Widget API keys, from the env file generated by the setup oneshot below. No
-  # tile references {{HOMEPAGE_VAR_*}} any more — every widget reads the
-  # homepage-stats aggregator instead — so these are really for homepage-stats,
-  # which reads the same file. Kept on the dashboard unit as the ordering anchor.
-  systemd.services.homepage-dashboard.serviceConfig.EnvironmentFile =
-    lib.mkForce "/run/homepage-dashboard/env";
-  systemd.services.homepage-dashboard.after = [ "homepage-dashboard-env.service" ];
-  systemd.services.homepage-dashboard.requires = [ "homepage-dashboard-env.service" ];
+  # Bound to localhost; Tailscale Serve proxies the tailnet port to it.
+  services.nginx.virtualHosts.homepage = {
+    listen = [
+      {
+        addr = "127.0.0.1";
+        port = 8082;
+        ssl = false;
+      }
+    ];
+    root = page;
+    locations."/".extraConfig = "add_header Cache-Control no-cache;";
+    locations."/stats/".proxyPass = statsPrefix;
+  };
 
-  # Oneshot: generate env file with secrets before homepage starts
-  systemd.services.homepage-dashboard-env = {
-    description = "Generate homepage-dashboard environment file with secrets";
+  # Oneshot: the API keys homepage-stats reads, generated from agenix secrets.
+  systemd.services.homepage-stats-env = {
+    description = "Generate the homepage-stats environment file with secrets";
     # The script names only paths, so a rotated secret would not regenerate it.
     restartTriggers = homepageSecretFiles;
     wantedBy = [ "multi-user.target" ];
-    before = [ "homepage-dashboard.service" ];
+    before = [ "homepage-stats.service" ];
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;
     };
     script = ''
-      # Read only by root (systemd's EnvironmentFile and homepage-stats).
+      # Read only by root (homepage-stats).
       umask 077
-      mkdir -p /run/homepage-dashboard
-      chmod 700 /run/homepage-dashboard
-      rm -f /run/homepage-dashboard/env
-      cat > /run/homepage-dashboard/env <<ENVEOF
+      mkdir -p /run/homepage-stats
+      chmod 700 /run/homepage-stats
+      rm -f /run/homepage-stats/env
+      cat > /run/homepage-stats/env <<ENVEOF
       HOMEPAGE_VAR_IMMICH_KEY=$(cat ${config.age.secrets.immich-api-key.path})
       HOMEPAGE_VAR_SURE_KEY=$(grep SURE_API_KEY ${config.age.secrets.agent-brokered-env.path} | cut -d= -f2)
       HOMEPAGE_VAR_HA_TOKEN=$(grep HA_TOKEN ${config.age.secrets.agent-brokered-env.path} | cut -d= -f2)
@@ -140,17 +250,6 @@ in
     '';
   };
 
-  # The upstream module writes services.yaml via environment.etc, which does NOT
-  # restart the service — so homepage kept serving the PREVIOUS tile config
-  # while the stats API already served the new field names, and every renamed
-  # field rendered as "NaN" until something happened to restart it. Nothing
-  # rebuilds a widget's mappings more often than a dashboard, so tie the two
-  # together explicitly.
-  systemd.services.homepage-dashboard.restartTriggers = [
-    config.environment.etc."homepage-dashboard/services.yaml".source
-  ]
-  ++ homepageSecretFiles;
-
   # Tiny stats aggregation API for homepage widgets that need data from multiple endpoints
   systemd.services.homepage-stats = {
     description = "Homepage stats aggregation (JSON on :8087)";
@@ -161,9 +260,12 @@ in
     # not wait for the port), which is why an errored key is now retried rather
     # than frozen; this just makes the race rare instead of routine.
     after = [
-      "homepage-dashboard-env.service"
+      "homepage-stats-env.service"
       "wealthfolio.service"
     ];
+    wants = [ "homepage-stats-env.service" ];
+    # A rotated secret rewrites the env file; the fetcher reads it at start.
+    restartTriggers = homepageSecretFiles;
     serviceConfig = {
       Type = "simple";
       Restart = "on-failure";
@@ -173,6 +275,7 @@ in
       StateDirectory = "homepage-stats";
       ExecStart = "${pkgs.nicos-scripts}/bin/homepage-stats";
       Environment = [
+        "HOMEPAGE_ENV_FILE=/run/homepage-stats/env"
         "CURL_BIN=${pkgs.curl}/bin/curl"
         "SQLITE_BIN=${pkgs.sqlite}/bin/sqlite3"
         "PSQL_BIN=${pkgs.postgresql}/bin/psql"
@@ -190,159 +293,11 @@ in
     };
   };
 
-  services.homepage-dashboard = {
-    enable = true;
-    listenPort = 8082;
-    allowedHosts = lib.concatStringsSep "," [
-      "localhost:8082"
-      "127.0.0.1:8082"
-      "${tailnetFqdn}:8082"
-    ];
-
-    settings = {
-      title = "nic-os";
-      favicon = "https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/svg/nixos.svg";
-      headerStyle = "clean";
-      # List format preserves display order (Nix attrsets sort alphabetically)
-      # `columns` is load-bearing for how the tile ORDER reads, not just for
-      # density: Apps is grouped in fours to match `columns = 4` so each row is one
-      # subject (see the `order` option in lib/service-registration.nix). Changing
-      # 4 here silently un-groups every row.
-      #
-      # Quick Links is 5 across because it holds 5 bookmarks. It was 6 at 3 columns
-      # — two clean rows — until Aperture graduated to a real tile and left 5,
-      # which at 3 columns is a row of three and an orphaned pair.
-      layout = [
-        {
-          "Quick Links" = {
-            style = "row";
-            columns = 5;
-            header = false;
-          };
-        }
-        {
-          "Apps" = {
-            style = "row";
-            columns = 4;
-          };
-        }
-        {
-          "Backend" = {
-            style = "row";
-            columns = 4;
-          };
-        }
-      ];
-    };
-
-    bookmarks = [
-      {
-        "Quick Links" = [
-          {
-            "GitHub Notifications" = [
-              {
-                icon = "github.svg";
-                href = "https://github.com/notifications";
-              }
-            ];
-          }
-          {
-            "Tailscale Admin" = [
-              {
-                icon = "tailscale.svg";
-                href = "https://login.tailscale.com/admin/machines";
-              }
-            ];
-          }
-          {
-            "nic-os PRs" = [
-              {
-                icon = "github.svg";
-                href = "https://github.com/nSimonFR/nic-os/pulls";
-              }
-            ];
-          }
-          # Aperture was here. It is a real tile now (aperture-sync.nix, via
-          # nic.externalTiles) because a bookmark cannot carry a widget, and the
-          # most expensive thing on the box should show its token rate.
-          {
-            "IT Tools" = [
-              {
-                icon = "si-hackthebox";
-                href = "https://it-tools.tech/";
-              }
-            ];
-          }
-          {
-            "BentoPDF" = [
-              {
-                icon = "mdi-file-pdf-box";
-                href = "https://bentopdf.com/";
-              }
-            ];
-          }
-        ];
-      }
-    ];
-
-    services = servicesByCategory;
-
-    widgets = [
-      {
-        resources = {
-          cpu = true;
-          memory = true;
-          disk = [
-            "/"
-            "/home"
-            "/mnt/data"
-          ];
-          expanded = true;
-        };
-      }
-      {
-        datetime = {
-          locale = "fr";
-          format = {
-            dateStyle = "full";
-            timeStyle = "short";
-            hourCycle = "h23";
-          };
-        };
-      }
-      {
-        # Paris weather — no API key needed
-        openmeteo = {
-          label = "Paris";
-          latitude = 48.8566;
-          longitude = 2.3522;
-          units = "metric";
-          cache = 15;
-        };
-      }
-      {
-        # Pointed at SearXNG (searxng.nix) rather than Google. `custom` is
-        # homepage's only provider that takes a URL, and it submits a plain GET
-        # — SearXNG's `server.method = POST` governs only the form on its own
-        # pages. The tailnet origin, not the loopback proxy port: the browser
-        # makes this request. First search of the day pays the ~9 s cold start.
-        search = {
-          provider = "custom";
-          url = "${config.nic.services.searxng.public.publicUrl}/search?q=";
-          target = "_blank";
-        };
-      }
-    ];
-  };
-
   # ── Service registration (hosts/rpi5/lib/service-registration.nix) ──────────────
   nic.services.homepage = {
     backup = [ "none" ];
-    backupNote = "dashboard config is generated from nic.services.*.public; the stats aggregator only caches";
-    appUnits = [
-      "homepage-dashboard.service"
-      "homepage-stats.service"
-    ];
+    backupNote = "the page is generated from nic.services.*.public; the stats aggregator only caches";
+    appUnits = [ "homepage-stats.service" ];
 
     # No tile: the dashboard does not link to itself.
     public = {

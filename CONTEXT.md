@@ -67,15 +67,16 @@ points, and applies to services on their own port.
 omitted on 443, `muxPath` folded in. Read this from the owning module for its
 own `origin` / `APP_URL` / `NEXTAUTH_URL` instead of rebuilding the string.
 
-**tile** — a service's card on the homepage dashboard: name, icon, category,
+**tile** — a service's card on the homepage: name, icon, category,
 description, and optionally a **widget**. Optional — omit it and the service is
-routed but renders nothing.
+routed but renders nothing. The homepage is one static page generated from the
+tiles (`hosts/rpi5/network/homepage.nix`) and served by nginx on :8082.
 
-**widget** — three numbers on a tile. Always a `customapi` pointed at the
-homepage-stats **aggregator** on :8087, never at the service itself: the
-aggregator fetches once a day and reads databases directly where it can, so
-polling never wakes a socket-activated service and no credential sits in the
-tile config.
+**widget** — three numbers on a tile, in homepage's `customapi` shape. The page
+reads them from the homepage-stats **aggregator** on :8087 (proxied at
+`/stats/`), never from the service itself: the aggregator fetches once a day and
+reads databases directly where it can, so polling never wakes a socket-activated
+service and no credential sits in the tile config.
 
 ## Agents
 
