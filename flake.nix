@@ -642,6 +642,7 @@
           inherit (rpi5Params) tailnetFqdn;
         };
         modules = [
+          inputs.ragenix.nixosModules.default
           inputs.home-manager.nixosModules.home-manager
           {
             home-manager = {
