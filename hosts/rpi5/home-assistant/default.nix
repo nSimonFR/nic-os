@@ -261,7 +261,8 @@ in
     # hangs that call up when its audio bridge can't spawn `ffmpeg` (libopus out,
     # libx264 for video): without it on PATH no ring ever opens the door.
     path = [ pkgs.ffmpeg-headless ];
-    serviceConfig.MemoryMax = "256M";
+    # Enforced since platform/memory.nix: ~408 MiB RAM+swap measured 2026-12-02.
+    serviceConfig.MemoryMax = "512M";
   };
 
   # ── ha-linky: native systemd service ──────────────────────────────────

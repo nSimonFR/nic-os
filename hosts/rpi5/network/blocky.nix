@@ -157,7 +157,8 @@ in
   };
 
   # ── Systemd hardening ───────────────────────────────────────────────
-  systemd.services.blocky.serviceConfig.MemoryMax = "128M";
+  # Enforced since platform/memory.nix: ~130 MiB RAM+swap measured 2026-12-02.
+  systemd.services.blocky.serviceConfig.MemoryMax = "256M";
 
   # ── Firewall: allow DNS from the local network ─────────────────────
   networking.firewall = {

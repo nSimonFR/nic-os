@@ -64,9 +64,10 @@ in
   systemd.services.dawarich-init-db.serviceConfig.PrivateUsers = lib.mkForce false;
   systemd.services.dawarich-init-credentials.serviceConfig.PrivateUsers = lib.mkForce false;
 
-  # Memory limits — tightened for single-process mode
-  systemd.services.dawarich-web.serviceConfig.MemoryMax = "256M";
-  systemd.services.dawarich-sidekiq-all.serviceConfig.MemoryMax = "256M";
+  # Memory limits, enforced since platform/memory.nix. RAM+swap measured
+  # 2026-12-02: web ~224 MiB, sidekiq ~339 MiB.
+  systemd.services.dawarich-web.serviceConfig.MemoryMax = "384M";
+  systemd.services.dawarich-sidekiq-all.serviceConfig.MemoryMax = "512M";
 
   # ── Socket-activated idle sleep (hosts/rpi5/lib/socket-activate.nix) ──────────
   # Cold start measured 2026-10-27: ~30 s on a quiet Pi, 4 min while swapping.

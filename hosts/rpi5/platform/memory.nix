@@ -10,6 +10,7 @@ let
   zram = "/sys/block/zram0";
   backingDir = "/var/lib/zram-writeback";
   backingImg = "${backingDir}/backing.img";
+  mapperName = "zram-writeback";
   # At least the zram disksize (7.9 GiB): a page written back is stored
   # uncompressed. On the SSD root (48 GiB free), never the worn HDD.
   backingGiB = 8;
@@ -21,8 +22,8 @@ in
     # THP is `madvise` by default, and with 16K pages a PMD huge page is 32 MiB:
     # khugepaged raises min_free_kbytes to 199 MiB for it, so the zone
     # watermarks keep min 199 / low 248 / high 298 MiB free at all times, for 27
-    # THP faults in a whole boot. Off, min_free_kbytes falls back to the
-    # kernel's default (~8 MiB for 4 GiB) and ~250 MiB go back to the services.
+    # THP faults in a whole boot. Off, min_free_kbytes is the 64 MiB set below
+    # and ~135 MiB go back to the services.
     "transparent_hugepage=never"
     # The firmware injects cgroup_disable=memory (/chosen/bootargs), which made
     # every MemoryMax/MemoryHigh here a silent no-op. The kernel has
@@ -40,7 +41,16 @@ in
     # Swap readahead of 2^3 pages suits a disk; zram reads one page as cheaply
     # as eight, and each extra page is RAM taken for a guess.
     "vm.page-cluster" = 0;
+    # THP off drops min_free_kbytes from 199 MiB to the ~8 MiB default; keep a
+    # floor for atomic allocations (network RX, USB storage) during swap storms.
+    "vm.min_free_kbytes" = 65536;
   };
+
+  # Before the memory cgroup, systemd never saw an OOM kill inside a unit. With
+  # it, the default OOMPolicy=stop would stop the whole unit when the kernel
+  # kills one process: for t3code every agent session at once, for hermes or
+  # cyrus the agent along with its Chromium. Let the unit carry on instead.
+  systemd.settings.Manager.DefaultOOMPolicy = "continue";
 
   # ── zram writeback ─────────────────────────────────────────────────────────
   # zram keeps every swapped page in RAM, compressed: 1.1 GiB of RAM for 5.3
@@ -53,8 +63,14 @@ in
   # wanted, not required: if it fails, zram swap comes up as before without
   # writeback. zramSwap.writebackDevice is not used because zram-generator
   # fails the whole device when that path is missing.
+  #
+  # Written-back pages are stored uncompressed and can hold decrypted secrets,
+  # so the file sits under plain dm-crypt with a random key per boot (as NixOS
+  # randomEncryption swap does): nothing on it is readable after a reboot.
+  # PartOf: a restart of the zram setup resets zram0, which drops the backing
+  # device, so this is restarted with it.
   systemd.services.zram-writeback-device = {
-    description = "Attach an SSD backing file to zram0 for idle-page writeback";
+    description = "Attach an encrypted SSD backing file to zram0 for idle-page writeback";
     unitConfig = {
       DefaultDependencies = false;
       RequiresMountsFor = backingDir;
@@ -62,13 +78,22 @@ in
     after = [ "dev-zram0.device" ];
     before = [ "systemd-zram-setup@zram0.service" ];
     wantedBy = [ "systemd-zram-setup@zram0.service" ];
+    partOf = [ "systemd-zram-setup@zram0.service" ];
     path = [
       pkgs.coreutils
       pkgs.util-linux
+      pkgs.cryptsetup
+      pkgs.kmod
     ];
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;
+      ExecStop = pkgs.writeShellScript "zram-writeback-device-stop" ''
+        ${pkgs.cryptsetup}/bin/cryptsetup close ${mapperName} 2>/dev/null || true
+        ${pkgs.util-linux}/bin/losetup -j ${backingImg} -O NAME -n | while read -r d; do
+          ${pkgs.util-linux}/bin/losetup -d "$d"
+        done
+      '';
     };
     script = ''
       set -eu
@@ -88,17 +113,21 @@ in
       # Direct I/O keeps written-back pages out of the page cache, which would
       # otherwise put them straight back in RAM.
       dev=$(losetup --find --show --direct-io=on ${backingImg})
-      echo "$dev" > ${zram}/backing_dev
-      echo "zram0 backing device: $dev (${backingImg})"
+      modprobe dm_crypt
+      cryptsetup open --type plain --cipher aes-xts-plain64 --key-size 512 \
+        --key-file /dev/urandom "$dev" ${mapperName}
+      echo /dev/mapper/${mapperName} > ${zram}/backing_dev
+      echo "zram0 backing device: /dev/mapper/${mapperName} on $dev (${backingImg})"
     '';
   };
 
   # Each pass writes back the pages marked idle by the previous one that were
-  # not read since (so idle for at least an hour), plus incompressible ones,
-  # then marks everything idle again. writeback_limit counts 4 KiB units
+  # not read since (so idle for at least an hour), idle ones first so they get
+  # the budget, then incompressible idle ones, then marks everything idle again. writeback_limit counts 4 KiB units
   # whatever the page size.
   systemd.services.zram-writeback = {
     description = "Write zram pages idle for an hour to the SSD backing file";
+    unitConfig.ConditionPathExists = "${zram}/backing_dev";
     path = [ pkgs.coreutils ];
     serviceConfig = {
       Type = "oneshot";
@@ -114,8 +143,8 @@ in
       echo 1 > $z/writeback_limit_enable
       echo ${toString (writebackMiBPerPass * 256)} > $z/writeback_limit
       # Both fail with EIO once the budget is spent or nothing matches.
-      echo huge > $z/writeback 2>/dev/null || true
       echo idle > $z/writeback 2>/dev/null || true
+      echo huge_idle > $z/writeback 2>/dev/null || true
       echo all > $z/idle
       # bd_stat: pages on the backing device, read back, written (4 KiB units).
       echo "bd_stat: $(cat $z/bd_stat)  mm_stat: $(cat $z/mm_stat)"
