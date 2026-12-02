@@ -5,7 +5,7 @@
 - OS: NixOS | Shell: zsh | Package Manager: Nix (flakes)
 - Config source: `~/nic-os/` → deploy by merging a PR to `main` (CI + Cachix agent). You have no sudo
 - **Rule:** Never edit /nix/store symlinks or /etc/ directly. Change the .nix files and ship them by PR.
-- Secrets, Agent Vault and web search rules are in AGENTS.md.
+- Secrets, Agent Vault and web search rules are in SOUL.md.
 
 ## Hermes Architecture
 
