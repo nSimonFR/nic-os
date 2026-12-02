@@ -1,0 +1,80 @@
+# Bathroom (SDB) towel warmer, Voltalis climate.bathroom_sdb. Heats from 30 min
+# before input_datetime.sdb_next_wake (the next iPhone alarm) to 1 h 45 after it.
+# Workdays with no alarm synced for today keep the old 07:00 → 09:15 window.
+# Ids match the former UI automations, so entity_ids and their on/off state carry over.
+
+- id: automation.sdb_towel_warmup_start
+  alias: SDB towel warmup start
+  description: >-
+    Heats the bathroom for the towels before the next alarm, or at 07:00 on a
+    workday with no alarm synced for today. Versioned in nic-os.
+  triggers:
+    - trigger: template
+      id: alarm
+      value_template: >-
+        {%- set wake = state_attr('input_datetime.sdb_next_wake', 'timestamp') -%}
+        {{ wake is number and wake - 1800 <= now().timestamp() < wake }}
+    - trigger: time
+      id: fallback
+      at: "07:00:00"
+      weekday: [mon, tue, wed, thu, fri]
+  conditions:
+    - condition: template
+      value_template: >-
+        {%- set wake = state_attr('input_datetime.sdb_next_wake', 'timestamp') -%}
+        {{ trigger.id == 'alarm' or wake is not number
+           or wake | timestamp_custom('%Y-%m-%d') != now().strftime('%Y-%m-%d') }}
+  actions:
+    - action: climate.set_hvac_mode
+      target:
+        entity_id: climate.bathroom_sdb
+      data:
+        hvac_mode: heat
+    - action: climate.set_temperature
+      target:
+        entity_id: climate.bathroom_sdb
+      data:
+        temperature: 24
+    - action: telegram_bot.send_message
+      data:
+        message: >-
+          {%- set wake = state_attr('input_datetime.sdb_next_wake', 'timestamp') -%}
+          <b>HA:</b> SDB towel warmup started
+          {%- if trigger.id == 'alarm' %} (alarm {{ wake | timestamp_custom('%H:%M') }}, off at {{ (wake + 6300) | timestamp_custom('%H:%M') }})
+          {%- else %} (no alarm synced, off at 09:15){% endif %}
+  mode: single
+
+- id: automation.sdb_towel_warmup_stop
+  alias: SDB towel warmup stop
+  description: >-
+    Turns the bathroom heating off 1 h 45 after the alarm, or at 09:15 on a
+    workday with no alarm synced for today. Versioned in nic-os.
+  triggers:
+    - trigger: template
+      id: alarm
+      value_template: >-
+        {%- set wake = state_attr('input_datetime.sdb_next_wake', 'timestamp') -%}
+        {{ wake is number and now().timestamp() >= wake + 6300 }}
+    - trigger: time
+      id: fallback
+      at: "09:15:00"
+      weekday: [mon, tue, wed, thu, fri]
+  conditions:
+    - condition: state
+      entity_id: climate.bathroom_sdb
+      state: heat
+    - condition: template
+      value_template: >-
+        {%- set wake = state_attr('input_datetime.sdb_next_wake', 'timestamp') -%}
+        {{ trigger.id == 'alarm' or wake is not number
+           or wake | timestamp_custom('%Y-%m-%d') != now().strftime('%Y-%m-%d') }}
+  actions:
+    - action: climate.set_hvac_mode
+      target:
+        entity_id: climate.bathroom_sdb
+      data:
+        hvac_mode: "off"
+    - action: telegram_bot.send_message
+      data:
+        message: <b>HA:</b> SDB towel warmup stopped
+  mode: single

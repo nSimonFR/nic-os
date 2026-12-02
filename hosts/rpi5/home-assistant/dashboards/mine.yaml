@@ -156,6 +156,8 @@ views:
           name: Start
         - entity: automation.sdb_towel_warmup_stop
           name: Stop
+        - entity: input_datetime.sdb_next_wake
+          name: Next alarm
       - type: entities
         entities:
         - select.program
