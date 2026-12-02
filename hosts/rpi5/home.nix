@@ -49,7 +49,7 @@ in
 
   programs.claude-code.mcpServers.aperture = lib.mkForce {
     type = "http";
-    url = "http://${lib.head osConfig.services.socketActivate.aperture-codemode.listen}/mcp?client=claude-code";
+    url = "http://${lib.head osConfig.services.socketActivate.aperture-codemode.listen}/mcp?client=claude-code&send=1";
   };
 
   home.packages = with pkgs; [

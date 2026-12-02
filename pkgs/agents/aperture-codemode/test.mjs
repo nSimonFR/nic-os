@@ -379,3 +379,118 @@ test("a cold-start timeout is retried for a read and flagged for a write", async
   await assert.rejects(up.call("nextcloud_nc_calendar_create_event", {}), /may not have run/);
   assert.deepEqual(asked, [true]);
 });
+
+function sendFixture() {
+  const up = new Upstream("http://unused", ["messaging_send_message"]);
+  const sent = [];
+  stubClient(up, {
+    listTools: async () => ({
+      tools: [
+        { name: "messaging_send_message", description: "Send", inputSchema: { type: "object" } },
+        { name: "messaging_list_chats", description: "List", inputSchema: { type: "object" } },
+      ],
+    }),
+    callTool: async ({ name, arguments: a }) => {
+      sent.push({ name, ...a });
+      return { content: [{ type: "text", text: JSON.stringify({ event_id: "$e" }) }] };
+    },
+  });
+  return { up, sent };
+}
+
+async function connectInMemory(server) {
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  const c = new Client({ name: "test", version: "0" });
+  await Promise.all([server.connect(a), c.connect(b)]);
+  return c;
+}
+
+test("send_message is its own tool, only when asked, and execute still cannot send", async () => {
+  const { up, sent } = sendFixture();
+  const plain = await connectInMemory(await buildServer(up));
+  assert.deepEqual((await plain.listTools()).tools.map((t) => t.name).sort(), ["execute", "search"]);
+
+  const c = await connectInMemory(await buildServer(up, () => {}, "test", Infinity, { sendMessage: true }));
+  const tools = (await c.listTools()).tools;
+  assert.deepEqual(tools.map((t) => t.name).sort(), ["execute", "messaging_send_message", "search"]);
+  assert.deepEqual(tools.find((t) => t.name === "messaging_send_message").inputSchema.required.sort(), [
+    "room_id",
+    "text",
+  ]);
+
+  const viaCode = await c.callTool({
+    name: "execute",
+    arguments: { code: `async () => codemode["messaging_" + "send_message"]({ room_id: "!r", text: "hi" })` },
+  });
+  assert.equal(viaCode.isError, true);
+  assert.match(viaCode.content[0].text, /Unknown tool/);
+  assert.deepEqual(sent, []);
+
+  const r = await c.callTool({ name: "messaging_send_message", arguments: { room_id: "!r", text: "hi" } });
+  assert.equal(r.isError, false);
+  assert.deepEqual(sent, [{ name: "messaging_send_message", room_id: "!r", text: "hi" }]);
+  await Promise.all([plain.close(), c.close()]);
+});
+
+test("http mode adds send_message only for ?send=1", async () => {
+  const { up } = sendFixture();
+  const http = serveHttp(up);
+  await new Promise((r) => http.listen(0, "127.0.0.1", r));
+  const names = async (query) => {
+    const c = new Client({ name: "t", version: "0" });
+    await c.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${http.address().port}/mcp${query}`)));
+    const n = (await c.listTools()).tools.map((t) => t.name).sort();
+    await c.close();
+    return n;
+  };
+  try {
+    assert.deepEqual(await names("?client=hermes"), ["execute", "search"]);
+    assert.deepEqual(await names("?client=claude-code&send=1"), ["execute", "messaging_send_message", "search"]);
+  } finally {
+    http.close();
+  }
+});
+
+test("a stdio server exits when its client goes away", { timeout: 60_000 }, async (t) => {
+  // Upstream that keeps the client's GET event stream open, as Aperture does.
+  const streams = [];
+  const upstream = createServer(async (req, res) => {
+    if (req.method === "GET") {
+      res.writeHead(200, { "Content-Type": "text/event-stream", "Mcp-Session-Id": "s" });
+      res.write(": open\n\n");
+      streams.push(res);
+      return;
+    }
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const { id, method, params } = JSON.parse(Buffer.concat(chunks));
+    if (id === undefined) return res.writeHead(202).end();
+    const result =
+      method === "initialize"
+        ? { protocolVersion: params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "f", version: "0" } }
+        : { tools: [] };
+    res.writeHead(200, { "Content-Type": "application/json", "Mcp-Session-Id": "s" }).end(
+      JSON.stringify({ jsonrpc: "2.0", id, result }),
+    );
+  });
+  await new Promise((r) => upstream.listen(0, "127.0.0.1", r));
+  t.after(() => {
+    upstream.closeAllConnections();
+    upstream.close();
+  });
+  const { spawn } = await import("node:child_process");
+  const child = spawn(process.execPath, [new URL("./server.mjs", import.meta.url).pathname], {
+    env: { ...process.env, APERTURE_MCP_URL: `http://127.0.0.1:${upstream.address().port}/mcp`, CODEMODE_LOG: "off" },
+    stdio: ["pipe", "pipe", "ignore"],
+  });
+  t.after(() => child.kill("SIGKILL"));
+  const exited = new Promise((r) => child.on("exit", r));
+  child.stdin.write(
+    `${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "0" } } })}\n`,
+  );
+  await new Promise((r) => child.stdout.once("data", r));
+  while (streams.length === 0) await new Promise((r) => setTimeout(r, 50));
+  child.stdin.end();
+  const code = await Promise.race([exited, new Promise((r) => setTimeout(() => r("still running"), 5000))]);
+  assert.equal(code, 0);
+});

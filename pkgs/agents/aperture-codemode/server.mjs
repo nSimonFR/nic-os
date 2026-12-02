@@ -2,6 +2,7 @@
 // Code Mode over Aperture's MCP gateway: two tools (search, execute) instead of ~400.
 // Env: APERTURE_MCP_URL (required), CODEMODE_EXCLUDE (comma-separated tool names to hide),
 // CODEMODE_INCLUDE (comma-separated: expose only these),
+// CODEMODE_SEND_MESSAGE=1 (add the messaging_send_message tool; over HTTP, `?send=1` per client),
 // CODEMODE_LOG (JSONL call log; default $XDG_STATE_HOME/aperture-codemode/calls.jsonl, "off" disables),
 // CODEMODE_HTTP_PORT (serve stateless Streamable HTTP on CODEMODE_HTTP_HOST:port/mcp instead of
 // stdio, so every client shares one process, one upstream connection and one tool cache),
@@ -154,11 +155,16 @@ export class Upstream {
     });
   }
 
-  async call(name, input, retryCold = true) {
+  async call(name, input) {
     const tool = (await this.tools()).get(name);
     if (!tool) throw new Error(`Unknown tool codemode.${name}; use search to find tool names`);
+    return this.invoke(tool.name, input);
+  }
+
+  /** Calls an upstream tool by its real name, excluded or not: only server code passes one. */
+  async invoke(upstreamName, input, retryCold = true) {
     const r = await this.withClient((client) =>
-      client.callTool({ name: tool.name, arguments: input }, undefined, { timeout: 120_000 }),
+      client.callTool({ name: upstreamName, arguments: input }, undefined, { timeout: 120_000 }),
     );
     const text = (r.content ?? [])
       .filter((c) => c.type === "text")
@@ -169,12 +175,12 @@ export class Upstream {
       // "request timeout" but keeps starting, so a read can simply be asked again.
       // A write may have run: say so instead of repeating it.
       if (COLD_START_TIMEOUT.test(text)) {
-        if (retryCold && READ_ONLY.test(tool.name)) return this.call(name, input, false);
+        if (retryCold && READ_ONLY.test(upstreamName)) return this.invoke(upstreamName, input, false);
         throw new Error(
           `${text} (the backend was probably asleep and is now starting; the call may not have run: check with a read tool before repeating a write)`,
         );
       }
-      throw new Error(text || `${tool.name} failed`);
+      throw new Error(text || `${upstreamName} failed`);
     }
     if (r.structuredContent != null) return r.structuredContent;
     try {
@@ -229,7 +235,13 @@ const truncate = (s) =>
 
 const text = (s, isError = false) => ({ content: [{ type: "text", text: truncate(s) }], isError });
 
-export async function buildServer(upstream, log = () => {}, client = "unknown", listWaitMs = Infinity) {
+export async function buildServer(
+  upstream,
+  log = () => {},
+  client = "unknown",
+  listWaitMs = Infinity,
+  { sendMessage = false } = {},
+) {
   let known = "";
   try {
     // A cold upstream listing wakes sleeping connectors (30 s+): past listWaitMs the
@@ -314,6 +326,33 @@ export async function buildServer(upstream, log = () => {}, client = "unknown", 
       return text(JSON.stringify(out.result, null, 2) + logs);
     },
   );
+
+  // The one send tool, outside `execute` (which cannot reach it): the client's
+  // confirmation hook matches this tool name and shows room and text verbatim.
+  if (sendMessage) {
+    server.registerTool(
+      "messaging_send_message",
+      {
+        description:
+          "Send a text message as Nico in one conversation (room_id from codemode.messaging_list_chats). " +
+          "It goes out on the real network: the recipient sees it from Nico. Nico confirms each call.",
+        inputSchema: { room_id: z.string(), text: z.string() },
+        annotations: { destructiveHint: true, openWorldHint: true },
+      },
+      async (input) => {
+        const entry = { event: "call", run: "send", client: clientName(), tool: "messaging_send_message" };
+        const t = Date.now();
+        try {
+          const result = await upstream.invoke("messaging_send_message", input);
+          log({ ...entry, input: clip(input, 500), ms: Date.now() - t, ok: true });
+          return text(JSON.stringify(result, null, 2));
+        } catch (e) {
+          log({ ...entry, input: clip(input, 500), ms: Date.now() - t, ok: false, error: clip(e.message, 300) });
+          return text(`send failed: ${e.message}`, true);
+        }
+      },
+    );
+  }
   return server;
 }
 
@@ -339,7 +378,9 @@ export function serveHttp(upstream, log = () => {}, allowedHosts = []) {
       return res.writeHead(403).end();
     if (req.method !== "POST") return res.writeHead(405, { Allow: "POST" }).end();
     try {
-      const server = await buildServer(upstream, log, url.searchParams.get("client") ?? "unknown", 10_000);
+      const server = await buildServer(upstream, log, url.searchParams.get("client") ?? "unknown", 10_000, {
+        sendMessage: url.searchParams.get("send") === "1",
+      });
       const transport = new StreamableHTTPServerTransport({
         sessionIdGenerator: undefined,
         enableJsonResponse: true,
@@ -380,6 +421,13 @@ if (import.meta.main) {
     // Warm the tool cache so the first client doesn't wait on the upstream listing.
     upstream.tools().catch((e) => console.error(`aperture-codemode: tool listing failed: ${e.message}`));
   } else {
-    await (await buildServer(upstream, log)).connect(new StdioServerTransport());
+    // A client that dies without closing us leaves stdin at EOF: exit instead of lingering
+    // under PID 1 with the open upstream connection keeping the loop alive.
+    process.stdin.on("end", () => process.exit(0));
+    process.stdin.on("close", () => process.exit(0));
+    const server = await buildServer(upstream, log, "unknown", Infinity, {
+      sendMessage: process.env.CODEMODE_SEND_MESSAGE === "1",
+    });
+    await server.connect(new StdioServerTransport());
   }
 }
