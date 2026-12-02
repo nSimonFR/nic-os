@@ -1,5 +1,5 @@
-# findmy-deck: where the Steam Deck's Find My tag (hosts/steamdeck/findmy-advertise.py)
-# was last seen, fetched on demand with FindMy.py.
+# findmy: where my OpenHaystack-style Find My tags (hosts/steamdeck/findmy-advertise.py)
+# were last seen, fetched on demand with FindMy.py; `findmy map` adds a web map.
 #
 # Since 2026-10 Apple gives the Find My token only to a macOS identity, and macOS 27
 # refuses AOSKit to third-party callers. So the anisette comes from Apple's macOS 26
@@ -11,7 +11,7 @@
   runCommand,
 }:
 let
-  # macless-haystack's prebuilt web app (AGPL-3.0), served by `findmy-deck --serve`.
+  # macless-haystack's prebuilt web app (AGPL-3.0), served by `findmy map`.
   # It loads CanvasKit from gstatic by default; the build ships it, so use that.
   macless-web =
     runCommand "macless-haystack-web"
@@ -131,22 +131,22 @@ let
   };
 in
 python3Packages.buildPythonApplication {
-  pname = "findmy-deck";
-  version = "0.3.0";
+  pname = "findmy";
+  version = "0.4.0";
   format = "other";
   dontUnpack = true;
   dependencies = [ findmy ];
   installPhase = ''
-    install -Dm755 ${./findmy_deck.py} $out/bin/findmy-deck
+    install -Dm755 ${./findmy.py} $out/bin/findmy
   '';
   makeWrapperArgs = [
     "--set"
-    "FINDMY_DECK_WEB"
+    "FINDMY_WEB"
     "${macless-web}"
   ];
   meta = {
-    description = "Last known locations of the Steam Deck's Find My tag";
-    mainProgram = "findmy-deck";
+    description = "Locate my OpenHaystack-style Find My tags";
+    mainProgram = "findmy";
     platforms = [
       "aarch64-darwin"
       "x86_64-linux"
