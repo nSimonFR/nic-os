@@ -32,11 +32,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796244529,
-        "narHash": "sha256-IdFkkjsl0kpdx6gdHfWhVr/6Jb1vwMtr1Cy83U50llQ=",
+        "lastModified": 1796245497,
+        "narHash": "sha256-09iCYUI/27D5R9hxW+YMLqjIPKnF+DsfPwM98AmWvwQ=",
         "owner": "nSimonFR",
         "repo": "airtrail-nix",
-        "rev": "a82b56ce9fd61f6910b0ce1f34f17a985bc9576f",
+        "rev": "f979bd48611c223d661d0853be49986a39727b67",
         "type": "github"
       },
       "original": {
