@@ -19,16 +19,17 @@ let
   #
   # A service with no `tile` is routed but renders nothing — the front proxy, the
   # MCP gateway, the notify aggregator, the Epic captcha portal, and homepage
-  # itself. That used to be spelled as `category = "Infrastructure"` and enforced
-  # three times over (a name test for "Homepage", a category test, and omission
-  # from categoryOrder below), none of which said "hidden".
+  # itself.
   visibleEntries = builtins.filter (e: e.tile != null) config.nic.publicEntries;
 
-  # Ordered category list (controls display order on the dashboard).
-  # Tile order within each category comes from `public.order`.
-  categoryOrder = [
-    "Apps"
-    "Backend"
+  # Section order on the page; the values are the `tile.group` enum
+  # (lib/service-registration.nix). Tile order within a section is `public.order`.
+  groupOrder = [
+    "Finance"
+    "Life"
+    "Docs & media"
+    "Home & system"
+    "Dev & AI"
   ];
 
   # Two sources of tiles, flattened to one shape before anything sorts or groups
@@ -94,6 +95,7 @@ let
     in
     {
       inherit (t) name;
+      group = t.group or null;
       description = t.description or null;
       href = t.href or null;
       icon = i.src;
@@ -152,8 +154,8 @@ let
     }
   ];
 
-  # Apps is 4 across because `public.order` groups it in fours, one subject per
-  # row (lib/service-registration.nix). Quick Links holds 5 bookmarks.
+  # Every section is 5 across, like the 5 bookmarks; the page narrows it on
+  # small screens.
   groups = builtins.filter (g: g.tiles != [ ]) (
     [
       {
@@ -163,12 +165,12 @@ let
         tiles = map mkTile quickLinks;
       }
     ]
-    ++ map (cat: {
-      name = cat;
-      columns = 4;
+    ++ map (group: {
+      name = group;
+      columns = 5;
       header = true;
-      tiles = map mkTile (builtins.filter (t: t.category == cat) allTiles);
-    }) categoryOrder
+      tiles = map mkTile (builtins.filter (t: t.group == group) allTiles);
+    }) groupOrder
   );
 
   pageConfig = {
