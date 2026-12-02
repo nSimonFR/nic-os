@@ -41,7 +41,12 @@ in
   home.packages = [ perUserSaves ];
 
   systemd.user.services.nic-per-user-saves = {
-    Unit.Description = "Point per-account game saves at the logged-in Steam account";
+    Unit = {
+      Description = "Point per-account game saves at the logged-in Steam account";
+      # Steam rewrites registry.vdf ~5 times within 2 s at login; the default
+      # start limit failed this unit and, with it, the path unit watching for switches.
+      StartLimitIntervalSec = 0;
+    };
     Service = {
       Type = "oneshot";
       ExecStart = lib.getExe perUserSaves;
