@@ -18,6 +18,7 @@ import hashlib
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 CONFIG = Path.home() / ".config/findmy"
@@ -86,6 +87,80 @@ def login():
     return account
 
 
+def serve(account, port: int, open_browser: bool) -> None:
+    """macless-haystack's endpoint API on localhost, plus its web app at /macless-haystack/."""
+    import base64
+    import functools
+    import http.server
+    import webbrowser
+
+    web = os.environ.get("FINDMY_DECK_WEB")
+
+    class Handler(http.server.SimpleHTTPRequestHandler):
+        def do_GET(self):
+            if self.path in ("/", ""):
+                self.send_response(302)
+                self.send_header("Location", "/macless-haystack/")
+                self.end_headers()
+                return
+            if not self.path.startswith("/macless-haystack/") or not web:
+                self.send_error(404)
+                return
+            self.path = self.path.removeprefix("/macless-haystack")
+            super().do_GET()
+
+        def do_POST(self):
+            body = json.loads(
+                self.rfile.read(int(self.headers.get("content-length", 0)))
+            )
+            ids, days = list(body["ids"]), int(body.get("days", 7))
+            try:
+                raw = account._evt_loop.run_until_complete(  # noqa: SLF001
+                    account._asyncacc.fetch_raw_reports([(ids, [])])  # noqa: SLF001
+                )
+                save(account)
+            except Exception as e:  # noqa: BLE001
+                self.send_error(502, str(e))
+                return
+            # Payload bytes 0-3: seconds since 2001-01-01 (Apple epoch).
+            cutoff = time.time() - days * 86400
+            results = []
+            for r in raw:
+                ts = int.from_bytes(r.payload[0:4], "big") + 978307200
+                if ts > cutoff:
+                    results.append(
+                        {
+                            "id": base64.b64encode(r.hashed_adv_key_bytes).decode(),
+                            "payload": base64.b64encode(r.payload).decode(),
+                            "datePublished": ts * 1000,
+                            "statusCode": 0,
+                        }
+                    )
+            results.sort(key=lambda x: x["datePublished"], reverse=True)
+            out = json.dumps({"statusCode": "200", "results": results}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(out)))
+            self.end_headers()
+            self.wfile.write(out)
+
+        def log_message(self, fmt, *a):
+            pass
+
+    handler = functools.partial(Handler, directory=web) if web else Handler
+    httpd = http.server.HTTPServer(("127.0.0.1", port), handler)
+    url = f"http://localhost:{port}/macless-haystack/"
+    print(
+        f"Serving on {url} (Ctrl-C to stop). Import {CONFIG / 'steamdeck_devices.json'} once."
+    )
+    if open_browser:
+        webbrowser.open(url)
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description=__doc__.splitlines()[0],
@@ -105,6 +180,17 @@ def main() -> int:
         action="store_true",
         help="drop the saved session and sign in again",
     )
+    parser.add_argument(
+        "--serve",
+        nargs="?",
+        const=6176,
+        type=int,
+        metavar="PORT",
+        help="serve the macless-haystack map app on localhost (default port 6176)",
+    )
+    parser.add_argument(
+        "--no-open", action="store_true", help="with --serve: do not open the browser"
+    )
     args = parser.parse_args()
 
     check_adid()
@@ -115,6 +201,9 @@ def main() -> int:
         account = login()
     else:
         account = AppleAccount.from_json(ACCOUNT)
+    if args.serve:
+        serve(account, args.serve, not args.no_open)
+        return 0
     try:
         history = account.fetch_location_history(keys)
     finally:

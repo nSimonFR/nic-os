@@ -5,8 +5,32 @@
 # refuses AOSKit to third-party callers. So the anisette comes from Apple's macOS 26
 # `adid` run under Unicorn (sacca97's emulator), via the unmerged FindMy.py#279 and
 # Anisette.py#6, pinned to the reviewed commits. Drop the pins once they are released.
-{ fetchFromGitHub, python3Packages }:
+{
+  fetchFromGitHub,
+  python3Packages,
+  runCommand,
+}:
 let
+  # macless-haystack's prebuilt web app (AGPL-3.0), served by `findmy-deck --serve`.
+  # It loads CanvasKit from gstatic by default; the build ships it, so use that.
+  macless-web =
+    runCommand "macless-haystack-web"
+      {
+        # no-renovate: the gh-pages build of the reviewed v2.7.2 release
+        src = fetchFromGitHub {
+          owner = "dchristl";
+          repo = "macless-haystack";
+          rev = "d1c20cab381ac35f7c322f6b867e83bf4c446c91";
+          hash = "sha256-1AEa9j59QVSgHlbkBgkoaqgAOVVIr5wWvm2LTzvndCw=";
+        };
+      }
+      ''
+        cp -r $src $out
+        chmod -R u+w $out
+        substituteInPlace $out/flutter_bootstrap.js \
+          --replace-fail '"engineRevision":' '"useLocalCanvasKit":true,"engineRevision":'
+      '';
+
   macos-adi-emulator = python3Packages.buildPythonPackage {
     pname = "macos-adi-emulator";
     version = "0.1.0-unstable-2026-10-27";
@@ -108,13 +132,18 @@ let
 in
 python3Packages.buildPythonApplication {
   pname = "findmy-deck";
-  version = "0.2.0";
+  version = "0.3.0";
   format = "other";
   dontUnpack = true;
   dependencies = [ findmy ];
   installPhase = ''
     install -Dm755 ${./findmy_deck.py} $out/bin/findmy-deck
   '';
+  makeWrapperArgs = [
+    "--set"
+    "FINDMY_DECK_WEB"
+    "${macless-web}"
+  ];
   meta = {
     description = "Last known locations of the Steam Deck's Find My tag";
     mainProgram = "findmy-deck";
