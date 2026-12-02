@@ -46,7 +46,7 @@
 #     order   = 120;
 #     port    = 3600;
 #     backend = "http://127.0.0.1:8310";
-#     tile    = { name = "AirTrail"; icon = "…"; category = "Apps"; … };
+#     tile    = { name = "AirTrail"; icon = "…"; group = "Life"; … };
 #   };
 #   services.airtrail.origin = config.nic.services.airtrail.publicUrl;
 #
@@ -125,21 +125,24 @@ let
         example = "gramps.svg";
       };
 
-      category = lib.mkOption {
+      group = lib.mkOption {
         type = lib.types.enum [
-          "Apps"
-          "Backend"
+          "Finance"
+          "Life"
+          "Docs & media"
+          "Home & system"
+          "Dev & AI"
         ];
         description = ''
-          Which dashboard group the tile renders under. Grouping only — a
-          service that should not render omits `tile` entirely rather than
-          claiming a category that secretly means "hidden".
+          The dashboard section the tile renders under, by theme; section
+          order is `groupOrder` in network/homepage.nix. Grouping only — a
+          service that should not render omits `tile` entirely.
         '';
       };
 
       description = lib.mkOption {
         type = lib.types.str;
-        description = "One-line subtitle under the tile.";
+        description = "One-line summary, shown as the tile's tooltip.";
         example = "Genealogy";
       };
 
