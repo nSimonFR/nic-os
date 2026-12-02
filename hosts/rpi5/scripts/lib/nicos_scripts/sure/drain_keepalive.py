@@ -1,7 +1,8 @@
 """Hold Sure awake while Sidekiq still has queued work.
 
-`sure-worker` is socket-activated with `policy = "sleepWith"`, so its lifetime is
-tied to the web tier: `systemd-socket-proxyd --exit-idle-time=600s` exits after
+Sure's Sidekiq runs inside `sure-web` (or, with `nic.sidekiqEmbedded.sure = false`,
+in `sure-worker` with `policy = "sleepWith"`), so its lifetime is tied to the web
+tier: `systemd-socket-proxyd --exit-idle-time=600s` exits after
 10 minutes with no HTTP connection, `StopWhenUnneeded` then stops `sure-web`, and
 `PartOf` drags the worker down with it. Sidekiq's queue depth is invisible to all
 of that — the worker is torn down mid-backlog and only revives when a human next

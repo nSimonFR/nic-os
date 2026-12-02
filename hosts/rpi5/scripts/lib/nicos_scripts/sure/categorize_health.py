@@ -216,7 +216,7 @@ def assess(queued, oldest, last_write, backlog, now, stale_hours):
     if backlog is not None:
         lines.append(f"uncategorized standard transactions: {backlog}")
     lines.append(
-        "queue is not draining — check sure-worker uptime "
+        "queue is not draining — check Sidekiq uptime in sure-web "
         "(sure-drain-keepalive.timer) and the LLM path in sureLlmEnv"
     )
     return "\n".join(lines)
