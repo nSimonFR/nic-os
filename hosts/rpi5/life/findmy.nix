@@ -25,6 +25,8 @@ in
 {
   imports = [ ../../../shared/findmy-advertise.nix ];
 
+  # Relies on HA's `bluetooth` config entry being disabled (UI-only): its scan rewrites the
+  # Pi's single random address every ~10 s, and the advertiser can't set its own.
   nic.findmyAdvertise = {
     enable = true;
     keyOwner = username;
