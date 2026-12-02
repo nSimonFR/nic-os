@@ -11,6 +11,7 @@ let
     pname = "macos-adi-emulator";
     version = "0.1.0-unstable-2026-10-27";
     pyproject = true;
+    # no-renovate: reviewed commit; upgrade only after re-reviewing the emulator
     src = fetchFromGitHub {
       owner = "sacca97";
       repo = "os-findmy-e";
@@ -31,6 +32,7 @@ let
     version = "1.2.4";
     pyproject = true;
     # malmeloo/Anisette.py#6 (new macOS ADI backend)
+    # no-renovate: reviewed PR head; switch to PyPI once released
     src = fetchFromGitHub {
       owner = "sacca97";
       repo = "Anisette.py";
@@ -69,6 +71,7 @@ let
     version = "0.10.2";
     pyproject = true;
     # malmeloo/FindMy.py#279 (fixes for the macOS anisette backend)
+    # no-renovate: reviewed PR head; switch to PyPI once released
     src = fetchFromGitHub {
       owner = "sacca97";
       repo = "FindMy.py";
