@@ -3,7 +3,8 @@
 # has booted. Sidekiq 8's configure_embed replays the configure_server blocks
 # (Sure's redis/middleware/startup hooks, sidekiq-cron's schedule loader and
 # launcher), so only what the CLI reads from config/sidekiq.yml is rebuilt here.
-_load_from(File.expand_path("config/puma.rb"))
+upstream = File.expand_path("config/puma.rb")
+instance_eval(File.read(upstream), upstream, 1)
 
 # Puma's own thread count; RAILS_MAX_THREADS stays the DB pool, which must cover
 # Puma plus every Sidekiq thread.
