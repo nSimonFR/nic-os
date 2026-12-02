@@ -142,7 +142,7 @@ if [ ! -e /nix/var/nix/profiles/default/bin/nix ]; then
 fi
 # shellcheck disable=SC1091
 . /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh
-nix run github:nix-community/home-manager/release-26.05 -- switch -b hm-backup \
+nix run github:nix-community/home-manager/release-26.11 -- switch -b hm-backup \
   --flake "github:nSimonFR/nic-os/$NIC_OS_REF#deck@steamdeck"
 echo
 echo "Done: $(/opt/tailscale/tailscale ip -4) — reach it as 'ssh steamdeck'."

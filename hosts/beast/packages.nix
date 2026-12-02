@@ -65,7 +65,6 @@ in
     xeyes
 
     # ISO mounting / reading
-    fuseiso
     cdrtools
     p7zip
 

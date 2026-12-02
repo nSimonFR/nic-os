@@ -240,9 +240,7 @@ in
   # group is `users`, so g+w is enough to share access.
   environment.shellInit = "umask 002";
   environment.loginShellInit = "umask 002";
-  systemd.user.extraConfig = ''
-    DefaultUMask=0002
-  '';
+  systemd.user.settings.Manager.DefaultUMask = "0002";
   security.loginDefs.settings.UMASK = "002";
 
   # Give alfie her own Proton prefix for every game on the shared NTFS library.
@@ -371,7 +369,17 @@ in
 
   hardware.nvidia = {
     open = false; # Proprietary modules: open modules have Vulkan pipeline compilation timeout bug (Xid 109)
-    package = config.boot.kernelPackages.nvidiaPackages.production; # 595.112.07 on nixpkgs 26.05 (was 580.119.02; 590.x had the Vulkan pipeline timeout, 595 untested for Star Citizen). Flatpak games need the matching org.freedesktop.Platform.GL.nvidia-<version> runtime after a bump
+    # 595.112.07 pinned (26.05's production): GPU stable on it with GSP on (2026-12-02).
+    # 26.11's production is 620.x. Flatpak games need the matching
+    # org.freedesktop.Platform.GL.nvidia-<version> runtime after a bump.
+    package = config.boot.kernelPackages.nvidiaPackages.mkDriver {
+      version = "595.112.07";
+      sha256_64bit = "sha256-Gjjs1Tii2mIypzMBhAY69Z6fyUbJCMylVb0HkJhIufA=";
+      sha256_aarch64 = "sha256-7qQuOKX9xS/wpKa+bEOqsS2euJjJu182vl+6UU6bxR0=";
+      openSha256 = "sha256-nQnXGCcvo4i7eGaVft3Xc9dRUPPH0v9Zi87cfI4i/Ys=";
+      settingsSha256 = "sha256-2bWSou/9J3EojhSRXBol/+yGGu2XZ6EuCptb5qXHM14=";
+      persistencedSha256 = "sha256-cGMEUXN7WPu822zZDLTSu6Owj8VXG4PNmhe9oKqMMKI=";
+    };
 
     modesetting.enable = true;
     nvidiaSettings = true;
@@ -852,8 +860,6 @@ in
   '';
 
   # Limit journal size to 200MB
-  services.journald.extraConfig = ''
-    SystemMaxUse=200M
-  '';
+  services.journald.settings.Journal.SystemMaxUse = "200M";
 
 }

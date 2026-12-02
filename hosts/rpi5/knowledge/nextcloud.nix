@@ -161,17 +161,10 @@ in
     # files at data/<user>/files/).
     inherit datadir;
 
-    # First-boot install creates the admin and writes config.php. After that,
-    # the admin password lives hashed in postgres oc_users and is rotated via
-    # `occ user:resetpassword nsimon`. The placeholder file below is only read
-    # if maintenance:install is run (i.e. on a fresh datadir); it never needs
-    # to be a real secret and can sit world-readable in the nix store.
+    # The admin (nsimon) exists in postgres oc_users; its password is rotated
+    # via `occ user:resetpassword nsimon`. A fresh install creates no admin
+    # (26.11): `nextcloud-occ user:add` + `group:adduser admin`.
     config = {
-      adminuser = "nsimon";
-      adminpassFile = builtins.toString (
-        pkgs.writeText "nextcloud-admin-bootstrap-placeholder" "ChangeMeOnFreshInstallViaOccUserResetpassword"
-      );
-
       dbtype = "pgsql";
       # `dbhost` accepts a `host:port` suffix; the module has no `dbport` option.
       dbhost = "${pgHost}:${toString pgPort}";
