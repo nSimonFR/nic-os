@@ -235,6 +235,12 @@ let
       "openai-codex"
     ];
 
+    # Nous Portal "connectors" (connectors__linear__*, …): tools that ask Nico to
+    # OAuth into a third-party app through portal.nousresearch.com. None was ever
+    # connected, and the model picked them over Aperture (2026-12-02: Trusk Linear,
+    # CONNECTION_REQUIRED). Aperture is the one route to his services.
+    tools.connectors.enabled = false;
+
     # Every MCP server but T3, aggregated by Aperture (agents/aperture-sync.nix), behind
     # Code Mode: `search` returns the types of codemode.<connector>_<tool>, `execute`
     # runs code calling them. The full listing was 415 tools / 513 KB of context.
