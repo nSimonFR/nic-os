@@ -123,20 +123,21 @@ in
   # auto-register: an unknown identity whose (verified) email matches an
   # account is asked for that account's password once, then linked.
   systemd.services.dawarich-web = {
-    environment = lib.optionalAttrs embedded {
-      SIDEKIQ_EMBEDDED = "true";
-      # Shares the GVL with Puma: an import or a geocoding batch slows requests.
-      BACKGROUND_PROCESSING_CONCURRENCY = "1";
-    }
-    // {
-      OIDC_ISSUER = config.nic.sso.issuer;
-      OIDC_CLIENT_ID = "dawarich";
-      OIDC_REDIRECT_URI = "${dawarichUrl}/users/auth/openid_connect/callback";
-      OIDC_PROVIDER_NAME = "Pocket ID";
-      OIDC_AUTO_REGISTER = "false";
-      # SSO only: web and API password sign-in refused; api_key still works.
-      ALLOW_EMAIL_PASSWORD_LOGIN = "false";
-    };
+    environment =
+      lib.optionalAttrs embedded {
+        SIDEKIQ_EMBEDDED = "true";
+        # Shares the GVL with Puma: an import or a geocoding batch slows requests.
+        BACKGROUND_PROCESSING_CONCURRENCY = "1";
+      }
+      // {
+        OIDC_ISSUER = config.nic.sso.issuer;
+        OIDC_CLIENT_ID = "dawarich";
+        OIDC_REDIRECT_URI = "${dawarichUrl}/users/auth/openid_connect/callback";
+        OIDC_PROVIDER_NAME = "Pocket ID";
+        OIDC_AUTO_REGISTER = "false";
+        # SSO only: web and API password sign-in refused; api_key still works.
+        ALLOW_EMAIL_PASSWORD_LOGIN = "false";
+      };
     after = [ "pocket-id-clients.service" ];
     wants = [ "pocket-id-clients.service" ];
   };
