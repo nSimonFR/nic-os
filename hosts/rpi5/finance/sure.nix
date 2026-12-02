@@ -80,8 +80,25 @@ let
     # gpt-5.6 has ample context; 8192 gives 7424 input budget.
     LLM_CONTEXT_WINDOW = "8192";
   };
+
+  embedded = config.nic.sidekiqEmbedded.sure;
 in
 {
+  # Sidekiq runs inside sure-web's Puma (./sure-puma-embedded.rb), so one Ruby
+  # process instead of two (2026-12-02: web ~410 MiB + worker ~420 MiB RAM+swap).
+  # Rollback: set false, which restores the separate sure-worker unit exactly.
+  # TODO(2026-12-20): after two weeks of stable embedded mode, drop the option and
+  # the separate-worker path.
+  imports = [
+    {
+      options.nic.sidekiqEmbedded.sure = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Run Sure's Sidekiq inside the sure-web Puma process instead of sure-worker.";
+      };
+    }
+  ];
+
   # ── for-sure: Swile + Sumeria + DVF property value, Lunchflow API
   # Single service on port 8340; Sure connects to http://127.0.0.1:8340/api/v1
   services.sumeria-mitm = {
@@ -145,6 +162,7 @@ in
   # web + worker). Rails cold start is ~30s → readyProbe against /up
   # (Rails 7.1+ health check) is required.
   #
+  # Embedded, the jobs live in sure-web and sleep with it. Otherwise
   # sure-worker is sleepWith: Sidekiq stops alongside Puma. The companion
   # tweak to sumeria-sync-trigger below routes the path trigger through
   # sure-web (not sure-worker), so both tiers wake together; otherwise the
@@ -163,7 +181,9 @@ in
       expectStatus = 200;
       timeoutSec = 60;
     };
-    workers."sure-worker.service".policy = "sleepWith";
+    workers = lib.optionalAttrs (!embedded) {
+      "sure-worker.service".policy = "sleepWith";
+    };
   };
 
   # ── Keep Sure awake while Sidekiq still has work ─────────────────────────────
@@ -237,6 +257,10 @@ in
     config.age.secrets.sure-mcp-env.path
     "-${config.nic.sso.clients.sure.envFile}" # OIDC_CLIENT_SECRET
   ];
+  systemd.services.sure-worker.enable = !embedded;
+  systemd.services.sure-web.serviceConfig.ExecStart = lib.mkIf embedded (
+    lib.mkForce "${config.services.sure.package}/bin/sure-web -C ${./sure-puma-embedded.rb}"
+  );
   systemd.services.sure-web.after = [ "pocket-id-clients.service" ];
   systemd.services.sure-web.wants = [ "pocket-id-clients.service" ];
 
@@ -268,6 +292,14 @@ in
     OIDC_REDIRECT_URI = sureOidcCallback;
     OIDC_BUTTON_LABEL = "Pocket ID";
     AUTH_JIT_MODE = "link_only";
+  }
+  // lib.optionalAttrs embedded {
+    # Same job threads as sure-worker had (1 default + 1 AI capsule). They share
+    # the GVL with Puma: a bank sync or an AI batch slows page loads meanwhile.
+    PUMA_MAX_THREADS = "2";
+    SIDEKIQ_EMBEDDED_CONCURRENCY = "1";
+    RAILS_AI_MAX_THREADS = "1";
+    RAILS_MAX_THREADS = "4"; # the DB pool: 2 Puma + 2 Sidekiq threads
   }
   // sureLlmEnv;
 
@@ -370,10 +402,7 @@ in
 
   systemd.services.sumeria-sync-trigger = {
     description = "Trigger Sure sync after Sumeria token refresh";
-    after = [
-      "sure-web.service"
-      "sure-worker.service"
-    ];
+    after = [ "sure-web.service" ] ++ lib.optional (!embedded) "sure-worker.service";
     # Requires sure-web (not just sure-worker) so that under socket-activate
     # both tiers wake together — sure-worker has wantedBy=sure-web from the
     # socket-activate module, so pulling in web pulls in worker too.
@@ -453,10 +482,7 @@ in
   nic.services.sure = {
     backup = [ "postgres" ];
     postgresDatabases = [ "sure_production" ];
-    appUnits = [
-      "sure-worker.service"
-      "sure-web.service"
-    ];
+    appUnits = lib.optional (!embedded) "sure-worker.service" ++ [ "sure-web.service" ];
 
     # Passed through the path-mux UNCHANGED (no prefix strip): config.ru mounts
     # the app under RAILS_RELATIVE_URL_ROOT=/sure via Rack::URLMap, which does the
