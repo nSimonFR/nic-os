@@ -1,42 +1,88 @@
 # findmy-deck: where the Steam Deck's Find My tag (hosts/steamdeck/findmy-advertise.py)
-# was last seen, fetched on demand with FindMy.py. macOS only: Apple gives the
-# Find My token only to a real Apple device, so it signs in with the Mac's own
-# anisette (native_anisette.py) instead of an anisette server.
-{ python3Packages }:
+# was last seen, fetched on demand with FindMy.py.
+#
+# Since 2026-10 Apple gives the Find My token only to a macOS identity, and macOS 27
+# refuses AOSKit to third-party callers. So the anisette comes from Apple's macOS 26
+# `adid` run under Unicorn (sacca97's emulator), via the unmerged FindMy.py#279 and
+# Anisette.py#6, pinned to the reviewed commits. Drop the pins once they are released.
+{ fetchFromGitHub, python3Packages }:
 let
-  anisette = python3Packages.buildPythonPackage rec {
+  macos-adi-emulator = python3Packages.buildPythonPackage {
+    pname = "macos-adi-emulator";
+    version = "0.1.0-unstable-2026-10-27";
+    pyproject = true;
+    src = fetchFromGitHub {
+      owner = "sacca97";
+      repo = "os-findmy-e";
+      rev = "d4d2a832baf47d1cf43d989879950ac2aec45f47";
+      hash = "sha256-SxbcC0gbR4+Y04p79/tJ/sNl4UjLlhovDt6VIdP9gT4=";
+    };
+    sourceRoot = "source/macOS-ADI-emulator";
+    build-system = [ python3Packages.setuptools ];
+    dependencies = with python3Packages; [
+      certifi
+      unicorn
+    ];
+    pythonImportsCheck = [ "macos_adi_emulator" ];
+  };
+
+  anisette = python3Packages.buildPythonPackage {
     pname = "anisette";
-    # renovate: datasource=pypi depName=anisette
     version = "1.2.4";
     pyproject = true;
-    src = python3Packages.fetchPypi {
-      inherit pname version;
-      hash = "sha256-Bhhm8F/b3imQ0uJhdFcmSiDKEmeSF5Qbs4tf7+9JLmI=";
+    # malmeloo/Anisette.py#6 (new macOS ADI backend)
+    src = fetchFromGitHub {
+      owner = "sacca97";
+      repo = "Anisette.py";
+      rev = "627c9c663062bd872182b653113759c9d66b7e13";
+      hash = "sha256-uanogVfzYZzwjpYhYfbRjfTKXOi6Gtp2Qx9+i9sojKM=";
     };
+    env.SETUPTOOLS_SCM_PRETEND_VERSION = "1.2.4";
     build-system = with python3Packages; [
       setuptools
       setuptools-scm
     ];
-    dependencies = with python3Packages; [
-      certifi
-      fs
+    # The git URL dependency is the emulator above; the rest only serve the CLI/server.
+    pythonRemoveDeps = [
+      "macOS-ADI-emulator"
+      "typer"
+      "rich"
+      "fastapi"
+      "granian"
+    ];
+    pythonRelaxDeps = [ "pyelftools" ];
+    dependencies = [
+      macos-adi-emulator
+    ]
+    ++ (with python3Packages; [
+      httpx
       pyelftools
       typing-extensions
       unicorn
-      urllib3
-    ];
+      websockets
+    ]);
     pythonImportsCheck = [ "anisette" ];
   };
 
-  findmy = python3Packages.buildPythonPackage rec {
+  findmy = python3Packages.buildPythonPackage {
     pname = "findmy";
-    # renovate: datasource=pypi depName=findmy
     version = "0.10.2";
     pyproject = true;
-    src = python3Packages.fetchPypi {
-      inherit pname version;
-      hash = "sha256-Y8XpDNHXtFMzs9u5Q6eNGF3HuYnW9WvZzBWRd7wFB/s=";
+    # malmeloo/FindMy.py#279 (fixes for the macOS anisette backend)
+    src = fetchFromGitHub {
+      owner = "sacca97";
+      repo = "FindMy.py";
+      rev = "f2d24c86c3357f93cc19dd605fa9dc34d6d1b1c6";
+      hash = "sha256-6iqjZ4QR48z5CnhIchz8oMe6slCDO63QmieNVWedJoc=";
     };
+    env.SETUPTOOLS_SCM_PRETEND_VERSION = "0.10.2";
+    # Apple's edge answers 503 to Grand Slam requests without the machine ID header
+    # (reported on FindMy.py#279, 2026-11-29).
+    postPatch = ''
+      substituteInPlace findmy/reports/account.py --replace-fail \
+        '"X-MMe-Client-Info": self._anisette.client,' \
+        '"X-MMe-Client-Info": self._anisette.client, "X-Apple-I-MD-M": cpd["X-Apple-I-MD-M"],'
+    '';
     build-system = with python3Packages; [
       setuptools
       setuptools-scm
@@ -59,23 +105,20 @@ let
 in
 python3Packages.buildPythonApplication {
   pname = "findmy-deck";
-  version = "0.1.0";
+  version = "0.2.0";
   format = "other";
   dontUnpack = true;
-  dependencies = [
-    findmy
-  ]
-  ++ (with python3Packages; [
-    pyobjc-core
-    pyobjc-framework-Cocoa
-  ]);
+  dependencies = [ findmy ];
   installPhase = ''
-    install -Dm644 ${./native_anisette.py} $out/${python3Packages.python.sitePackages}/native_anisette.py
     install -Dm755 ${./findmy_deck.py} $out/bin/findmy-deck
   '';
   meta = {
     description = "Last known locations of the Steam Deck's Find My tag";
     mainProgram = "findmy-deck";
-    platforms = [ "aarch64-darwin" ];
+    platforms = [
+      "aarch64-darwin"
+      "x86_64-linux"
+      "aarch64-linux"
+    ];
   };
 }
