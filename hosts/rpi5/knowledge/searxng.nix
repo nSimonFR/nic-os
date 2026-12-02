@@ -231,9 +231,9 @@ in
       "AF_UNIX"
     ];
 
-    # No MemoryHigh/MemoryMax: this Pi boots with cgroup_disable=memory, so
-    # systemd accepts both and silently ignores them — it would read as a guard
-    # where there is none. earlyoom (configuration.nix) is the backstop.
+    # No MemoryHigh/MemoryMax: until platform/memory.nix the memory cgroup was
+    # off and none was ever measured for this unit. earlyoom and psi-oom are
+    # the backstop.
   };
 
   nic.services.searxng = {

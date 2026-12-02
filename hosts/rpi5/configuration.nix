@@ -190,9 +190,8 @@ in
   };
 
   # ── OOM management ────────────────────────────────────────────────────────
-  # systemd-oomd requires PSI (pressure stall info) which needs memory cgroup
-  # accounting — disabled by RPi5 firmware (cgroup_disable=memory injected via
-  # /chosen/bootargs). Use earlyoom instead: it only needs /proc/meminfo and
+  # earlyoom predates the memory cgroup (the firmware's cgroup_disable=memory,
+  # overridden in platform/memory.nix): it only needs /proc/meminfo and
   # proactively sends SIGTERM to the highest-RSS process before free memory
   # hits zero and the system freezes waiting for the hardware watchdog.
   # earlyoom misses thrash: MemAvailable read ~35% at 130 MB/s zram swap-in and

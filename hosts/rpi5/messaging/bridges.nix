@@ -7,8 +7,8 @@
 #   mautrix-<name>            the bridge; config rendered at every start, tokens
 #                             envsubst'd in so they stay out of the store.
 #
-# Always on (each holds its network's connection), capped with GOMEMLIMIT:
-# MemoryMax is a no-op on this kernel (cgroup memory disabled). State in Postgres
+# Always on (each holds its network's connection), capped with GOMEMLIMIT so the
+# Go heap stays small rather than relying on a cgroup cap. State in Postgres
 # over peer auth, dumped by postgresqlBackup. Login: `login` in the bot's DM.
 {
   config,
