@@ -26,6 +26,7 @@ OCF_SET_EXT_ADV_DATA = 0x0037
 OCF_SET_EXT_ADV_ENABLE = 0x0039
 OCF_READ_NUM_ADV_SETS = 0x003B
 UNKNOWN_COMMAND = 0x01
+COMMAND_DISALLOWED = 0x0C
 UNKNOWN_ADV_ID = 0x42
 
 BTPROTO_HCI = 1
@@ -66,7 +67,12 @@ def payload(key):
 
 
 def advertise_legacy(sock, addr, adv, units):
-    check(command(sock, OCF_SET_ADV_ENABLE, b"\x00"), "disable advertising")
+    # Cypress (rpi5) answers 0x0c (Command Disallowed) when advertising is already off.
+    check(
+        command(sock, OCF_SET_ADV_ENABLE, b"\x00"),
+        "disable advertising",
+        ok=(0, COMMAND_DISALLOWED),
+    )
     check(command(sock, OCF_SET_RANDOM_ADDR, addr), "set random address")
     # ADV_NONCONN_IND, random own address, all channels, no filter
     params = struct.pack(
