@@ -95,7 +95,6 @@ let
     in
     {
       inherit (t) name;
-      group = t.group or null;
       description = t.description or null;
       href = t.href or null;
       icon = i.src;
