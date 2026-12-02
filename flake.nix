@@ -627,13 +627,9 @@
             # npm compile can be validated/isolated on the Pi BEFORE wiring the
             # user service (OOM-prone; no prebuild cache). See hosts/rpi5/agents/hermes/hermes.nix.
             aarch64-linux.hermes-messaging = self.nixosConfigurations.${rpiconfig}.pkgs.hermes-messaging;
-            # `nix run .#findmy-deck`: the Steam Deck's Find My tag (on the Mac's PATH too).
-            aarch64-darwin.findmy-deck =
-              nixpkgs.legacyPackages.aarch64-darwin.callPackage ./pkgs/cli/findmy-deck
-                { };
-            x86_64-linux.findmy-deck =
-              nixpkgs.legacyPackages.x86_64-linux.callPackage ./pkgs/cli/findmy-deck
-                { };
+            # `nix run .#findmy`: my Find My tags, e.g. the Steam Deck (on the Mac's PATH too).
+            aarch64-darwin.findmy = nixpkgs.legacyPackages.aarch64-darwin.callPackage ./pkgs/cli/findmy { };
+            x86_64-linux.findmy = nixpkgs.legacyPackages.x86_64-linux.callPackage ./pkgs/cli/findmy { };
           };
 
       nixosConfigurations.${nixconfig} = nixpkgs.lib.nixosSystem rec {
