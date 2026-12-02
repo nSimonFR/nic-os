@@ -108,9 +108,8 @@ in
       PUPPETEER_EXECUTABLE_PATH = lib.getExe pkgs.chromium;
       TZ = "Europe/Paris";
       NODE_ENV = "production";
-      # This Pi boots with cgroup_disable=memory, so systemd MemoryMax/High are
-      # silently ignored — don't rely on them. Cap the Node heap here; the
-      # Chromium spike is bounded by this heap cap + the earlyoom backstop.
+      # Cap the Node heap here; the Chromium spike is bounded by this heap cap
+      # + the earlyoom backstop (no MemoryMax measured for this unit yet).
       NODE_OPTIONS = "--max-old-space-size=384";
     };
     serviceConfig = {

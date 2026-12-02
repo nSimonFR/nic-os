@@ -119,6 +119,9 @@ in
       # Killing the server takes every session in this cgroup with it. Sessions
       # still go first: T3 raises each agent to 800 at launch.
       OOMScoreAdjust = -500;
+      # Sessions run the same Node bundles (claude, aperture-codemode): let
+      # ksmd merge their identical pages (platform/memory.nix).
+      MemoryKSM = true;
       # SIGTERM exits 130, which would mark every clean stop as failed.
       SuccessExitStatus = 130;
 

@@ -27,7 +27,7 @@
 
   config = {
     # PSI is built in but off by default in the rpi kernel (PSI_DEFAULT_DISABLED).
-    # It needs no memory cgroup, so cgroup_disable=memory stays.
+    # It needs no memory cgroup (enabled anyway since platform/memory.nix).
     boot.kernelParams = [ "psi=1" ];
 
     systemd.services.psi-oom = {
