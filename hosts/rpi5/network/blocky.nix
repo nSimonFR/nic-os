@@ -24,7 +24,7 @@ in
       tile = {
         name = "Blocky";
         icon = "blocky.svg";
-        category = "Backend";
+        group = "Home & system";
         description = "DNS + ad blocking";
         widget = {
           type = "customapi";

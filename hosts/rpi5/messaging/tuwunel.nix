@@ -173,7 +173,7 @@ in
         tile = {
           name = "Cinny";
           icon = "cinny.svg";
-          category = "Apps";
+          group = "Home & system";
           description = "Matrix chat + bridges";
           widget = {
             type = "customapi";

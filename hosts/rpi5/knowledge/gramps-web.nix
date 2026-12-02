@@ -126,7 +126,7 @@ in
       tile = {
         name = "Gramps Web";
         icon = "gramps.svg";
-        category = "Apps";
+        group = "Docs & media";
         description = "Genealogy";
         # Reads the per-tree SQLite directly, summed across trees, so the daily
         # poll never wakes the service.

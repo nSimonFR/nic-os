@@ -148,7 +148,7 @@ in
       tile = {
         name = "Vaultwarden";
         icon = "vaultwarden.svg";
-        category = "Apps";
+        group = "Home & system";
         description = "Password manager";
         # No native homepage widget exists, so this reads Vaultwarden's SQLite
         # directly — the daily poll never wakes the socket-activated service and

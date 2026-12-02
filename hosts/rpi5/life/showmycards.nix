@@ -209,7 +209,7 @@ in
       tile = {
         name = "ShowMyCards";
         icon = "mdi-cards-playing-outline";
-        category = "Apps";
+        group = "Docs & media";
         description = "Magic: The Gathering collection";
         # Reads ShowMyCards' SQLite directly rather than its HTTP API: :8330 is the
         # only thing that wakes the service, so an API-backed widget would pin it

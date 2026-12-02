@@ -247,7 +247,7 @@ in
       tile = {
         name = "Memos";
         icon = "memos.png";
-        category = "Apps";
+        group = "Life";
         description = "Work journal";
         # homepage-stats reads journal-daily's state on each request; see fetch_memos.
         widget = {

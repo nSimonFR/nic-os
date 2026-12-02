@@ -9,7 +9,7 @@ _: {
       tile = {
         name = "Hermes";
         icon = "mdi-robot-happy-outline";
-        category = "Backend";
+        group = "Dev & AI";
         description = "Agent cron jobs (all profiles)";
         widget = {
           type = "customapi";

@@ -355,7 +355,7 @@ in
       tile = {
         name = "Home Assistant";
         icon = "home-assistant.svg";
-        category = "Apps";
+        group = "Home & system";
         description = "Home automation";
         # Deep-link the tile straight to the "Mine" Lovelace dashboard (url_path
         # "mine-dashboard" above) instead of HA's root. Cosmetic only — HA is not

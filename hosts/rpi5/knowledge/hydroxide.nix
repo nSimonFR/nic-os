@@ -111,7 +111,7 @@ in
       tile = {
         name = "Hydroxide";
         icon = "mdi-email-outline";
-        category = "Backend";
+        group = "Home & system";
         description = "ProtonMail bridge (SMTP + CardDAV)";
       };
     };

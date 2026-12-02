@@ -420,7 +420,7 @@ in
       tile = {
         name = "Papra";
         icon = "papra.svg";
-        category = "Apps";
+        group = "Docs & media";
         description = "Document archive (bills, invoices)";
         # Reads Papra's SQLite directly (:8087/papra), not Papra's HTTP API, so the
         # daily poll never wakes the socket-activated service.

@@ -226,7 +226,7 @@ in
       tile = {
         name = "Wakapi";
         icon = "wakatime.svg";
-        category = "Apps";
+        group = "Dev & AI";
         description = "Coding stats (WakaTime-compatible)";
         # Coding hours, from wakapi's own `durations` table — heartbeat/language/user
         # row counts said nothing about how much was actually coded.

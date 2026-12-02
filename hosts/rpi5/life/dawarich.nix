@@ -173,7 +173,7 @@ in
       tile = {
         name = "Dawarich";
         icon = "dawarich.svg";
-        category = "Apps";
+        group = "Life";
         description = "Location history";
         # Postgres read as superuser via the aggregator — no native widget, and no
         # role password on the tile.

@@ -553,7 +553,7 @@ in
       tile = {
         name = "Nextcloud";
         icon = "nextcloud.svg";
-        category = "Apps";
+        group = "Docs & media";
         description = "Files + Contacts + Calendar (DAV)";
         # Was the native `nextcloud` widget, which always renders four stats
         # (freespace/activeusers/numfiles/numshares) and re-authenticates against

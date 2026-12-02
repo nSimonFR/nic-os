@@ -228,7 +228,7 @@ in
       tile = {
         name = "Reactive Resume";
         icon = "reactive-resume.svg";
-        category = "Apps";
+        group = "Dev & AI";
         description = "Resume builder";
         # Queries Reactive Resume's Postgres directly (scram auth via agenix
         # password). Postgres isn't socket-activated, so this never wakes the Node

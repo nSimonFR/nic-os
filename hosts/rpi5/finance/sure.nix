@@ -472,7 +472,7 @@ in
       tile = {
         name = "Sure";
         icon = "maybe.svg";
-        category = "Apps";
+        group = "Finance";
         description = "Personal finance";
         widget = {
           type = "customapi";

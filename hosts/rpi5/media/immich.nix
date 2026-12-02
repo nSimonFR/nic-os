@@ -300,7 +300,7 @@ in
       tile = {
         name = "Immich";
         icon = "immich.svg";
-        category = "Apps";
+        group = "Docs & media";
         description = "Photo management";
         widget = {
           type = "customapi";

@@ -130,7 +130,7 @@ in
         # AirTrail isn't in dashboard-icons, so point at its favicon.svg via
         # jsdelivr (pinned tag).
         icon = "https://cdn.jsdelivr.net/gh/johanohly/AirTrail@v3.13.0/static/favicon.svg";
-        category = "Apps";
+        group = "Life";
         description = "Personal flight tracker";
         widget = {
           type = "customapi";

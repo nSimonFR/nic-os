@@ -380,7 +380,7 @@ in
       tile = {
         name = "Beszel";
         icon = "beszel.svg";
-        category = "Apps";
+        group = "Home & system";
         description = "System monitoring";
         # Was the native `beszel` widget, which needed a Beszel superuser password
         # in plaintext in the registry (and could only render two stats without

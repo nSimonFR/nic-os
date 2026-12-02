@@ -314,7 +314,7 @@ in
       tile = {
         name = "Agent Vault";
         icon = "mdi-shield-key";
-        category = "Backend";
+        group = "Home & system";
         description = "Hermes' API keys";
       };
     };
