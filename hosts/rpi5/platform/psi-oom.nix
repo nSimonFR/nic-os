@@ -38,6 +38,15 @@
       environment.PSI_OOM_DRY_RUN = "0";
       environment.PSI_OOM_LAST_RESORT = "hermes.service";
       environment.PSI_OOM_SHED = lib.concatStringsSep " " (lib.unique config.nic.psiOom.shed);
+      # Shed units behind a socket (lib/socket-activate.nix) are not started
+      # again after a stall: a request wakes them, an idle one stays asleep.
+      environment.PSI_OOM_SHED_ON_DEMAND = lib.concatStringsSep " " (
+        lib.intersectLists (lib.unique config.nic.psiOom.shed) (
+          lib.mapAttrsToList (_: c: c.realUnit) (
+            lib.filterAttrs (_: c: c.enable) config.services.socketActivate
+          )
+        )
+      );
       environment.PSI_OOM_SHED_RESTORE_SEC = toString config.nic.psiOom.shedRestoreSec;
       serviceConfig = {
         ExecStart = "${pkgs.nicos-scripts}/bin/psi-oom";
