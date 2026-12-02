@@ -1,5 +1,6 @@
 {
   config,
+  lib,
   pkgs,
   inputs,
   ...
@@ -78,6 +79,34 @@ let
     skip { next }
     { printf "%s", blank; blank = ""; print }
   '';
+
+  # `default_config` minus `bluetooth` (HA 2026.11's default_config/manifest.json).
+  # No Bluetooth device is used here; HA's always-on scan rewrote the radio's
+  # only random address every ~10 s, so findmy-advertise (hosts/rpi5/life/findmy.nix)
+  # could not broadcast. Keep in step with the manifest on HA bumps.
+  defaultConfigWithoutBluetooth = [
+    "assist_pipeline"
+    "cloud"
+    "conversation"
+    "dhcp"
+    "energy"
+    "file"
+    "go2rtc"
+    "history"
+    "homeassistant_alerts"
+    "logbook"
+    "media_source"
+    "mobile_app"
+    "my"
+    "ssdp"
+    "stream"
+    "sun"
+    "usage_prediction"
+    "usb"
+    "webhook"
+    "zeroconf"
+  ];
+  defaultConfigMarker = "nic-os-managed: default_config-without-bluetooth";
 
   # Pocket ID only lets the `admins` group into this client, and its groups claim
   # carries `admins`, which auth_oidc maps to the HA admin role. User linking
@@ -231,6 +260,25 @@ in
       mv "$cfg.tmp" "$cfg"
     fi
 
+    # Replace `default_config:` with its parts minus bluetooth (see
+    # defaultConfigWithoutBluetooth); keys already in the file are not repeated.
+    # The bluetooth config entry HA auto-created must be deleted once by hand:
+    # an entry loads its integration whatever the YAML says.
+    if [ -e "$cfg" ] && grep -Eq '^default_config:[[:space:]]*(#.*)?$' "$cfg" \
+      && ! grep -q '${defaultConfigMarker}' "$cfg"; then
+      block="$cfg.dc"
+      echo "# ${defaultConfigMarker}" > "$block"
+      for c in ${lib.concatStringsSep " " defaultConfigWithoutBluetooth}; do
+        grep -Eq "^$c:" "$cfg" || echo "$c:" >> "$block"
+      done
+      ${pkgs.gawk}/bin/awk -v blk="$block" \
+        '/^default_config:[[:space:]]*(#.*)?$/ { while ((getline l < blk) > 0) print l; next } { print }' \
+        "$cfg" > "$cfg.tmp" \
+        && grep -q '${defaultConfigMarker}' "$cfg.tmp" \
+        && chown hass:hass "$cfg.tmp" && mv "$cfg.tmp" "$cfg"
+      rm -f "$block" "$cfg.tmp"
+    fi
+
     # Rewritten on every activation (unlike the append-once blocks above), so a
     # change to oidcInclude reaches the file before restartTriggers restarts HA.
     if [ -e "$cfg" ]; then
@@ -256,7 +304,10 @@ in
     environment.MALLOC_ARENA_MAX = "2";
     # HA reads configuration.yaml only at start; the activation script appends
     # the auth_oidc block, so restart when it changes.
-    restartTriggers = [ oidcInclude ];
+    restartTriggers = [
+      oidcInclude
+      defaultConfigMarker
+    ];
     # Intratone opens the door with a SIP MESSAGE inside the ring's call, and it
     # hangs that call up when its audio bridge can't spawn `ffmpeg` (libopus out,
     # libx264 for video): without it on PATH no ring ever opens the door.
