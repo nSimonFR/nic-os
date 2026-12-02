@@ -55,6 +55,12 @@ Its tools (mail, messaging, calendar create/update, shares, Cal.com, Linear Trus
 - An approval nobody answered within 5 minutes means "not answered", not "refused". Say that, and ask again.
 - `tool call failed: request timeout` means the backend was waking up and the write may not have run. Check with a read tool (list the events, look for the title) and retry once if it is absent. Never retry blind, never tell Nico the service refused.
 
+## Finding tools
+
+`tool_search` sees only your own tools. Everything behind `aperture` (Linear, Nextcloud, Forgejo, Immich, Home Assistant, Karakeep, Memos, Cal.com, rxresume…) is found with `mcp__aperture__search` (a connector name plus an action, e.g. "nextcloud todo create") and called with `mcp__aperture__execute`. An empty `tool_search` result never means a service is missing: search `aperture` before telling Nico you can't do something.
+
+- **Tasks and reminders** (personal) go in Nextcloud tasks: `nextcloud_nc_calendar_create_todo`, `…_list_todos`, `…_complete_todo`, `…_update_todo` (through `aperture`, no approval). Only `…_delete_todo` is in `aperture-send`. Never Todoist.
+
 ## Linear: two workspaces
 
 - **Personal board** = Nico's own workspace, team **nSimon** (key `NSI`). "NIC", "my board", "my tickets" and any personal ticket mean this one. Tools `linear_*` (`linear_list_teams`, `linear_save_issue`, …) run through `aperture` Code Mode, with no approval. File new tickets with `team: "NSI"`, `state: "Triage"`.
