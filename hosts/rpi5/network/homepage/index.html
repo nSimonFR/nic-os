@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>nic-os</title>
+<link rel="icon" href="@FAVICON@">
+<style>
+:root {
+  --bg: #0f1419;
+  --panel: #171e26;
+  --panel-hover: #1e2731;
+  --line: #26313d;
+  --text: #e6edf3;
+  --muted: #8b98a5;
+  --accent: #5fb3b3;
+  --stat-bg: #121820;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #eef2f6;
+    --panel: #ffffff;
+    --panel-hover: #f5f8fb;
+    --line: #d5dde5;
+    --text: #17202a;
+    --muted: #5b6875;
+    --accent: #2c7a7b;
+    --stat-bg: #f1f5f9;
+    color-scheme: light;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main { max-width: 1240px; margin: 0 auto; padding: 24px 16px 48px; }
+header {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px;
+  margin-bottom: 28px;
+}
+#clock { font-size: 15px; color: var(--muted); }
+#clock strong { display: block; font-size: 26px; color: var(--text); font-weight: 600; }
+#weather { color: var(--muted); }
+#weather strong { color: var(--text); font-weight: 600; }
+form { flex: 1 1 260px; display: flex; }
+form input {
+  flex: 1; min-width: 0; padding: 10px 14px; font: inherit; color: var(--text);
+  background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
+}
+form input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+h2 {
+  margin: 28px 0 10px; font-size: 13px; font-weight: 600; color: var(--muted);
+  text-transform: uppercase; letter-spacing: .06em;
+}
+.grid { display: grid; gap: 10px; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); }
+@media (max-width: 1000px) { .grid { grid-template-columns: repeat(min(var(--cols), 2), minmax(0, 1fr)); } }
+@media (max-width: 560px) { .grid { grid-template-columns: 1fr; } .grid.links { grid-template-columns: 1fr 1fr; } }
+.tile {
+  display: flex; flex-direction: column; gap: 10px; padding: 12px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+  color: inherit; text-decoration: none; min-width: 0;
+}
+a.tile:hover { background: var(--panel-hover); border-color: var(--accent); }
+.head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.icon { width: 30px; height: 30px; flex: none; object-fit: contain; }
+.mask { background: var(--text); -webkit-mask: var(--src) center / contain no-repeat; mask: var(--src) center / contain no-repeat; }
+.name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.desc { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.stat { background: var(--stat-bg); border-radius: 5px; padding: 6px 4px; text-align: center; min-width: 0; }
+.stat b { display: block; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stat span { font-size: 11px; color: var(--muted); }
+.links .tile { flex-direction: row; align-items: center; padding: 10px 12px; }
+.links .icon { width: 22px; height: 22px; }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div id="clock"></div>
+  <div id="weather"></div>
+  <form method="get" action="@SEARCH_URL@" target="_blank">
+    <input name="q" type="search" placeholder="Rechercher…" aria-label="Rechercher" autocomplete="off">
+  </form>
+</header>
+<div id="groups"></div>
+</main>
+<script type="application/json" id="config">@CONFIG@</script>
+<script>
+"use strict";
+const cfg = JSON.parse(document.getElementById("config").textContent);
+const el = (tag, cls, text) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+};
+
+// Value formats of homepage's customapi mappings, as the tiles declare them.
+const num = new Intl.NumberFormat("en");
+const flt = new Intl.NumberFormat("en", { maximumFractionDigits: 2 });
+function bytes(v) {
+  const u = ["B", "kB", "MB", "GB", "TB", "PB"];
+  let i = 0;
+  while (Math.abs(v) >= 1000 && i < u.length - 1) { v /= 1000; i++; }
+  return flt.format(i ? Math.round(v * 10) / 10 : v) + " " + u[i];
+}
+function fmt(v, m) {
+  if (v === null || v === undefined || v === "") return "-";
+  let s;
+  if (m.format === "number" && typeof v === "number") s = num.format(v);
+  else if (m.format === "float" && typeof v === "number") s = flt.format(v);
+  else if (m.format === "bytes" && typeof v === "number") s = bytes(v);
+  else s = String(v);
+  return s + (m.suffix || "");
+}
+
+const statCells = {}; // key -> [{mapping, node}]
+function tile(t) {
+  const node = el(t.href ? "a" : "div", "tile");
+  if (t.href) { node.href = t.href; node.target = "_blank"; node.rel = "noopener"; }
+  const head = el("div", "head");
+  let icon;
+  if (t.mask) { icon = el("span", "icon mask"); icon.style.setProperty("--src", `url("${t.icon}")`); }
+  else { icon = el("img", "icon"); icon.src = t.icon; icon.alt = ""; icon.loading = "lazy"; }
+  head.append(icon);
+  const text = el("div");
+  text.style.minWidth = "0";
+  text.append(el("div", "name", t.name));
+  if (t.description) text.append(el("div", "desc", t.description));
+  head.append(text);
+  node.append(head);
+  if (t.widget) {
+    const stats = el("div", "stats");
+    for (const m of t.widget.mappings) {
+      const s = el("div", "stat");
+      const b = el("b", null, "…");
+      s.append(b, el("span", null, m.label));
+      stats.append(s);
+      (statCells[t.widget.key] ||= []).push({ m, b });
+    }
+    node.append(stats);
+  }
+  return node;
+}
+
+const root = document.getElementById("groups");
+for (const g of cfg.groups) {
+  if (g.header) root.append(el("h2", null, g.name));
+  const grid = el("div", g.header ? "grid" : "grid links");
+  grid.style.setProperty("--cols", g.columns);
+  g.tiles.forEach((t) => grid.append(tile(t)));
+  root.append(grid);
+}
+
+function fill(key, data) {
+  for (const { m, b } of statCells[key] || []) {
+    const v = data && typeof data === "object" ? data[m.field] : undefined;
+    b.textContent = fmt(v, m);
+    b.title = b.textContent;
+  }
+}
+async function getJSON(url) {
+  const r = await fetch(url, { cache: "no-store" });
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
+// One request for every daily-cached key; live keys are fetched by name, which
+// is what makes homepage-stats re-read them.
+async function refreshAll() {
+  try {
+    const all = await getJSON("stats/");
+    for (const key of Object.keys(statCells)) if (!cfg.liveKeys.includes(key)) fill(key, all[key]);
+  } catch (e) { /* keep the last values */ }
+}
+async function refreshLive() {
+  for (const key of cfg.liveKeys) {
+    if (!statCells[key]) continue;
+    try { fill(key, await getJSON("stats/" + key)); } catch (e) { /* keep */ }
+  }
+}
+
+const clockFmt = new Intl.DateTimeFormat("fr", { dateStyle: "full" });
+const timeFmt = new Intl.DateTimeFormat("fr", { timeStyle: "short", hourCycle: "h23" });
+function tick() {
+  const now = new Date();
+  const c = document.getElementById("clock");
+  c.replaceChildren(el("strong", null, timeFmt.format(now)), clockFmt.format(now));
+}
+
+// WMO weather codes, as Open-Meteo returns them.
+const WMO = [[0, "Ciel dégagé"], [1, "Peu nuageux"], [2, "Partiellement nuageux"], [3, "Couvert"],
+  [48, "Brouillard"], [57, "Bruine"], [67, "Pluie"], [77, "Neige"], [82, "Averses"],
+  [86, "Averses de neige"], [99, "Orage"]];
+async function weather() {
+  const w = cfg.weather;
+  try {
+    const d = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${w.latitude}&longitude=${w.longitude}&current=temperature_2m,weather_code&timezone=auto`);
+    const code = d.current.weather_code;
+    const label = (WMO.find(([max]) => code <= max) || [0, ""])[1];
+    const box = document.getElementById("weather");
+    box.replaceChildren(el("strong", null, `${Math.round(d.current.temperature_2m)} °C`), ` ${w.label} · ${label}`);
+  } catch (e) { /* no weather is fine */ }
+}
+
+tick(); setInterval(tick, 10000);
+weather(); setInterval(weather, cfg.weather.refresh);
+refreshAll(); setInterval(refreshAll, cfg.refresh);
+refreshLive(); setInterval(refreshLive, cfg.liveRefresh);
+</script>
+</body>
+</html>

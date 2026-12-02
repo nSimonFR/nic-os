@@ -218,13 +218,16 @@ in
 
   # ── Sure memory optimizations ──────────────────────────────────────────────
   # Keep Sidekiq small and limit glibc malloc arenas to curb RSS on a 4 GB RPi5.
-  # Note: jemalloc was tested but increases RSS on aarch64 + Ruby YJIT.
+  # jemalloc as Dawarich runs it (its upstream module preloads it). An earlier
+  # test saw higher RSS, with YJIT on; YJIT is off now. Before, on glibc:
+  # sure-web ~410 MiB, sure-worker ~420 MiB RAM+swap (2026-12-02).
   systemd.services.sure-worker.environment = {
     # Sure >= 0.7.6 sidekiq.yml: default capsule = RAILS_MAX_THREADS - RAILS_AI_MAX_THREADS
     # (AI capsule, default 1). 1 made it 0 and Sidekiq refused to start; 2 = 1 job + 1 AI thread.
     RAILS_MAX_THREADS = "2";
     RAILS_AI_MAX_THREADS = "1";
     MALLOC_ARENA_MAX = "2";
+    LD_PRELOAD = "${pkgs.jemalloc}/lib/libjemalloc.so";
     RUBY_YJIT_ENABLE = "0"; # YJIT JIT-compiles into memory; not worth it for low-traffic personal app
     RAILS_RELATIVE_URL_ROOT = "/sure"; # match sure-web so job/mailer URLs prefix /sure
   }
@@ -252,6 +255,7 @@ in
     WEB_CONCURRENCY = "0"; # single-process Puma (no forked workers) — saves ~80 MB on RPi5
     RAILS_MAX_THREADS = "3"; # default 5; 3 is plenty for single-user
     MALLOC_ARENA_MAX = "2";
+    LD_PRELOAD = "${pkgs.jemalloc}/lib/libjemalloc.so";
     RUBY_YJIT_ENABLE = "0";
     # Serve under /sure on the 443 path-mux (front-proxy.nix). sure-nix's
     # config.ru mounts the app via Rack::URLMap when this is set, so redirects

@@ -160,13 +160,15 @@ let
         type = lib.types.nullOr lib.types.attrs;
         default = null;
         description = ''
-          homepage widget config, passed through verbatim. Every tile that has
-          one is a `customapi` widget pointed at the homepage-stats aggregator
-          on :8087 (nicos_scripts/homepage/stats.py), which fetches once a day
-          and holds whatever API key or DB path the service needs — so no
-          credential appears here, and polling never wakes a socket-activated
-          service. Three stats per tile, so no tile is taller than its
-          neighbours.
+          Stats shown on the tile, in homepage's `customapi` shape (asserted):
+          `url = "http://127.0.0.1:8087/<key>"` names a homepage-stats key
+          (nicos_scripts/homepage/stats.py), `mappings` lists `field`, `label`,
+          `format` (number, float, bytes or text) and an optional `suffix`, and
+          `refreshInterval` is how often the static page re-reads it. The
+          aggregator fetches once a day and holds whatever API key or DB path
+          the service needs, so no credential appears here and polling never
+          wakes a socket-activated service. Three stats per tile, so no tile is
+          taller than its neighbours.
         '';
       };
     };
@@ -238,7 +240,7 @@ let
             sequence.
 
             ⚠ THE APPS BLOCK IS GROUPED IN FOURS, and that is not cosmetic: the
-              dashboard renders Apps at `columns = 4` (see homepage.nix's `layout`),
+              dashboard renders Apps at `columns = 4` (see homepage.nix's `groups`),
               so a group of three or five does not end where a row ends and the
               grid stops carrying any meaning. The first pass here grouped by
               subject alone and every boundary landed mid-row — Ryot separated from
