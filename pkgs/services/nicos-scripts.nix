@@ -85,6 +85,7 @@ python3Packages.buildPythonPackage {
     "nicos_scripts.agent_vault.bootstrap"
     "nicos_scripts.monitoring.earlyoom_alert"
     "nicos_scripts.monitoring.psi_oom"
+    "nicos_scripts.monitoring.mem_reclaim"
   ];
 
   meta = {
