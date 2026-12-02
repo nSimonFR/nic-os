@@ -25,7 +25,10 @@ in
 {
   imports = [ ../../../shared/findmy-advertise.nix ];
 
-  nic.findmyAdvertise.enable = true;
+  nic.findmyAdvertise = {
+    enable = true;
+    keyOwner = username;
+  };
 
   environment.systemPackages = [ pkgs.findmy ];
 
