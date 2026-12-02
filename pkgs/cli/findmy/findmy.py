@@ -142,6 +142,11 @@ def cmd_where(args) -> int:
     reports: dict[str, list] = {name: [] for name in devices}
     for key, rs in history.items():
         reports[by_key[key.hashed_adv_key_bytes]].extend(rs)
+    for name, rs in reports.items():
+        # Several iPhones often upload the same fix.
+        reports[name] = list(
+            {(r.timestamp, r.latitude, r.longitude): r for r in rs}.values()
+        )
     width = max(map(len, devices))
     missing = 0
     for name, rs in reports.items():
@@ -265,8 +270,11 @@ def cmd_map(args) -> int:
             f"cannot listen on {args.bind}:{args.port}: {e.strerror} (already running?)"
         )
     url = f"http://localhost:{args.port}/macless-haystack/"
-    print(f"Map on {url}  (Ctrl-C to stop)")
-    print(f"First time: + > Import from JSON File > {CONFIG}/<name>_devices.json")
+    print(f"Map on {url}  (Ctrl-C to stop)", flush=True)
+    print(
+        f"First time: + > Import from JSON File > {CONFIG}/<name>_devices.json",
+        flush=True,
+    )
     if not args.no_open:
         webbrowser.open(url)
     try:
