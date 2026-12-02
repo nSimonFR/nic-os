@@ -1,0 +1,66 @@
+# hosts/rpi5/life/findmy.nix: Find My tags (pkgs/cli/findmy) from the iPhone, and the
+# Pi's own broadcaster.
+#
+# Tailnet : Tailscale Serve :6176 → 127.0.0.1:3176 (socket-activate proxy)
+#           → `findmy map` on 127.0.0.1:3177, asleep after 10 min.
+#           The iPhone opens https://<tailnet>:6176/ in Safari (Add to Home Screen)
+#           and imports the *_devices.json once: the private keys stay in that
+#           browser; the Pi only relays Apple's encrypted reports.
+# Storage : ~nsimon/.config/findmy on the SSD (Apple session + the macOS 26.7.1
+#           `adid`, 4 MB). One-time setup as nsimon: copy the adid there, then
+#           `findmy login` (Apple ID + 2FA code). The unit waits for both.
+# Auth    : none of its own; the tailnet is the boundary (like FreeReps).
+{
+  config,
+  pkgs,
+  username,
+  ...
+}:
+let
+  home = config.users.users.${username}.home;
+  externalPort = 6176;
+  proxyPort = 3176;
+  backendPort = 3177;
+in
+{
+  imports = [ ../../../shared/findmy-advertise.nix ];
+
+  nic.findmyAdvertise.enable = true;
+
+  environment.systemPackages = [ pkgs.findmy ];
+
+  systemd.services.findmy-map = {
+    description = "Find My map (macless-haystack app + endpoint)";
+    unitConfig.ConditionPathExists = [
+      "${home}/.config/findmy/account.json"
+      "${home}/.config/findmy/adid-26.7.1.x86_64"
+    ];
+    serviceConfig = {
+      ExecStart = "${pkgs.findmy}/bin/findmy map --bind 127.0.0.1 --port ${toString backendPort} --no-open";
+      User = username;
+      Environment = [ "HOME=${home}" ];
+      NoNewPrivileges = true;
+      PrivateTmp = true;
+    };
+  };
+
+  services.socketActivate.findmy-map = {
+    enable = true;
+    realUnit = "findmy-map.service";
+    listen = [ "127.0.0.1:${toString proxyPort}" ];
+    backend = "127.0.0.1:${toString backendPort}";
+    idleSec = 600;
+    readyProbe = {
+      url = "http://127.0.0.1:${toString backendPort}/macless-haystack/";
+      timeoutSec = 30;
+    };
+  };
+
+  nic.services.findmy.backup = [ "none" ];
+  nic.services.findmy.backupNote = "Apple session and Apple's adid only; re-created with `findmy login`, and the adid is kept on beast.";
+  nic.services.findmy.public = {
+    order = 41; # untiled: the iPhone opens it from its home screen
+    port = externalPort;
+    backend = "http://127.0.0.1:${toString proxyPort}";
+  };
+}

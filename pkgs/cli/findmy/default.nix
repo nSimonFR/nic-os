@@ -29,6 +29,8 @@ let
         chmod -R u+w $out
         substituteInPlace $out/flutter_bootstrap.js \
           --replace-fail '"engineRevision":' '"useLocalCanvasKit":true,"engineRevision":'
+        # Default endpoint = the page's own origin, so the iPhone works with no settings.
+        substituteInPlace $out/main.dart.js --replace-fail '"http://localhost:6176"' '"/"'
       '';
 
   macos-adi-emulator = python3Packages.buildPythonPackage {
