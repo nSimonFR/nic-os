@@ -9,7 +9,8 @@
   ...
 }:
 let
-  blogwatcherPkg = pkgs.callPackage ../../pkgs/cli/blogwatcher.nix { };
+  blogwatcherPkg = pkgs.callPackage ../../pkgs/cli/blogwatcher.nix {
+  };
 
   # Fix nixos-raspberrypi bug: kernelboot-gen-builder.sh writes default/cmdline.txt
   # with a hardcoded nix store path instead of a profile symlink, causing boot failure
@@ -97,6 +98,9 @@ let
   };
 in
 {
+  # nixos-raspberrypi's kernel (built on its own 26.05 nixpkgs, cached) lacks
+  # `buildDTBs`, the 26.11 default for this option (nvmd/nixos-raspberrypi#201).
+  hardware.deviceTree.enable = true;
   # Override the bootloader installer (nixos-raspberrypi sets mkOverride 60;
   # mkForce = priority 50 wins) with the patched version built above.
   system.build.installBootLoader = lib.mkForce "${patchedBootloader} -g ${toString rpiCfg.configurationLimit} -f ${rpiCfg.firmwarePath} -c";
@@ -257,10 +261,10 @@ in
   };
 
   # Cap journal size to reduce RSS and disk usage on 4 GB RPi5
-  services.journald.extraConfig = ''
-    SystemMaxUse=500M
-    RuntimeMaxUse=20M
-  '';
+  services.journald.settings.Journal = {
+    SystemMaxUse = "500M";
+    RuntimeMaxUse = "20M";
+  };
 
   users.users.root.hashedPassword = "$6$2l0dzdBCwOb5a4c7$zKxnFzxOblPypU4F5c2PYMETNxedNyqvTA8u2KOpmpJ9Iwtw7B0.UMZFL7LNDlExhyjSbGWKQnEIn8ja2ZfTi.";
 

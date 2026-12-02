@@ -2,7 +2,7 @@
   description = "nSimon nix config";
 
   inputs = {
-    nixpkgs.url = "github:nixos/nixpkgs/nixos-26.05"; # the channel: Hydra-built, so cached
+    nixpkgs.url = "github:nixos/nixpkgs/nixos-26.11"; # the channel: Hydra-built, so cached
 
     # `nix fmt` + the `formatting` check (treefmt.nix).
     treefmt-nix = {
@@ -49,12 +49,12 @@
     nixpkgs-hass.url = "github:NixOS/nixpkgs/350c0ac34813a996e2e3eedd657b4d638a772dc3";
 
     darwin = {
-      url = "github:lnl7/nix-darwin/nix-darwin-26.05";
+      url = "github:lnl7/nix-darwin/nix-darwin-26.11";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
     home-manager = {
-      url = "github:nix-community/home-manager/release-26.05";
+      url = "github:nix-community/home-manager/release-26.11";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
