@@ -217,12 +217,13 @@ in
   };
 
   # ── Sure memory optimizations ──────────────────────────────────────────────
-  # Reduce Sidekiq concurrency (personal app, no need for 3 threads) and limit
-  # glibc malloc arenas to curb RSS on a 4 GB RPi5.
+  # Keep Sidekiq small and limit glibc malloc arenas to curb RSS on a 4 GB RPi5.
   # Note: jemalloc was tested but increases RSS on aarch64 + Ruby YJIT.
   systemd.services.sure-worker.environment = {
-    RAILS_MAX_THREADS = "1";
-    SIDEKIQ_CONCURRENCY = "1"; # default 5 — personal app only needs 1 worker thread
+    # Sure >= 0.7.6 sidekiq.yml: default capsule = RAILS_MAX_THREADS - RAILS_AI_MAX_THREADS
+    # (AI capsule, default 1). 1 made it 0 and Sidekiq refused to start; 2 = 1 job + 1 AI thread.
+    RAILS_MAX_THREADS = "2";
+    RAILS_AI_MAX_THREADS = "1";
     MALLOC_ARENA_MAX = "2";
     RUBY_YJIT_ENABLE = "0"; # YJIT JIT-compiles into memory; not worth it for low-traffic personal app
     RAILS_RELATIVE_URL_ROOT = "/sure"; # match sure-web so job/mailer URLs prefix /sure
