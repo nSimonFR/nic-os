@@ -37,7 +37,7 @@ Until then the agent fails to start.
 
 ## Find My tag (OpenHaystack)
 
-`findmy-advertise.py` makes the Deck broadcast a Find My offline-finding key, so Apple
+`shared/findmy-advertise.py` makes the Deck broadcast a Find My offline-finding key, so Apple
 devices nearby relay its location (works while the Deck is awake: sleep stops the radio
 advertising; AC keeps it awake). `bootstrap.sh` installs `nic-findmy-advertise.service`;
 it runs at boot when `~/.config/findmy/adv-key` exists (28-byte advertisement key, base64);

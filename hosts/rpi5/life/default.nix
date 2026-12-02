@@ -9,5 +9,6 @@
     ./dawarich.nix
     ./epicgames-freegames.nix
     ./wakapi.nix
+    ./findmy.nix
   ];
 }

@@ -41,6 +41,7 @@ in
 {
   imports = [
     ../../common/nixos.nix # baseline shared with the rpi5
+    ../../shared/findmy-advertise.nix # Find My broadcaster (key in /var/lib/findmy-advertise)
     ./hardware-configuration.nix
     ./overlays.nix # this repo's own packages (pkgs/overlay.nix)
     ./rgb/openrgb-lg.nix # OpenRGB with LG monitor support
@@ -151,6 +152,8 @@ in
   # ExecStart runs before sleep.target is reached; ExecStop runs when it's torn
   # down on resume (StopWhenUnneeded + WantedBy=sleep.target). The 120000000us
   # re-arm value must stay in sync with systemd.settings.Manager.RuntimeWatchdogSec above.
+  nic.findmyAdvertise.enable = true;
+
   systemd.services.watchdog-sleep-guard = {
     description = "Disarm HW watchdog across sleep, re-arm on resume";
     before = [ "sleep.target" ];

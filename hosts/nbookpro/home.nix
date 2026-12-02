@@ -25,7 +25,7 @@
     packages = [
       pkgs.t3code-desktop
       pkgs.cinny-desktop # Matrix client for the rpi5 homeserver (:4040)
-      (pkgs.callPackage ../../pkgs/cli/findmy { }) # my Find My tags (Steam Deck)
+      pkgs.findmy # my Find My tags (Steam Deck, beast, rpi5)
       (pkgs.writeShellApplication {
         name = "entire-trusk-enable";
         runtimeInputs = [

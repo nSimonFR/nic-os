@@ -29,6 +29,6 @@
       tree
     ];
   };
-  home.file.".local/share/nic-os/findmy-advertise.py".source = ./findmy-advertise.py;
+  home.file.".local/share/nic-os/findmy-advertise.py".source = ../../shared/findmy-advertise.py;
   programs.home-manager.enable = true;
 }

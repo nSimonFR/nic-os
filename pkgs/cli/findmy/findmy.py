@@ -109,11 +109,13 @@ def login():
     return account
 
 
-def account():
+def account(interactive: bool = True):
     from findmy import AppleAccount
 
     check_adid()
     if not ACCOUNT.exists():
+        if not interactive:
+            die("not signed in to Apple: run `findmy login` first.")
         print("Not signed in to Apple yet.")
         return login()
     return AppleAccount.from_json(ACCOUNT)
@@ -205,7 +207,7 @@ def cmd_map(args) -> int:
     import http.server
     import webbrowser
 
-    acc = account()
+    acc = account(interactive=False)
     lock = threading.Lock()
     web = os.environ.get("FINDMY_WEB")
 
