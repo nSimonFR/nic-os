@@ -78,8 +78,6 @@ in
     kernelParams = [
       "mem_sleep_default=s2idle"
       "nvidia.NVreg_EnableGpuSuspend=1"
-      "nvidia.NVreg_RegistryDwords=RMGpuTdr=0x7FFFFFFF" # Disable GPU TDR timeout (Star Citizen pipeline rebuild)
-      "nvidia.NVreg_EnableGpuFirmware=0" # Disable GSP firmware (fixes Vulkan pipeline compile timeouts)
       "nvidia-drm.modeset=1" # CRITICAL: Required for NVIDIA on Wayland/Xwayland
       "nvidia-drm.fbdev=1" # Enable framebuffer device support
       "acpi_enforce_resources=lax" # Fix OpenRGB I2C/SMBus detection bug (GitLab issue #5059)
@@ -129,6 +127,16 @@ in
     "kernel.hung_task_timeout_secs" = 300;
     "kernel.hung_task_panic" = 1;
     "kernel.panic" = 10;
+  };
+
+  # GSP off + TDR off only for Star Citizen (Vulkan pipeline rebuilds): with them,
+  # Warframe (2026-07) and PEAK (2026-12-01, twice) hit Xid 62 and wedge the GPU.
+  specialisation.starcitizen.configuration = {
+    system.nixos.tags = [ "starcitizen" ];
+    boot.kernelParams = [
+      "nvidia.NVreg_RegistryDwords=RMGpuTdr=0x7FFFFFFF"
+      "nvidia.NVreg_EnableGpuFirmware=0"
+    ];
   };
 
   # Sleep guard (hibernate too, via sleep.target): the runtime watchdog above
