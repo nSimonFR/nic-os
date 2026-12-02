@@ -14,8 +14,25 @@ let
   internalPort = 13900; # the wake socket; every caller uses this
   backendPort = 13901; # Puma, behind the proxy
   dawarichUrl = config.nic.services.dawarich.public.publicUrl;
+  embedded = config.nic.sidekiqEmbedded.dawarich;
 in
 {
+  # Sidekiq runs inside Puma (upstream's own SIDEKIQ_EMBEDDED mode: started from
+  # after_booted, stopped from after_stopped), so one Ruby process instead of two
+  # (2026-12-02: web ~216 MiB + sidekiq ~308 MiB RAM+swap). Rollback: set false,
+  # which restores the separate dawarich-sidekiq-all unit exactly.
+  # TODO(2026-12-20): after two weeks of stable embedded mode, drop the option and
+  # the separate-worker path.
+  imports = [
+    {
+      options.nic.sidekiqEmbedded.dawarich = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Run Dawarich's Sidekiq inside the Puma web process instead of dawarich-sidekiq-all.";
+      };
+    }
+  ];
+
   services.dawarich = {
     enable = true;
     # release-25.11's dawarich is frozen at 1.7.5; track the unstable package
@@ -48,8 +65,9 @@ in
       APPLICATION_HOSTS = lib.mkForce "127.0.0.1,::1,${tailnetFqdn},dawarich.home.arpa";
       # Single-process Puma (no forked workers) — saves ~50 MB on RPi5
       WEB_CONCURRENCY = "0";
-      # Match reduced thread count for web process
-      RAILS_MAX_THREADS = "2";
+      # Puma threads, and the DB pool: embedded, the Sidekiq thread needs a
+      # connection of its own on top of Puma's two.
+      RAILS_MAX_THREADS = if embedded then "3" else "2";
       # Limit jemalloc memory arenas
       MALLOC_ARENA_MAX = "2";
       # Override upstream's REDIS_URL (which has no DB index) to isolate
@@ -65,9 +83,11 @@ in
   systemd.services.dawarich-init-credentials.serviceConfig.PrivateUsers = lib.mkForce false;
 
   # Memory limits, enforced since platform/memory.nix. RAM+swap measured
-  # 2026-12-02: web ~224 MiB, sidekiq ~339 MiB.
-  systemd.services.dawarich-web.serviceConfig.MemoryMax = "384M";
+  # 2026-12-02: web ~224 MiB, sidekiq ~339 MiB. Embedded, the web unit carries
+  # the jobs (imports peak higher than the idle figure).
+  systemd.services.dawarich-web.serviceConfig.MemoryMax = if embedded then "768M" else "384M";
   systemd.services.dawarich-sidekiq-all.serviceConfig.MemoryMax = "512M";
+  systemd.services.dawarich-sidekiq-all.enable = !embedded;
 
   # ── Socket-activated idle sleep (hosts/rpi5/lib/socket-activate.nix) ──────────
   # Cold start measured 2026-10-27: ~30 s on a quiet Pi, 4 min while swapping.
@@ -83,7 +103,9 @@ in
       url = "http://127.0.0.1:${toString backendPort}/api/v1/health";
       timeoutSec = 300;
     };
-    workers."dawarich-sidekiq-all.service".policy = "sleepWith";
+    workers = lib.optionalAttrs (!embedded) {
+      "dawarich-sidekiq-all.service".policy = "sleepWith";
+    };
   };
   # Upstream reruns migrations + seeds (20-35 s) on every web/sidekiq start, so on
   # every wake. Once per boot is enough; a new package changes the unit and reruns it.
@@ -101,7 +123,12 @@ in
   # auto-register: an unknown identity whose (verified) email matches an
   # account is asked for that account's password once, then linked.
   systemd.services.dawarich-web = {
-    environment = {
+    environment = lib.optionalAttrs embedded {
+      SIDEKIQ_EMBEDDED = "true";
+      # Shares the GVL with Puma: an import or a geocoding batch slows requests.
+      BACKGROUND_PROCESSING_CONCURRENCY = "1";
+    }
+    // {
       OIDC_ISSUER = config.nic.sso.issuer;
       OIDC_CLIENT_ID = "dawarich";
       OIDC_REDIRECT_URI = "${dawarichUrl}/users/auth/openid_connect/callback";
@@ -161,10 +188,7 @@ in
   nic.services.dawarich = {
     backup = [ "postgres" ];
     postgresDatabases = [ "dawarich" ];
-    appUnits = [
-      "dawarich-sidekiq-all.service"
-      "dawarich-web.service"
-    ];
+    appUnits = lib.optional (!embedded) "dawarich-sidekiq-all.service" ++ [ "dawarich-web.service" ];
 
     public = {
       order = 30;
