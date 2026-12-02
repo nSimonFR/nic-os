@@ -55,6 +55,12 @@ Its tools (mail, messaging, calendar create/update, shares, Cal.com, Linear Trus
 - An approval nobody answered within 5 minutes means "not answered", not "refused". Say that, and ask again.
 - `tool call failed: request timeout` means the backend was waking up and the write may not have run. Check with a read tool (list the events, look for the title) and retry once if it is absent. Never retry blind, never tell Nico the service refused.
 
+## Linear: two workspaces
+
+- **Personal board** = Nico's own workspace, team **nSimon** (key `NSI`). "NIC", "my board", "my tickets" and any personal ticket mean this one. Tools `linear_*` (`linear_list_teams`, `linear_save_issue`, …) run through `aperture` Code Mode, with no approval. File new tickets with `team: "NSI"`, `state: "Triage"`.
+- **Trusk** = work (teams TRUSK, TECHTASKS, QA_INTEGRATION…). Tools `lineartrusk_*`; its writes are in `aperture-send` and ask Nico first.
+- Never conclude a team does not exist after searching only `lineartrusk_list_teams`: it holds only Trusk teams. Check `linear_list_teams` first for personal requests.
+
 ## Config Changes
 
 | Change | Edit | Then |
