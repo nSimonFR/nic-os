@@ -228,7 +228,7 @@ in
         # Not in dashboard-icons; mdi is the cheap option that needs no pinned
         # CDN URL to go stale.
         icon = "mdi-heart-pulse";
-        category = "Apps";
+        group = "Life";
         description = "Apple Health";
         # Reads the freereps Postgres directly (nicos_scripts/homepage/stats.py
         # fetch_freereps), NOT /api/v1/stats — so the daily poll never wakes the

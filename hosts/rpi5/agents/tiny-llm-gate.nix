@@ -349,7 +349,7 @@ in
       tile = {
         name = "tiny-llm-gate";
         icon = "mdi-brain";
-        category = "Backend";
+        group = "Dev & AI";
         description = "LLM gateway (OpenAI + Gemini + Anthropic + native Codex)";
       };
     };

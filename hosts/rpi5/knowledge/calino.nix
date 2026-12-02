@@ -329,7 +329,7 @@ in
       tile = {
         name = "Calino";
         icon = "mdi-calendar-month";
-        category = "Apps";
+        group = "Life";
         description = "Calendar (Nextcloud CalDAV)";
         # Calino has no store, no database and no process, so unlike every other
         # tile there is nothing of its own to read — these come from the calendars

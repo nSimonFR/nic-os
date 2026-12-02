@@ -398,7 +398,7 @@ in
       tile = {
         name = "Forgejo";
         icon = "forgejo.svg";
-        category = "Apps";
+        group = "Dev & AI";
         description = "Git hosting";
         widget = {
           type = "customapi";

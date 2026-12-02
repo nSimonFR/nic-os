@@ -353,7 +353,7 @@ in
       tile = {
         name = "Ryot";
         icon = "ryot.svg";
-        category = "Apps";
+        group = "Life";
         description = "Media & life tracker";
         # homepage-stats reads ryotv2 directly; see RYOT_MEDIA_HOURS_SQL.
         widget = {

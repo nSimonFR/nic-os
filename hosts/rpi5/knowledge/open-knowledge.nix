@@ -136,7 +136,7 @@ in
       tile = {
         name = "Notes";
         icon = "mdi-notebook-outline";
-        category = "Apps";
+        group = "Docs & media";
         description = "Markdown notes & wiki (OpenKnowledge)";
         widget = {
           type = "customapi";

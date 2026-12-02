@@ -192,7 +192,7 @@ in
       tile = {
         name = "Death Plan Switch";
         icon = "mdi-timer-sand";
-        category = "Apps";
+        group = "Home & system";
         description = "Dead man's switch";
         deepLink = "/index.php?p=contacts";
         # homepage-stats reads the switch's JSON files (daily cache).

@@ -251,7 +251,7 @@ in
       tile = {
         name = "Wealthfolio";
         icon = "https://cdn.jsdelivr.net/gh/wealthfolio/wealthfolio@v3.6.3/apps/frontend/public/logo.svg";
-        category = "Apps";
+        group = "Finance";
         description = "Investment portfolio tracker";
         widget = {
           type = "customapi";

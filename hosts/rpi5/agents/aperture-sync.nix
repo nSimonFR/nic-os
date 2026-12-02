@@ -569,7 +569,7 @@ in
         # Not in dashboard-icons, and the bookmark's `tailscale.svg` was borrowed
         # rather than right. mdi needs no pinned CDN URL to go stale.
         icon = "mdi-chart-timeline-variant";
-        category = "Apps";
+        group = "Dev & AI";
         description = "LLM usage & cost (Tailscale Aperture)";
         widget = {
           type = "customapi";

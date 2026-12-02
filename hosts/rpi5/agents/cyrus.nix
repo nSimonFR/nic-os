@@ -1021,7 +1021,7 @@ in
         tile = {
           name = "Cyrus";
           icon = "mdi-robot-outline";
-          category = "Backend";
+          group = "Dev & AI";
           description = "Linear coding-agent (cyrusagents/cyrus)";
         };
       };

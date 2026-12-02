@@ -161,7 +161,7 @@ in
       tile = {
         name = "Karakeep";
         icon = "karakeep.svg";
-        category = "Apps";
+        group = "Docs & media";
         description = "Bookmarks + read-later (AI-tagged)";
         # Stats via homepage-stats.py reading karakeep's SQLite read-only (no API
         # key, never wakes karakeep → preserves idle-sleep). NOT the native
