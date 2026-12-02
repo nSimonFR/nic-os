@@ -66,5 +66,4 @@ account's folder, and the emulators reach the saves through it:
 (each login), at session start and on every Home Manager switch. It skips wiring an
 emulator that is running. To split another game, add it to the lists: saves made
 before the split are copied to every account once (originals stay; Wii ones move to
-`by-user/.pre-split/`). With no Steam login (Desktop Mode before Steam starts), the
-last account stays active.
+`by-user/.pre-split/`). If `registry.vdf` names no account, the first one listed wins.
