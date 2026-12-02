@@ -5,28 +5,43 @@ Reads the private key from a macless-haystack devices JSON, signs in to Apple
 (once; the session is saved next to the key) and decrypts the location reports
 iPhones uploaded for it. Apple keeps reports for about 7 days.
 
-macOS only: since 2026-10 Apple hands the Find My token only to a real Apple
-device identity, so the sign-in uses this Mac's own anisette (native_anisette).
+The anisette comes from Apple's macOS 26.7.1 `adid` (x86_64), run in an emulator.
+Apple's binary is not redistributable, so it is not in the package: extract it once
+from Apple's macOS 26.7.1 update and put it at ADID (or set MACOS_ADI_BINARY).
 """
 
 from __future__ import annotations
 
 import argparse
 import getpass
+import hashlib
 import json
 import os
 import sys
 from pathlib import Path
 
-from findmy import KeyPair, LoginState
-from native_anisette import native_apple_account
-
 CONFIG = Path.home() / ".config/findmy"
-# Holds Apple session tokens and the password: written 0600 only.
+# Holds Apple session tokens, the emulated Mac's identity and the password: 0600 only.
 ACCOUNT = CONFIG / "account.json"
+ADID = Path(os.environ.get("MACOS_ADI_BINARY", CONFIG / "adid-26.7.1.x86_64"))
+ADID_SHA256 = "4b6b320f08edcf5d65ed1141399b76a8d9323fee2045c577c5d2f30f35a5dae1"
 
 
-def load_keys(path: Path) -> list[KeyPair]:
+def check_adid() -> None:
+    if not ADID.is_file():
+        sys.exit(
+            f"Missing {ADID}: copy Apple's macOS 26.7.1 x86_64 adid there (see findmy-deck -h)."
+        )
+    if hashlib.sha256(ADID.read_bytes()).hexdigest() != ADID_SHA256:
+        sys.exit(
+            f"{ADID} is not the macOS 26.7.1 (25G241) x86_64 adid (SHA-256 mismatch)."
+        )
+    os.environ["MACOS_ADI_BINARY"] = str(ADID)
+
+
+def load_keys(path: Path):
+    from findmy import KeyPair
+
     devices = json.loads(path.read_text())
     if isinstance(devices, dict):
         devices = [devices]
@@ -45,14 +60,26 @@ def save(account) -> None:
 
 
 def login():
-    account = native_apple_account()
-    email = input("Apple ID email: ")
+    from findmy import (
+        AppleAccount,
+        LocalAnisetteProvider,
+        LoginState,
+        SmsSecondFactorMethod,
+    )
+
+    account = AppleAccount(LocalAnisetteProvider())
+    email = input("Apple ID email: ").strip().lower()
     password = getpass.getpass("Apple ID password: ")
     if account.login(email, password) == LoginState.REQUIRE_2FA:
-        # Apple answers the SMS page with 403 for this client: trusted device only.
-        method = account.get_2fa_methods()[0]
+        methods = account.get_2fa_methods()
+        for i, method in enumerate(methods):
+            if isinstance(method, SmsSecondFactorMethod):
+                print(f"{i}: SMS to {method.phone_number}")
+            else:
+                print(f"{i}: code on a trusted Apple device")
+        method = methods[int(input("Send the code with [0]: ") or 0)]
         method.request()
-        method.submit(input("Code shown on your iPhone/Mac: ").strip())
+        method.submit(input("Code: ").strip())
     if account.login_state != LoginState.LOGGED_IN:
         sys.exit(f"Sign-in stopped at {account.login_state.name}.")
     save(account)
@@ -60,7 +87,10 @@ def login():
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(
+        description=__doc__.splitlines()[0],
+        epilog=f"adid: {ADID}, SHA-256 {ADID_SHA256}.",
+    )
     parser.add_argument(
         "--devices",
         type=Path,
@@ -77,11 +107,14 @@ def main() -> int:
     )
     args = parser.parse_args()
 
+    check_adid()
+    from findmy import AppleAccount
+
     keys = load_keys(args.devices)
     if args.relogin or not ACCOUNT.exists():
         account = login()
     else:
-        account = native_apple_account(json.loads(ACCOUNT.read_text()))
+        account = AppleAccount.from_json(ACCOUNT)
     try:
         history = account.fetch_location_history(keys)
     finally:
