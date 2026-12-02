@@ -448,11 +448,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1793576659,
-        "narHash": "sha256-V1h85lUaJBQoHFrB2vpXZOE0Ju1MYSnIpsehoVZYlDo=",
+        "lastModified": 1796169493,
+        "narHash": "sha256-Ljl9I/IJyDOIfWQtXod8f81JnDgc4HoveQrobekrtX4=",
         "owner": "hercules-ci",
         "repo": "flake-parts",
-        "rev": "ea2630b7470978622c7689a1ff75d2b389175399",
+        "rev": "63bf28d1422cb81de4e64a29cb4c7b92ca5d97fc",
         "type": "github"
       },
       "original": {
@@ -786,17 +786,17 @@
         ]
       },
       "locked": {
-        "lastModified": 1796148348,
-        "narHash": "sha256-+yM0frVbkbcrzyAizPta8nGTnkSzpUV8lCzJ9zt+gVs=",
+        "lastModified": 1796241793,
+        "narHash": "sha256-RRrAN6GubbFK6VoCN6rvsFxoKqPUBgBlh5QkLr4MhvU=",
         "owner": "nSimonFR",
         "repo": "gramps-web-nix",
-        "rev": "e7f32a95b678a270da4f796c326a8afbedce701f",
+        "rev": "f32d864ff85b10fac306003da6a36edeb1d2d060",
         "type": "github"
       },
       "original": {
         "owner": "nSimonFR",
         "repo": "gramps-web-nix",
-        "rev": "e7f32a95b678a270da4f796c326a8afbedce701f",
+        "rev": "f32d864ff85b10fac306003da6a36edeb1d2d060",
         "type": "github"
       }
     },
