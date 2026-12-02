@@ -7,12 +7,18 @@ let
     wakatime-cfg = ./wakatime.cfg.age;
   };
   fromSystem = config.nic.userSecretsFromSystem;
+  declared = removeAttrs files config.nic.userSecretsSkip;
 in
 {
   options.nic = {
     # The host's system agenix decrypts these instead, so the user holds no age
     # identity. A secret the host doesn't declare is simply absent.
     userSecretsFromSystem = lib.mkEnableOption "user secrets from /run/agenix";
+    # Not decrypted on this host at all; their userSecrets entry is absent.
+    userSecretsSkip = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [ ];
+    };
     userSecrets = lib.mkOption {
       type = lib.types.attrsOf lib.types.str;
       readOnly = true;
@@ -24,11 +30,11 @@ in
     {
       nic.userSecrets = lib.mapAttrs (
         n: _: if fromSystem then "/run/agenix/${n}" else config.age.secrets.${n}.path
-      ) files;
+      ) declared;
     }
     (lib.mkIf (!fromSystem) {
       age.identityPaths = [ "${config.home.homeDirectory}/.ssh/age" ];
-      age.secrets = lib.mapAttrs (_: file: { inherit file; }) files;
+      age.secrets = lib.mapAttrs (_: file: { inherit file; }) declared;
     })
   ];
 }

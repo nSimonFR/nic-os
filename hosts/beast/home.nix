@@ -12,7 +12,12 @@
     inputs.nix-flatpak.homeManagerModules.nix-flatpak
     ./packages.nix
     ./audio.nix
+    ../../home/agent-vault.nix
   ];
+
+  # Trusk MCP tokens (Datadog, Postgres) and the claude.ai-connector ones: no MCP
+  # on beast reads them, its MCPs come from Aperture (home/mcp.nix).
+  nic.userSecretsSkip = [ "mcp-secrets" ];
 
   # Grant RSILauncher access to:
   # - /nix/store:ro  so Wine can load NPClient64.dll from its nix store path

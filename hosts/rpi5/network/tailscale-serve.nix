@@ -57,7 +57,7 @@ in
       ${ts} serve reset || true
       ${serveUp}
       ${funnelUp}
-      # Agent Vault's proxy, for the Mac's agents (hosts/nbookpro/agent-vault.nix).
+      # Agent Vault's proxy, for the Mac's and beast's agents (home/agent-vault.nix, hosts/beast/t3code.nix).
       # Plain HTTP proxy, so TCP; its agent token is the only gate.
       ${ts} serve   --bg --tcp=14322 tcp://127.0.0.1:14322
       # /mnt/data/cloud is a bind-mount of Nextcloud's user-files dir

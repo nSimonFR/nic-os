@@ -6,7 +6,8 @@
   ...
 }:
 let
-  secretsPath = config.nic.userSecrets.mcp-secrets;
+  # Absent where the host skips it (beast: its MCPs all come from Aperture).
+  secretsPath = config.nic.userSecrets.mcp-secrets or "/nonexistent";
 
   # Runs an MCP server with the agenix secrets loaded and uv on PATH. A fixed path,
   # so configs outside this repo (the private trusk checkout's mcp.json) can use it.
