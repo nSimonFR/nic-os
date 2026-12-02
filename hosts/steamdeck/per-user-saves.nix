@@ -1,0 +1,60 @@
+# Single-player emulated games keep one save per Steam account; party games stay shared.
+# Re-run on every Steam login (registry.vdf rewrite) and on each switch. README: "Per-account saves".
+{ lib, pkgs, ... }:
+let
+  # Steam AccountNames; the first is used when no one is logged in.
+  accounts = [
+    "wycer"
+    "hexaphrodite"
+  ];
+  # RetroArch core folder / ROM file name without extension.
+  retroarch = [
+    "mGBA/Pokemon - Emerald Rush"
+    "Gambatte/ucity"
+  ];
+  # Dolphin game IDs (dolphin-tool header -i <rom>).
+  gamecube = [ "GM8P01" ]; # Metroid Prime
+  wii = [
+    "RMGP01" # Super Mario Galaxy
+    "SB4P01" # Super Mario Galaxy 2
+  ];
+
+  array = name: list: "${name}=(${lib.escapeShellArgs list})";
+  perUserSaves = pkgs.writeShellApplication {
+    name = "nic-per-user-saves";
+    runtimeInputs = with pkgs; [
+      coreutils
+      gnugrep
+      gnused
+      procps
+    ];
+    text = ''
+      ${array "ACCOUNTS" accounts}
+      ${array "RETROARCH" retroarch}
+      ${array "GAMECUBE" gamecube}
+      ${array "WII" wii}
+      ${builtins.readFile ./per-user-saves.sh}
+    '';
+  };
+in
+{
+  home.packages = [ perUserSaves ];
+
+  systemd.user.services.nic-per-user-saves = {
+    Unit.Description = "Point per-account game saves at the logged-in Steam account";
+    Service = {
+      Type = "oneshot";
+      ExecStart = lib.getExe perUserSaves;
+    };
+    Install.WantedBy = [ "default.target" ];
+  };
+  systemd.user.paths.nic-per-user-saves = {
+    Unit.Description = "Watch for a Steam account switch";
+    Path.PathChanged = "%h/.steam/registry.vdf";
+    Install.WantedBy = [ "paths.target" ];
+  };
+
+  home.activation.perUserSaves = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    run ${lib.getExe perUserSaves}
+  '';
+}
