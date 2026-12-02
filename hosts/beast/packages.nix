@@ -78,7 +78,7 @@ in
 
     (pkgs.lutris.override {
       extraPkgs = pkgs: [
-        pkgs.wineWowPackages.waylandFull
+        pkgs.wineWow64Packages.waylandFull # cached; wineWowPackages (deprecated) is not
         pkgs.winetricks
         pkgs.proton-ge-bin
         pkgs.gamescope
