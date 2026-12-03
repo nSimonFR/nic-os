@@ -153,9 +153,9 @@ let
     }
   ];
 
-  # The page renders text only: quick links become the header nav, each theme a
-  # section of service rows (stats inline, stat-less services last) flowed into
-  # balanced columns; see index.html. `columns` and icons are no longer drawn.
+  # The page renders each theme as a section of service rows (logo, name,
+  # description, three stat columns; stat-less services last) in two columns,
+  # and the quick links as the header nav; see index.html. `columns` is unused.
   groups = builtins.filter (g: g.tiles != [ ]) (
     [
       {
