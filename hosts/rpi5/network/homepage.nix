@@ -153,9 +153,9 @@ let
     }
   ];
 
-  # The page lays the themed groups out as one continuous 5-across grid (a hue
-  # per group instead of a heading row), and moves tiles without stats to a
-  # compact link row at the bottom; see index.html.
+  # The page renders text only: quick links become the header nav, each theme a
+  # section of service rows (stats inline, stat-less services last) flowed into
+  # balanced columns; see index.html. `columns` and icons are no longer drawn.
   groups = builtins.filter (g: g.tiles != [ ]) (
     [
       {
