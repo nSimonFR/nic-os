@@ -1,9 +1,16 @@
 #!/usr/bin/env python3
-"""findmy: locate your own OpenHaystack-style Find My tags.
+"""findmy: locate your own OpenHaystack-style Find My tags and Apple accessories.
 
 Every device is a macless-haystack devices file in ~/.config/findmy/<name>_devices.json
 (private key included, keep it 0600). Apple stores the location reports that iPhones
 upload for about 7 days; this signs in to Apple once and decrypts them locally.
+
+Apple accessories (AirTags, UGREEN/Chipolo trackers, AirPods, iDevices) roll their key
+every 15 min, so they can't be a static devices file. Their master secret lives in a
+serialised FindMyAccessory file at ~/.config/findmy/accessories/<id>.json (0600),
+decrypted once from a paired Mac's Find My store. `where` reads them directly;
+`export` expands a time window of their rolling keys into a macless-haystack import
+file, so the map (in the browser) and the Pi relay never hold the master secret.
 
 The anisette comes from Apple's macOS 26.7.1 `adid` (x86_64), run in an emulator.
 Apple's binary is not redistributable, so it is not packaged: extract it once from
@@ -25,6 +32,8 @@ from datetime import datetime
 from pathlib import Path
 
 CONFIG = Path.home() / ".config/findmy"
+# Master secrets of paired Apple accessories (FindMyAccessory JSON), one per file.
+ACCESSORIES = CONFIG / "accessories"
 # Apple session tokens, the emulated Mac's identity and the password: 0600 only.
 ACCOUNT = CONFIG / "account.json"
 ADID = Path(os.environ.get("MACOS_ADI_BINARY", CONFIG / "adid-26.7.1.x86_64"))
@@ -53,7 +62,7 @@ def write_private(path: Path, text: str) -> None:
         f.write(text)
 
 
-def load_devices(only: str | None = None) -> dict[str, list]:
+def load_devices(only: str | None = None, *, required: bool = True) -> dict[str, list]:
     """{device name: [KeyPair, ...]} from every <name>_devices.json."""
     from findmy import KeyPair
 
@@ -66,13 +75,41 @@ def load_devices(only: str | None = None) -> dict[str, list]:
                 continue
             keys = [dev["privateKey"], *dev.get("additionalKeys", [])]
             devices.setdefault(name, []).extend(KeyPair.from_b64(k) for k in keys)
-    if not devices:
+    if required and not devices:
         die(
             f"no device {only!r}"
             if only
             else f"no devices: add one with `findmy new NAME` ({CONFIG}/*_devices.json)"
         )
     return devices
+
+
+def accessory_name(blob: dict) -> str:
+    """Display name for a stored accessory: its emoji + name, else its identifier."""
+    name = blob.get("name") or (blob.get("identifier") or "accessory")[:8]
+    emoji = blob.get("emoji") or ""
+    return f"{emoji} {name}".strip()
+
+
+def load_accessories(only: str | None = None) -> dict[str, object]:
+    """{name: FindMyAccessory} from every accessories/<id>.json (empty if none)."""
+    from findmy import FindMyAccessory
+
+    out: dict[str, object] = {}
+    if not ACCESSORIES.is_dir():
+        return out
+    for path in sorted(ACCESSORIES.glob("*.json")):
+        blob = json.loads(path.read_text())
+        name = accessory_name(blob)
+        ident = blob.get("identifier") or ""
+        if (
+            only
+            and only not in (name, blob.get("name"), ident)
+            and not ident.startswith(only)
+        ):
+            continue
+        out[name] = FindMyAccessory.from_json(blob["accessory"])
+    return out
 
 
 def save(account) -> None:
@@ -130,26 +167,35 @@ def ago(ts: datetime) -> str:
 
 
 def cmd_where(args) -> int:
-    devices = load_devices(args.device)
+    devices = load_devices(args.device, required=False)
+    accessories = load_accessories(args.device)
+    if not devices and not accessories:
+        die(
+            f"no device or accessory {args.device!r}"
+            if args.device
+            else f"nothing to locate: add a tag with `findmy new NAME`, or an "
+            f"accessory file in {ACCESSORIES}/"
+        )
+    # One flat query list; the history is keyed by the very object we pass in
+    # (a KeyPair for a tag, the FindMyAccessory itself for an accessory).
+    sources: list[tuple[str, object]] = [
+        (name, k) for name, keys in devices.items() for k in keys
+    ]
+    sources += [(name, a) for name, a in accessories.items()]
     acc = account()
     try:
-        history = acc.fetch_location_history(
-            [k for keys in devices.values() for k in keys]
-        )
+        history = acc.fetch_location_history([src for _, src in sources])
     finally:
         save(acc)
-    by_key = {
-        k.hashed_adv_key_bytes: name for name, keys in devices.items() for k in keys
-    }
-    reports: dict[str, list] = {name: [] for name in devices}
-    for key, rs in history.items():
-        reports[by_key[key.hashed_adv_key_bytes]].extend(rs)
+    reports: dict[str, list] = {name: [] for name, _ in sources}
+    for name, src in sources:
+        reports[name].extend(history.get(src, []))
     for name, rs in reports.items():
         # Several iPhones often upload the same fix.
         reports[name] = list(
             {(r.timestamp, r.latitude, r.longitude): r for r in rs}.values()
         )
-    width = max(map(len, devices))
+    width = max(map(len, reports))
     missing = 0
     for name, rs in reports.items():
         rs.sort(key=lambda r: r.timestamp, reverse=True)
@@ -198,6 +244,53 @@ def cmd_new(args) -> int:
     )
     print(f"Created {devices_file} (back it up: it holds the private key).")
     print(f"Advertisement key, for the device's broadcaster:\n{key.adv_key_b64}")
+    return 0
+
+
+def cmd_export(args) -> int:
+    """Expand accessories' rolling keys over a time window into a map-import file."""
+    from datetime import timedelta, timezone
+
+    accessories = load_accessories(args.name)
+    if not accessories:
+        die(
+            f"no accessory {args.name!r}"
+            if args.name
+            else f"no accessory files in {ACCESSORIES}/"
+        )
+    now = datetime.now(timezone.utc)
+    start, end = now - timedelta(days=args.back), now + timedelta(days=args.forward)
+    out = []
+    for i, (name, acc_obj) in enumerate(accessories.items(), 1):
+        # keys_between clamps its lower bound to the pairing index, so for a device
+        # paired long ago it returns every key since pairing (100k+). Bound the index
+        # range by hand with get_max_index at both ends for a true sliding window.
+        lo = max(0, acc_obj.get_max_index(start))
+        hi = acc_obj.get_max_index(end)
+        seen: dict[str, None] = {}
+        for ind in range(lo, hi + 1):
+            for k in acc_obj.keys_at(ind):
+                seen.setdefault(k.private_key_b64)
+        privs = list(seen)
+        out.append(
+            {
+                "id": i,
+                "colorComponents": [0, 1, 0, 1],
+                "name": name,
+                "privateKey": privs[0],
+                "additionalKeys": privs[1:],
+                "icon": "mappin",
+                "isActive": True,
+            }
+        )
+        print(f"  {name}: {len(privs)} keys", file=sys.stderr)
+    dest = (
+        Path(args.out).expanduser() if args.out else CONFIG / "accessories_import.json"
+    )
+    write_private(dest, json.dumps(out))
+    print(f"Wrote {dest} ({start:%d %b}–{end:%d %b}).")
+    print(f"Import it into the map once: + > Import from JSON File > {dest}")
+    print("Re-run and re-import before the window ends to keep the map current.")
     return 0
 
 
@@ -299,7 +392,8 @@ def cmd_map(args) -> int:
     url = f"http://localhost:{args.port}/macless-haystack/"
     print(f"Map on {url}  (Ctrl-C to stop)", flush=True)
     print(
-        f"First time: + > Import from JSON File > {CONFIG}/<name>_devices.json",
+        f"First time: + > Import from JSON File > {CONFIG}/<name>_devices.json"
+        f" (accessories: run `findmy export` first, then import its file)",
         flush=True,
     )
     if not args.no_open:
@@ -337,6 +431,19 @@ def main() -> int:
     p = sub.add_parser("new", help="create keys for a new device")
     p.add_argument("name")
     p.set_defaults(func=cmd_new)
+
+    p = sub.add_parser(
+        "export", help="expand accessory rolling keys into a map-import file"
+    )
+    p.add_argument("name", nargs="?", help="only this accessory")
+    p.add_argument("--back", type=int, default=7, help="days of past keys (default: 7)")
+    p.add_argument(
+        "--forward", type=int, default=7, help="days of future keys (default: 7)"
+    )
+    p.add_argument(
+        "--out", help=f"output file (default: {CONFIG}/accessories_import.json)"
+    )
+    p.set_defaults(func=cmd_export)
 
     argv = sys.argv[1:]
     if not argv or (argv[0] not in sub.choices and argv[0] not in ("-h", "--help")):
