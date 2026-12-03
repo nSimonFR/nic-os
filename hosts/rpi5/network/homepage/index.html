@@ -17,6 +17,7 @@
   --stat-bg: #10151b;
   --up: #4fc28b;
   --down: #ee6c6c;
+  --g0: #4fc28b; --g1: #6aa7ee; --g2: #e6a04b; --g3: #e57aa8; --g4: #b08cf0;
   color-scheme: dark;
 }
 @media (prefers-color-scheme: light) {
@@ -31,6 +32,7 @@
     --stat-bg: #eef2f6;
     --up: #1d8653;
     --down: #c13d37;
+    --g0: #1d8653; --g1: #2f6fc0; --g2: #b26a12; --g3: #b8457a; --g4: #7552c4;
     color-scheme: light;
   }
 }
@@ -56,16 +58,19 @@ form input {
   background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
 }
 form input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
-h2 {
-  margin: 26px 0 10px; padding-left: 10px; font-size: 16px; font-weight: 600;
-  border-left: 3px solid var(--accent); line-height: 1.2;
-}
+/* One continuous grid: a theme is a hue (left edge + its legend entry), not a
+   heading row, so a 2-tile theme no longer leaves 3 empty cells. */
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 22px 0 10px; font-size: 13px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 7px; }
+.legend span::before { content: ""; width: 10px; height: 10px; border-radius: 3px; background: var(--hue); }
 .grid { display: grid; gap: 10px; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); }
 @media (max-width: 1180px) { .grid { grid-template-columns: repeat(min(var(--cols), 4), minmax(0, 1fr)); } }
 @media (max-width: 940px) { .grid { grid-template-columns: repeat(min(var(--cols), 3), minmax(0, 1fr)); } }
 @media (max-width: 700px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 440px) { .grid:not(.links) { grid-template-columns: 1fr; } }
 .tile {
+  --hue: var(--line);
+  box-shadow: inset 3px 0 0 var(--hue);
   display: flex; flex-direction: column; gap: 8px; padding: 10px;
   background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
   color: inherit; text-decoration: none; min-width: 0;
@@ -84,12 +89,14 @@ a.tile:hover, a.tile:focus-visible { background: var(--panel-hover); border-colo
 .stat span { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stat b {
   font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere; line-height: 1.25;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.25;
 }
+.stat b.long { font-size: 12px; line-height: 17.5px; }
 .stat small { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stat small.up { color: var(--up); }
 .stat small.down { color: var(--down); }
 .links .tile { flex-direction: row; align-items: center; padding: 9px 12px; }
+.grid.links + .grid, .grid + .grid.links { margin-top: 10px; }
 .links .icon { width: 20px; height: 20px; }
 </style>
 </head>
@@ -153,7 +160,10 @@ function fmt(v, m) {
   const p = s.match(/^(.*\S)\s*\(([^()]*)\)$/);
   if (p) { s = p[1]; note = money(p[2]); }
   else {
-    const w = s.match(/^(\S+)\s+([a-z]{3,})$/);
+    // "38M total" / "Mon 07/12 09:00" / "118M/day": the tail goes under the
+    // value so the value fits a fifth-width tile.
+    const w = s.match(/^(\S+)\s+([a-z]{3,})$/) || s.match(/^(.+\S)\s+(\d{1,2}:\d{2})$/) ||
+      s.match(/^([^\s/]+)(\/[a-z]+)$/);
     if (w) { s = w[1]; note = w[2]; }
   }
   return [money(s) + sfx, note, tone(note)];
@@ -188,20 +198,45 @@ function tile(t) {
   return node;
 }
 
+// Quick links on top, then every themed tile with stats in one grid in group
+// order, then the themed tiles without stats as a compact link row.
 const root = document.getElementById("groups");
+const grid = (cls, cols) => {
+  const g = el("div", cls);
+  g.style.setProperty("--cols", cols);
+  return g;
+};
+const legend = el("div", "legend");
+const main = grid("grid", 5);
+const rest = grid("grid links", 5);
+let hue = 0;
 for (const g of cfg.groups) {
-  if (g.header) root.append(el("h2", null, g.name));
-  const grid = el("div", g.header ? "grid" : "grid links");
-  grid.style.setProperty("--cols", g.columns);
-  g.tiles.forEach((t) => grid.append(tile(t)));
-  root.append(grid);
+  if (!g.header) {
+    const links = grid("grid links", g.columns);
+    g.tiles.forEach((t) => links.append(tile(t)));
+    root.append(links);
+    continue;
+  }
+  const color = `var(--g${hue++ % 5})`;
+  const key = el("span", null, g.name);
+  key.style.setProperty("--hue", color);
+  legend.append(key);
+  for (const t of g.tiles) {
+    const node = tile(t);
+    node.style.setProperty("--hue", color);
+    node.title = t.description ? `${g.name} · ${t.description}` : g.name;
+    (t.widget ? main : rest).append(node);
+  }
 }
+root.append(legend, main);
+if (rest.children.length) root.append(rest);
 
 function fill(key, data) {
   for (const { m, b, small } of statCells[key] || []) {
     const v = data && typeof data === "object" ? data[m.field] : undefined;
     const [text, note, cls] = fmt(v, m);
     b.textContent = text;
+    b.classList.toggle("long", text.length > 8);
     small.textContent = note;
     small.className = cls;
     b.parentNode.title = v == null ? "" : String(v);
