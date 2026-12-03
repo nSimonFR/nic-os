@@ -350,11 +350,18 @@ def cmd_map(args) -> int:
                 self.send_error(503, state.get("err", "still loading, try again"))
                 return
             acc = state["acc"]
+            # Apple rejects a fetch of more than ~290 key-ids with an empty 200,
+            # so an accessory's week of rolling keys (hundreds) came back blank.
+            # Chunk the ids to stay under the cap; the Pi stays a pure relay.
             try:
                 with lock:
-                    raw = acc._evt_loop.run_until_complete(
-                        acc._asyncacc.fetch_raw_reports([([i], []) for i in ids])
-                    )  # noqa: SLF001
+                    raw = []
+                    for j in range(0, len(ids), 250):
+                        raw += acc._evt_loop.run_until_complete(
+                            acc._asyncacc.fetch_raw_reports(
+                                [([i], []) for i in ids[j : j + 250]]
+                            )
+                        )  # noqa: SLF001
                     save(acc)
             except Exception as e:  # noqa: BLE001
                 print(f"fetch failed: {e}", file=sys.stderr)
