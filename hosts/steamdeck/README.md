@@ -62,8 +62,11 @@ account's folder, and the emulators reach the saves through it:
 - Dolphin GameCube: per-game `GameSettings/<ID>.ini` sets `GCIFolderAPathOverride`;
 - Dolphin Wii: `Wii/title/00010000/<hex ID>/data` is a link.
 
-`nic-per-user-saves` flips the link whenever Steam rewrites `~/.steam/registry.vdf`
-(each login), at session start and on every Home Manager switch. It skips wiring an
+`nic-per-user-saves` flips the link to the account with the newest login in
+`~/.local/share/Steam/config/loginusers.vdf`, whenever Steam rewrites that file or
+`~/.steam/registry.vdf` (each login), at session start and on every Home Manager
+switch. Not `registry.vdf`'s `AutoLoginUser` alone: an offline login (no Wi-Fi) leaves
+it on the previous account until Steam reaches its servers. It skips wiring an
 emulator that is running. To split another game, add it to the lists: saves made
 before the split are copied to every account once (originals stay; Wii ones move to
-`by-user/.pre-split/`). If `registry.vdf` names no account, the first one listed wins.
+`by-user/.pre-split/`). If neither file names an account, the first one listed wins.

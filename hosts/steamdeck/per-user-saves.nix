@@ -1,5 +1,5 @@
 # Single-player emulated games keep one save per Steam account; party games stay shared.
-# Re-run on every Steam login (registry.vdf rewrite) and on each switch. README: "Per-account saves".
+# Re-run on every Steam login (loginusers.vdf or registry.vdf rewrite). README: "Per-account saves".
 { lib, pkgs, ... }:
 let
   # Steam AccountNames; the first is used when no one is logged in.
@@ -43,7 +43,7 @@ in
   systemd.user.services.nic-per-user-saves = {
     Unit = {
       Description = "Point per-account game saves at the logged-in Steam account";
-      # Steam rewrites registry.vdf ~5 times within 2 s at login; the default
+      # Steam rewrites its login files ~5 times within 2 s at login; the default
       # start limit failed this unit and, with it, the path unit watching for switches.
       StartLimitIntervalSec = 0;
     };
@@ -55,7 +55,11 @@ in
   };
   systemd.user.paths.nic-per-user-saves = {
     Unit.Description = "Watch for a Steam account switch";
-    Path.PathChanged = "%h/.steam/registry.vdf";
+    # loginusers.vdf changes at offline logins too; registry.vdf only once online.
+    Path.PathChanged = [
+      "%h/.local/share/Steam/config/loginusers.vdf"
+      "%h/.steam/registry.vdf"
+    ];
     Install.WantedBy = [ "paths.target" ];
   };
 
