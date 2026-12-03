@@ -2,9 +2,9 @@
 # Every 4h, page if beast is UP with nobody using it. Runs on the rpi5: the whole
 # point is to work when the watched box is off, and beast cannot page for itself.
 #
-# beast-wake arms a self-expiring poweroff on every wake, so normally this never
-# fires; it covers the paths that bypass it (bare wakeonlan, failed arming, a
-# --cancel never followed up, the power button). The `alert` seam
+# beast hibernates itself after an hour unused (hosts/beast/idle-hibernate.nix),
+# so normally this never fires; it covers that guard breaking and a
+# `beast-wake --no-poweroff` never followed up. The `alert` seam
 # (shared/notify.nix) makes it one self-updating message per incident that
 # auto-resolves when beast goes off or someone logs in — not a page every 4h.
 #
@@ -34,7 +34,7 @@ true)
       -o StrictHostKeyChecking=accept-new $BEAST_HOST '
         loginctl list-sessions --no-legend; echo __MARK__
         uptime -p; echo __MARK__
-        systemctl list-units --all --plain --no-legend --type=timer; echo __MARK__
+        systemctl list-units --all --plain --no-legend --type=timer; test -e /run/beast-keep-awake && echo KEEP-AWAKE; echo __MARK__
         if command -v t3-live-threads >/dev/null; then t3-live-threads 2>/dev/null || echo \?; else echo 0; fi'" 2>/dev/null || true)
 
   if [ -z "${remote//[[:space:]]/}" ]; then
@@ -52,10 +52,11 @@ true)
       echo "beast-idle-alert: OK — $BEAST_HOST is up with T3 thread(s) live ($threads)"
     else
       add "• <b>up</b> $(sect 2 | head -1) with no login session"
-      if [ "$(sect 3 | grep -c 'beast-auto-poweroff' || true)" -gt 0 ]; then
-        add "• auto-poweroff <b>is</b> armed — it will expire on its own"
+      if [ "$(sect 3 | grep -c KEEP-AWAKE || true)" -eq 0 ] &&
+        [ "$(sect 3 | grep -c 'beast-idle-hibernate' || true)" -gt 0 ]; then
+        add "• idle hibernate <b>is</b> armed — it will sleep on its own"
       else
-        add "• <b>nothing armed</b> — up until powered off by hand"
+        add "• <b>nothing armed</b> (keep-awake flag or no idle-hibernate timer) — up until powered off by hand"
         add "• <code>ssh $BEAST_HOST 'sudo systemctl poweroff'</code>"
       fi
     fi

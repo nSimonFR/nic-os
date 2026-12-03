@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Prints how many T3 Code threads on this machine are live, for the auto-poweroff
-# guard (hosts/rpi5/scripts/beast-auto-poweroff.sh) and beast-idle-alert. Exits
+# Prints how many T3 Code threads on this machine are live, for the idle-hibernate
+# guard (hosts/beast/idle-hibernate.sh) and beast-idle-alert. Exits
 # non-zero when it cannot tell, so callers can treat "unknown" as busy.
 #
 # Processes can't answer this: the provider CLI (claude, codex) stays alive in
