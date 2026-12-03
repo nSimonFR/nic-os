@@ -260,7 +260,7 @@ def cmd_map(args) -> int:
             try:
                 with lock:
                     raw = acc._evt_loop.run_until_complete(
-                        acc._asyncacc.fetch_raw_reports([(ids, [])])
+                        acc._asyncacc.fetch_raw_reports([([i], []) for i in ids])
                     )  # noqa: SLF001
                     save(acc)
             except Exception as e:  # noqa: BLE001
