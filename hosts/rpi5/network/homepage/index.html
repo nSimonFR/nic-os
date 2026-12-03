@@ -7,107 +7,88 @@
 <link rel="icon" href="@FAVICON@">
 <style>
 :root {
-  --bg: #0d1116;
-  --panel: #151b22;
-  --panel-hover: #1b232c;
-  --line: #222b35;
-  --text: #e3e8ed;
-  --muted: #8693a0;
-  --accent: #6db9a8;
-  --stat-bg: #10151b;
-  --up: #4fc28b;
-  --down: #ee6c6c;
-  --g0: #4fc28b; --g1: #6aa7ee; --g2: #e6a04b; --g3: #e57aa8; --g4: #b08cf0;
+  --bg: #0a0a0b;
+  --text: #ececee;
+  --muted: #8b8b92;
+  --faint: #5b5b62;
+  --line: #1d1d21;
+  --up: #5fbf8f;
+  --down: #e5736f;
   color-scheme: dark;
 }
 @media (prefers-color-scheme: light) {
   :root {
-    --bg: #e7ecf1;
-    --panel: #ffffff;
-    --panel-hover: #f4f7fa;
-    --line: #d1d9e1;
-    --text: #17212b;
-    --muted: #586673;
-    --accent: #2c7d6f;
-    --stat-bg: #eef2f6;
-    --up: #1d8653;
-    --down: #c13d37;
-    --g0: #1d8653; --g1: #2f6fc0; --g2: #b26a12; --g3: #b8457a; --g4: #7552c4;
+    --bg: #ffffff;
+    --text: #111113;
+    --muted: #6b6b73;
+    --faint: #a1a1a8;
+    --line: #ececef;
+    --up: #1f8a57;
+    --down: #c4403a;
     color-scheme: light;
   }
 }
 * { box-sizing: border-box; }
 body {
-  margin: 0;
-  background: var(--bg);
-  color: var(--text);
-  font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  margin: 0; background: var(--bg); color: var(--text);
+  font: 15px/1.45 "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-feature-settings: "cv11", "ss01"; -webkit-font-smoothing: antialiased;
 }
-main { max-width: 1320px; margin: 0 auto; padding: 24px 16px 48px; }
-header {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px;
-  margin-bottom: 22px;
+a { color: inherit; text-decoration: none; }
+main { max-width: 1240px; margin: 0 auto; padding: 56px 32px 72px; }
+@media (max-width: 600px) { main { padding: 32px 16px 48px; } }
+
+header { display: grid; grid-template-columns: auto 1fr; gap: 28px 48px; align-items: end; margin-bottom: 56px; }
+@media (max-width: 760px) { header { grid-template-columns: 1fr; } }
+#clock strong {
+  display: block; font-size: 64px; line-height: 1; font-weight: 500;
+  letter-spacing: -0.045em; font-variant-numeric: tabular-nums;
 }
-#clock { font-size: 15px; color: var(--muted); }
-#clock strong { display: block; font-size: 26px; color: var(--text); font-weight: 600; }
-#weather { color: var(--muted); }
-#weather strong { color: var(--text); font-weight: 600; }
-form { flex: 1 1 260px; display: flex; }
+#clock span, #weather { color: var(--muted); }
+#clock span { display: block; margin-top: 10px; }
+.side { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 24px; }
+nav { display: flex; flex-wrap: wrap; gap: 4px 18px; color: var(--muted); }
+nav a:hover, nav a:focus-visible { color: var(--text); outline: none; }
+form { display: flex; }
 form input {
-  flex: 1; min-width: 0; padding: 10px 14px; font: inherit; color: var(--text);
-  background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
+  flex: 1; min-width: 0; padding: 10px 0; font: inherit; font-size: 17px; color: var(--text);
+  background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0;
 }
-form input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
-/* One continuous grid: a theme is a hue (left edge + its legend entry), not a
-   heading row, so a 2-tile theme no longer leaves 3 empty cells. */
-.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 22px 0 10px; font-size: 13px; color: var(--muted); }
-.legend span { display: inline-flex; align-items: center; gap: 7px; }
-.legend span::before { content: ""; width: 10px; height: 10px; border-radius: 3px; background: var(--hue); }
-.grid { display: grid; gap: 10px; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); }
-@media (max-width: 1180px) { .grid { grid-template-columns: repeat(min(var(--cols), 4), minmax(0, 1fr)); } }
-@media (max-width: 940px) { .grid { grid-template-columns: repeat(min(var(--cols), 3), minmax(0, 1fr)); } }
-@media (max-width: 700px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 440px) { .grid:not(.links) { grid-template-columns: 1fr; } }
-.tile {
-  --hue: var(--line);
-  box-shadow: inset 3px 0 0 var(--hue);
-  display: flex; flex-direction: column; gap: 8px; padding: 10px;
-  background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
-  color: inherit; text-decoration: none; min-width: 0;
+form input::placeholder { color: var(--faint); }
+form input:focus { outline: none; border-bottom-color: var(--text); }
+
+#groups { columns: 4 250px; column-gap: 48px; }
+section { break-inside: avoid; margin-bottom: 36px; }
+h2 {
+  margin: 0 0 6px; padding-bottom: 10px; border-bottom: 1px solid var(--line);
+  font-size: 13px; font-weight: 500; color: var(--muted); letter-spacing: 0.01em;
 }
-a.tile:hover, a.tile:focus-visible { background: var(--panel-hover); border-color: var(--accent); outline: none; }
-.head { display: flex; align-items: center; gap: 9px; min-width: 0; }
-.icon { width: 24px; height: 24px; flex: none; object-fit: contain; }
-.mask { background: var(--text); -webkit-mask: var(--src) center / contain no-repeat; mask: var(--src) center / contain no-repeat; }
-.name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.row { display: block; padding: 11px 0 12px; border-bottom: 1px solid var(--line); }
+.top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.name { font-weight: 500; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lead { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sub { display: flex; flex-wrap: wrap; gap: 1px 14px; margin-top: 3px; font-size: 13px; color: var(--muted); }
+.sub span { white-space: nowrap; }
+.sub b { font-weight: 450; color: var(--text); font-variant-numeric: tabular-nums; }
+.sub small, .lead small { font-size: 12px; margin-left: 4px; color: var(--faint); font-variant-numeric: tabular-nums; }
+small.up { color: var(--up); }
+small.down { color: var(--down); }
+a.row:hover .name, a.row:focus-visible .name { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+a.row:focus-visible { outline: none; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
-.stat {
-  background: var(--stat-bg); border-radius: 5px; padding: 5px 3px 6px;
-  text-align: center; min-width: 0; display: flex; flex-direction: column;
-}
-.stat span { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.stat b {
-  font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.25;
-}
-.stat b.long { font-size: 12px; line-height: 17.5px; }
-.stat small { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.stat small.up { color: var(--up); }
-.stat small.down { color: var(--down); }
-.links .tile { flex-direction: row; align-items: center; padding: 9px 12px; }
-.grid.links + .grid, .grid + .grid.links { margin-top: 10px; }
-.links .icon { width: 20px; height: 20px; }
 </style>
 </head>
 <body>
 <main>
 <header>
   <div id="clock"></div>
-  <div id="weather"></div>
-  <form method="get" action="@SEARCH_URL@" target="_blank">
-    <input name="q" type="search" placeholder="Rechercher…" aria-label="Rechercher" autocomplete="off">
-  </form>
+  <div class="side">
+    <div class="meta"><div id="weather"></div><nav id="links" aria-label="Liens"></nav></div>
+    <form method="get" action="@SEARCH_URL@" target="_blank">
+      <input name="q" type="search" placeholder="Rechercher" aria-label="Rechercher" autocomplete="off">
+    </form>
+  </div>
 </header>
 <div id="groups"></div>
 </main>
@@ -170,73 +151,57 @@ function fmt(v, m) {
 }
 
 const statCells = {}; // key -> [{m, b, small}]
-function tile(t) {
-  const node = el(t.href ? "a" : "div", "tile");
+// A service is a line of text: its name, then its stats inline under it
+// ("Cash 13.1k€ · Spent 2.3k€"). A service without stats shows its description.
+function row(t) {
+  const node = el(t.href ? "a" : "div", "row");
   if (t.href) { node.href = t.href; node.target = "_blank"; node.rel = "noopener"; }
   if (t.description) node.title = t.description;
-  const head = el("div", "head");
-  let icon;
-  if (t.mask) { icon = el("span", "icon mask"); icon.style.setProperty("--src", `url("${t.icon}")`); }
-  else { icon = el("img", "icon"); icon.src = t.icon; icon.alt = ""; icon.loading = "lazy"; }
-  icon.setAttribute("aria-hidden", "true");
-  const name = el("div", "name", t.name);
-  if (t.description) name.append(el("span", "sr", ` — ${t.description}`));
-  head.append(icon, name);
-  node.append(head);
+  const top = el("div", "top");
+  top.append(el("span", "name", t.name));
+  node.append(top);
+  const sub = el("div", "sub");
   if (t.widget) {
-    const stats = el("div", "stats");
     for (const m of t.widget.mappings) {
-      const s = el("div", "stat");
+      const s = el("span");
       const b = el("b", null, "…");
       const small = el("small");
-      s.append(el("span", null, m.label), b, small);
-      stats.append(s);
+      s.append(m.label + " ", b, small);
+      sub.append(s);
       (statCells[t.widget.key] ||= []).push({ m, b, small });
     }
-    node.append(stats);
+  } else if (t.description) {
+    sub.textContent = t.description;
   }
+  node.append(sub);
   return node;
 }
 
-// Quick links on top, then every themed tile with stats in one grid in group
-// order, then the themed tiles without stats as a compact link row.
+// Quick links become the text nav in the header; each theme is a section of
+// rows, stats first and stat-less services last, flowed into balanced columns.
 const root = document.getElementById("groups");
-const grid = (cls, cols) => {
-  const g = el("div", cls);
-  g.style.setProperty("--cols", cols);
-  return g;
-};
-const legend = el("div", "legend");
-const main = grid("grid", 5);
-const rest = grid("grid links", 5);
-let hue = 0;
 for (const g of cfg.groups) {
   if (!g.header) {
-    const links = grid("grid links", g.columns);
-    g.tiles.forEach((t) => links.append(tile(t)));
-    root.append(links);
+    const nav = document.getElementById("links");
+    for (const t of g.tiles) {
+      const a = el("a", null, t.name);
+      a.href = t.href; a.target = "_blank"; a.rel = "noopener";
+      nav.append(a);
+    }
     continue;
   }
-  const color = `var(--g${hue++ % 5})`;
-  const key = el("span", null, g.name);
-  key.style.setProperty("--hue", color);
-  legend.append(key);
-  for (const t of g.tiles) {
-    const node = tile(t);
-    node.style.setProperty("--hue", color);
-    node.title = t.description ? `${g.name} · ${t.description}` : g.name;
-    (t.widget ? main : rest).append(node);
-  }
+  const sec = el("section");
+  sec.append(el("h2", null, g.name));
+  const tiles = [...g.tiles.filter((t) => t.widget), ...g.tiles.filter((t) => !t.widget)];
+  tiles.forEach((t) => sec.append(row(t)));
+  root.append(sec);
 }
-root.append(legend, main);
-if (rest.children.length) root.append(rest);
 
 function fill(key, data) {
   for (const { m, b, small } of statCells[key] || []) {
     const v = data && typeof data === "object" ? data[m.field] : undefined;
     const [text, note, cls] = fmt(v, m);
     b.textContent = text;
-    b.classList.toggle("long", text.length > 8);
     small.textContent = note;
     small.className = cls;
     b.parentNode.title = v == null ? "" : String(v);
@@ -267,7 +232,7 @@ const timeFmt = new Intl.DateTimeFormat("fr", { timeStyle: "short", hourCycle: "
 function tick() {
   const now = new Date();
   const c = document.getElementById("clock");
-  c.replaceChildren(el("strong", null, timeFmt.format(now)), clockFmt.format(now));
+  c.replaceChildren(el("strong", null, timeFmt.format(now)), el("span", null, clockFmt.format(now)));
 }
 
 // WMO weather codes, as Open-Meteo returns them.
@@ -281,7 +246,7 @@ async function weather() {
     const code = d.current.weather_code;
     const label = (WMO.find(([max]) => code <= max) || [0, ""])[1];
     const box = document.getElementById("weather");
-    box.replaceChildren(el("strong", null, `${Math.round(d.current.temperature_2m)} °C`), ` ${w.label} · ${label}`);
+    box.textContent = `${w.label}, ${Math.round(d.current.temperature_2m)} °C, ${label.toLowerCase()}`;
   } catch (e) { /* no weather is fine */ }
 }
 
