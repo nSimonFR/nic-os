@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# Hibernates beast once nothing has used it for BEAST_IDLE_AFTER seconds. Run by
+# beast-idle-hibernate.timer every 10 min from boot (idle-hibernate.nix), so it
+# holds however beast came up: WOL, the power button, a watchdog reset. hypridle
+# only covers a logged-in Hyprland session; at the greeter nothing else would.
+#
+# Each run records the last time beast was in use in $STATE; it hibernates when
+# that is older than the threshold. WOL wakes it from hibernate, session intact.
+# `/run/beast-keep-awake` (beast-wake --no-poweroff) pins it up until the next boot.
+set -uo pipefail
+: "${BEAST_IDLE_AFTER:=3600}"
+STATE=/run/beast-idle-hibernate.last-busy
+busy=()
+
+[ -e /run/beast-keep-awake ] && busy+=("keep-awake flag (beast-wake --no-poweroff)")
+
+# Real logins only (class "user": desktop or ssh, an agent working over ssh is
+# using the box), never greetd's greeter or a user manager.
+sessions=$(loginctl list-sessions --no-legend 2>/dev/null |
+  awk '$6 == "user" && $3 != "greeter" { print $3 }' | sort -u | tr '\n' ' ' || true)
+[ -n "${sessions// /}" ] && busy+=("session(s): ${sessions% }")
+
+for unit in nixos-upgrade nixos-rebuild-switch-to-configuration; do
+  systemctl -q is-active "$unit" && busy+=("$unit running")
+done
+if builds=$(pgrep -c -f 'nixos-rebuild|nix build|nix-build|nix-store -r' 2>/dev/null) && [ "$builds" -gt 0 ]; then
+  busy+=("$builds nix build(s)")
+fi
+
+# A compute app on the GPU: Immich ML or ollama mid-job (both unload when idle).
+if gpu=$(nvidia-smi --query-compute-apps=pid --format=csv,noheader 2>/dev/null) &&
+  [ -n "${gpu//[[:space:]]/}" ]; then
+  busy+=("$(grep -c . <<<"$gpu") process(es) on the GPU")
+fi
+
+# A model ollama still holds is one a client (the rpi5's gate) used within its
+# keep-alive, even when it sits in RAM rather than VRAM.
+if models=$(curl -fsS --max-time 5 http://127.0.0.1:11434/api/ps 2>/dev/null | jq -r '.models[].name' 2>/dev/null) &&
+  [ -n "$models" ]; then
+  busy+=("ollama model(s) loaded: $(tr '\n' ' ' <<<"$models")")
+fi
+
+# T3 Code threads (t3code.nix). The server knows, processes don't; if it can't
+# tell, assume a thread is running rather than cut one off.
+if command -v t3-live-threads >/dev/null; then
+  if t3=$(t3-live-threads 2>&1); then
+    [ "$t3" -gt 0 ] && busy+=("$t3 T3 thread(s) running")
+  else
+    busy+=("T3 thread state unknown (${t3##*$'\n'})")
+  fi
+fi
+
+# Anything holding a sleep block lock (T3 takes one per turn) would make
+# `systemctl hibernate` refuse anyway.
+if locks=$(systemd-inhibit --list --no-legend --mode=block 2>/dev/null | grep -E '(^|[: ])sleep' || true) &&
+  [ -n "$locks" ]; then
+  busy+=("sleep inhibitor(s): $(awk '{ print $NF }' <<<"$locks" | sort -u | tr '\n' ' ')")
+fi
+
+now=$(date +%s)
+if [ ${#busy[@]} -gt 0 ]; then
+  echo "$now" >"$STATE"
+  reasons=$(printf '%s; ' "${busy[@]}")
+  echo "beast-idle-hibernate: in use (${reasons%; })"
+  exit 0
+fi
+
+# No record yet (/run is empty after a boot): count from boot, so a beast that came up and was never used still sleeps.
+last=$(cat "$STATE" 2>/dev/null || echo $((now - $(cut -d. -f1 /proc/uptime))))
+idle=$((now - last))
+if [ "$idle" -lt "$BEAST_IDLE_AFTER" ]; then
+  echo "beast-idle-hibernate: idle for $((idle / 60)) min (threshold $((BEAST_IDLE_AFTER / 60)))"
+  exit 0
+fi
+
+echo "beast-idle-hibernate: idle for $((idle / 60)) min — hibernating"
+# Reset the clock first: after resume the next check must not fire at once.
+echo "$now" >"$STATE"
+systemctl hibernate && exit 0
+echo 'beast-idle-hibernate: hibernate failed — powering off'
+exec systemctl poweroff

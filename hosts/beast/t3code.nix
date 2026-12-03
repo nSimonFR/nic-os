@@ -6,7 +6,7 @@
 # without the nSimonFR-ai fork's changes.
 #
 # beast is off unless woken: `beast-wake` from the rpi5 (ADR 0012). Its
-# auto-poweroff re-arms while `t3-live-threads` reports a live thread, and T3's
+# idle hibernate (idle-hibernate.nix) waits while `t3-live-threads` reports a live thread, and T3's
 # own sleep lock (polkit rule below) keeps hypridle from hibernating it, so a
 # running thread is cut off by neither.
 #
@@ -63,7 +63,7 @@ let
     no_proxy=${noProxy}
   '';
 
-  # Live-thread count for the auto-poweroff guard and beast-idle-alert (rpi5).
+  # Live-thread count for the idle-hibernate guard and beast-idle-alert (rpi5).
   t3LiveThreads = pkgs.writeShellApplication {
     name = "t3-live-threads";
     runtimeInputs = [

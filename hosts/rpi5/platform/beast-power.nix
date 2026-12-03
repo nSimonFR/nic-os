@@ -1,10 +1,9 @@
-# beast power discipline. beast hibernates on its own only after 60 min without
-# input (hypridle), which a wake over ssh never gives, so a remote wake is
-# permanent until a human notices. Two halves, because discipline alone does not
-# hold: `beast-wake` arms a 1h self-expiring hibernate on beast, and
-# `beast-idle-alert` pages every 4h for whatever bypassed it. The rpi5 owns both
-# — WOL is layer-2 only and this is the only box on beast's LAN, and a watcher
-# has to outlive what it watches.
+# beast power discipline, rpi5 side. beast hibernates itself after an hour unused
+# (hosts/beast/idle-hibernate.nix); `beast-wake` sends the WOL and can pin it
+# awake, and `beast-idle-alert` pages every 4h if beast still idles powered-on —
+# the backstop for when that guard breaks. The rpi5 owns both: WOL is layer-2
+# only and this is the only box on beast's LAN, and a watcher has to outlive what
+# it watches.
 {
   config,
   pkgs,
@@ -21,8 +20,6 @@ let
     name = "telegram-alert-beast";
   };
 
-  # The guard is pushed to beast's /run at wake time rather than baked into its
-  # closure, so it always matches the beast-wake that armed it.
   beastWake = pkgs.writeShellApplication {
     name = "beast-wake";
     runtimeInputs = [
@@ -30,10 +27,7 @@ let
       pkgs.openssh
       pkgs.coreutils
     ];
-    text = ''
-      BEAST_AUTOPOWEROFF_SCRIPT=${../scripts/beast-auto-poweroff.sh}
-    ''
-    + builtins.readFile ../scripts/beast-wake.sh;
+    text = builtins.readFile ../scripts/beast-wake.sh;
   };
 
   beastIdleAlert = pkgs.writeShellApplication {

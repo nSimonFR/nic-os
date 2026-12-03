@@ -52,6 +52,7 @@ in
     ./tobii-native.nix # Tobii Eye Tracker 5 native Linux (experimental)
     ./music-production.nix # Audacity + Graillon voice plugins for alfie
     ./game-gpu-guard.nix
+    ./idle-hibernate.nix # hibernate after 1h unused, whatever woke it
     # Tailscale client configuration
     (import ../../shared/tailscale.nix {
       role = "client";

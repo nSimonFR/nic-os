@@ -1,28 +1,26 @@
 #!/usr/bin/env bash
-# Wake beast and arm a self-expiring hibernate on it. Runs from the rpi5 because
-# WOL is layer-2 only and this is the only box on beast's LAN.
+# Wake beast. Runs from the rpi5 because WOL is layer-2 only and this is the only
+# box on beast's LAN.
 #
-# beast is ON, hibernated or OFF; WOL wakes it from both (not from s2idle, which
-# it no longer uses). Its own hypridle hibernates only after 60 min without
-# input, and a wake over ssh never counts as input: once 2d20h after a 3-minute
-# nix eval. beast-auto-poweroff.sh re-arms rather than hibernating a beast that
-# is in use, so a wake you keep using is never yanked.
+# beast is ON, hibernated or OFF; WOL wakes it from both. beast puts itself back
+# to sleep after an hour unused (hosts/beast/idle-hibernate.nix: sessions, nix
+# builds, GPU jobs, loaded ollama models, live T3 threads all count as use).
+# --no-poweroff / --cancel pin it up until its next boot; a plain wake clears that.
 #
-# Usage: beast-wake [--after <systemd span>] [--no-poweroff] [--cancel]
-# Env: BEAST_MAC / BEAST_HOST / BEAST_LAN_BROADCAST / BEAST_WAIT_SECS;
-# BEAST_AUTOPOWEROFF_SCRIPT is injected by hosts/rpi5/platform/beast-power.nix.
+# Usage: beast-wake [--no-poweroff] [--cancel]
+# Env: BEAST_MAC / BEAST_HOST / BEAST_LAN_BROADCAST / BEAST_WAIT_SECS.
 
 # Link-local id, not a credential — until now it lived only in shell history.
 : "${BEAST_MAC:=c8:7f:54:0a:40:ec}"
 : "${BEAST_HOST:=beast}"
 : "${BEAST_LAN_BROADCAST:=192.168.1.255}"
 : "${BEAST_WAIT_SECS:=180}"
-after=1h arm=yes cancel=no
+arm=yes cancel=no
 
 while [ $# -gt 0 ]; do
   case $1 in
   --after)
-    after=${2:?--after needs a systemd time span}
+    echo 'beast-wake: --after is gone, beast hibernates after 1h unused on its own' >&2
     shift 2
     ;;
   --no-poweroff)
@@ -34,7 +32,7 @@ while [ $# -gt 0 ]; do
     shift
     ;;
   -h | --help)
-    echo 'beast-wake [--after <span>] [--no-poweroff] [--cancel]'
+    echo 'beast-wake [--no-poweroff] [--cancel]'
     exit 0
     ;;
   *)
@@ -44,11 +42,13 @@ while [ $# -gt 0 ]; do
   esac
 done
 
+# IdentityAgent=none: from an ssh session forwarded from the Mac, the agent
+# refuses to sign and ssh gives up before trying the rpi5's own key.
 ssh_beast() {
-  ssh -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=accept-new "$BEAST_HOST" "$@"
+  ssh -o BatchMode=yes -o IdentityAgent=none -o ConnectTimeout=8 -o StrictHostKeyChecking=accept-new "$BEAST_HOST" "$@"
 }
-# Units are beast-auto-poweroff-<epoch> — the guard's re-arm needs a free name.
-disarm() { ssh_beast "sudo systemctl stop 'beast-auto-poweroff-*.timer' 2>/dev/null || true"; }
+flag=/run/beast-keep-awake
+disarm() { ssh_beast "sudo touch $flag"; }
 
 if [ "$cancel" = yes ]; then
   ssh_beast true 2>/dev/null || {
@@ -56,7 +56,7 @@ if [ "$cancel" = yes ]; then
     exit 1
   }
   disarm
-  echo "beast-wake: disarmed — $BEAST_HOST stays up until powered off by hand"
+  echo "beast-wake: disarmed — $BEAST_HOST stays up until its next boot (or a plain beast-wake)"
   exit 0
 fi
 
@@ -81,24 +81,10 @@ else
 fi
 
 if [ "$arm" = no ]; then
-  echo "beast-wake: --no-poweroff — nothing armed; ssh $BEAST_HOST 'sudo systemctl poweroff'"
+  disarm
+  echo "beast-wake: --no-poweroff — $BEAST_HOST stays up until its next boot"
   exit 0
 fi
 
-# Guard and timer both live in /run, so a reboot clears them together and never
-# leaves a timer pointing at a path that is gone.
-guard=/run/beast-auto-poweroff
-unguarded="beast is UP and UNGUARDED: ssh $BEAST_HOST 'sudo systemctl poweroff'"
-ssh_beast "sudo tee $guard > /dev/null && sudo chmod 0755 $guard" <"$BEAST_AUTOPOWEROFF_SCRIPT" ||
-  {
-    echo "beast-wake: guard install failed — $unguarded" >&2
-    exit 1
-  }
-disarm
-ssh_beast "sudo systemd-run --collect --on-active=$after --unit=beast-auto-poweroff-\$(date +%s) \
-    --setenv=BEAST_POWEROFF_AFTER=$after --description='beast auto-hibernate (beast-wake)' $guard" >/dev/null 2>&1 ||
-  {
-    echo "beast-wake: FAILED to arm — $unguarded" >&2
-    exit 1
-  }
-echo "beast-wake: armed — $BEAST_HOST hibernates in $after unless in use ('beast-wake --cancel' keeps it up)"
+ssh_beast "sudo rm -f $flag" || echo "beast-wake: could not clear $flag on $BEAST_HOST" >&2
+echo "beast-wake: $BEAST_HOST hibernates on its own after 1h unused"
