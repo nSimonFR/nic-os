@@ -26,8 +26,8 @@ let
   # (lib/service-registration.nix). Tile order within a section is `public.order`.
   groupOrder = [
     "Finance"
-    "Life"
     "Docs & media"
+    "Life"
     "Home & system"
     "Dev & AI"
   ];
@@ -153,8 +153,9 @@ let
     }
   ];
 
-  # Every section is 5 across, like the 5 bookmarks; the page narrows it on
-  # small screens.
+  # The page lays the themed groups out as one continuous 5-across grid (a hue
+  # per group instead of a heading row), and moves tiles without stats to a
+  # compact link row at the bottom; see index.html.
   groups = builtins.filter (g: g.tiles != [ ]) (
     [
       {
