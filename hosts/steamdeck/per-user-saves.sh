@@ -11,9 +11,18 @@ retroarch_saves="$HOME/Emulation/saves/retroarch"
 dolphin="$HOME/.var/app/org.DolphinEmu.dolphin-emu/data/dolphin-emu"
 decky="$HOME/homebrew/settings/decky-cloud-save"
 
-# Steam rewrites registry.vdf at login; AutoLoginUser is the account now signed in.
-account=$(sed -n 's/^[[:space:]]*"AutoLoginUser"[[:space:]]*"\([A-Za-z0-9_.-]*\)".*/\1/p' \
-  "$HOME/.steam/registry.vdf" 2>/dev/null | head -n 1)
+# Newest login in loginusers.vdf: written at offline logins too, while registry.vdf's
+# AutoLoginUser keeps the previous account until Steam goes online.
+account=$(awk -F'"' '
+  $2 == "AccountName" { name = $4 }
+  $2 == "timestamp" && name != "" && $4 + 0 > best { best = $4 + 0; newest = name }
+  $0 ~ /^[[:space:]]*}/ { name = "" }
+  END { print newest }' "$HOME/.local/share/Steam/config/loginusers.vdf" 2>/dev/null)
+if [ -z "$account" ]; then
+  account=$(sed -n 's/^[[:space:]]*"AutoLoginUser"[[:space:]]*"\([A-Za-z0-9_.-]*\)".*/\1/p' \
+    "$HOME/.steam/registry.vdf" 2>/dev/null | head -n 1)
+fi
+case $account in *[!A-Za-z0-9_.-]*) account= ;; esac
 account=${account:-${ACCOUNTS[0]}}
 
 wii_hex() { printf '%s' "${1:0:4}" | od -An -tx1 | tr -d ' \n'; }
