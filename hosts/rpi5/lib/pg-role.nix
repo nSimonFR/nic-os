@@ -189,6 +189,12 @@ let
         ''
       ]
       ++ map (ext: ''
+        # Bring an existing extension up to the library nixpkgs now ships: after
+        # a bump (timescaledb 2.27.1 -> 2.32.1 on 26.11) the old versioned .so is
+        # gone and any other statement fails with "could not access file". It
+        # must be the session's first command (-X: no psqlrc); it errors when the
+        # extension does not exist yet, which CREATE below then handles.
+        ${psql} -X -d ${c.db} -c "ALTER EXTENSION ${ext} UPDATE;" || true
         ${psql} -d ${c.db} -c "CREATE EXTENSION IF NOT EXISTS ${ext};"
       '') c.extensions
     );
