@@ -24,6 +24,7 @@ let
     name = "nic-per-user-saves";
     runtimeInputs = with pkgs; [
       coreutils
+      gawk
       gnugrep
       gnused
       procps
