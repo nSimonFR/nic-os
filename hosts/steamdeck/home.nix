@@ -4,6 +4,7 @@
 { pkgs, ... }:
 {
   imports = [
+    ../../shared/kdeconnect-home.nix
     ./auto-update.nix
     ./beszel-agent.nix
     ./flatpak.nix
@@ -32,4 +33,11 @@
   };
   home.file.".local/share/nic-os/findmy-advertise.py".source = ../../shared/findmy-advertise.py;
   programs.home-manager.enable = true;
+
+  # Shared clipboard with the other machines (shared/kdeconnect-home.nix).
+  nic.kdeconnect = {
+    enable = true;
+    host = "steamdeck";
+    daemon = false; # SteamOS starts its own in Desktop Mode
+  };
 }

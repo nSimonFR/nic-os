@@ -6,6 +6,7 @@
 }:
 {
   imports = [
+    ../../shared/kdeconnect-home.nix
     ./applications-patch.nix
     ./cloud-mount.nix
     ./linear-t3-relay.nix
@@ -47,4 +48,10 @@
   # A fixed path, not an env var: HM session vars are skipped by shells that
   # inherit their once-only guard (herdr panes, agent shells).
   home.file.".local/libexec/infisical".source = "${unstablePkgs.infisical}/bin/infisical";
+
+  # Shared clipboard with the other machines (shared/kdeconnect-home.nix).
+  nic.kdeconnect = {
+    enable = true;
+    host = "nbookpro";
+  };
 }

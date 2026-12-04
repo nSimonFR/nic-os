@@ -162,6 +162,10 @@
             port = 29345;
             tcp = "29345";
           } # mautrix-imessage appservice, pushed to by rpi5's Tuwunel
+          {
+            port = 1716;
+            tcp = "1716";
+          } # KDE Connect: peers answer the Mac's UDP hello on this port (shared/kdeconnect-home.nix)
         ];
       }
       {
