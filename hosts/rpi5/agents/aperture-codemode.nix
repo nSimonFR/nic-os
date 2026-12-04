@@ -4,44 +4,60 @@
 # T3); this is one process, one Aperture connection and one tool cache.
 # Socket-activated: 0 at rest. Stateless HTTP, so an idle exit strands no client.
 # Loopback-only; Aperture already trusts any process on this node (tailnet identity).
+#
+# A second instance, aperture-codemode-chatgpt, serves ChatGPT on the web (personal Plus
+# account): ChatGPT's servers call it, so it sits on the public 443 funnel at /chatgpt-mcp/
+# (front-proxy.nix) and every request needs a Pocket ID access token for the `chatgpt` client,
+# which only `admins` (Nico) can get. Add it in ChatGPT: chatgpt.com/plugins → + → Add custom
+# MCP server, URL `<publicUrl>/mcp`, OAuth with client id `chatgpt` and the secret
+# from `nic.sso.clients.chatgpt.secretFile` (also in Vaultwarden, "Pocket ID chatgpt client").
 {
+  config,
   lib,
   pkgs,
   apertureUrl,
+  tailnetFqdn,
   username,
   ...
 }:
 let
   internalPort = 13370;
   proxyPort = 8480;
+  chatgptInternalPort = 13371;
+  chatgptProxyPort = 8481;
+  chatgptMuxPath = "/chatgpt-mcp";
+
+  baseEnv = {
+    APERTURE_MCP_URL = "${apertureUrl}/v1/mcp";
+    CODEMODE_EXCLUDE = lib.concatStringsSep "," (import ../../../shared/aperture-send-tools.nix);
+    CODEMODE_HTTP_HOST = "127.0.0.1";
+    # Readable by the agents (nsimon) when debugging a run.
+    CODEMODE_LOG = "/var/lib/aperture-codemode/calls.jsonl";
+  };
+  serviceConfig = {
+    ExecStart = lib.getExe pkgs.aperture-codemode;
+    User = username;
+    StateDirectory = "aperture-codemode";
+    StateDirectoryMode = "0700";
+    Restart = "on-failure";
+    RestartSec = "10s";
+    NoNewPrivileges = true;
+    PrivateTmp = true;
+    ProtectSystem = "strict";
+    ProtectHome = true;
+  };
 in
 {
   systemd.services.aperture-codemode = {
     description = "Code Mode MCP server over Aperture, shared by the Pi's agents";
     after = [ "network-online.target" ];
     wants = [ "network-online.target" ];
-    environment = {
-      APERTURE_MCP_URL = "${apertureUrl}/v1/mcp";
-      CODEMODE_EXCLUDE = lib.concatStringsSep "," (import ../../../shared/aperture-send-tools.nix);
-      CODEMODE_HTTP_HOST = "127.0.0.1";
+    environment = baseEnv // {
       CODEMODE_HTTP_PORT = toString internalPort;
       # The proxy forwards the stream unchanged, so clients' Host names the proxy port.
       CODEMODE_HTTP_ALLOWED_HOSTS = "127.0.0.1:${toString proxyPort}";
-      # Readable by the agents (nsimon) when debugging a run.
-      CODEMODE_LOG = "/var/lib/aperture-codemode/calls.jsonl";
     };
-    serviceConfig = {
-      ExecStart = lib.getExe pkgs.aperture-codemode;
-      User = username;
-      StateDirectory = "aperture-codemode";
-      StateDirectoryMode = "0700";
-      Restart = "on-failure";
-      RestartSec = "10s";
-      NoNewPrivileges = true;
-      PrivateTmp = true;
-      ProtectSystem = "strict";
-      ProtectHome = true;
-    };
+    inherit serviceConfig;
   };
 
   services.socketActivate.aperture-codemode = {
@@ -57,5 +73,59 @@ in
   nic.services.aperture-codemode = {
     backup = [ "none" ];
     backupNote = "stateless — calls.jsonl is a rotating debug log";
+  };
+
+  systemd.services.aperture-codemode-chatgpt = {
+    description = "Code Mode MCP server over Aperture for ChatGPT on the web (OAuth, funneled)";
+    after = [
+      "network-online.target"
+      "pocket-id.service"
+    ];
+    wants = [ "network-online.target" ];
+    environment = baseEnv // {
+      CODEMODE_HTTP_PORT = toString chatgptInternalPort;
+      # nginx (front-proxy.nix) forwards the public Host.
+      CODEMODE_HTTP_ALLOWED_HOSTS = tailnetFqdn;
+      CODEMODE_HTTP_CLIENT = "chatgpt";
+      CODEMODE_OAUTH_ISSUER = config.nic.sso.issuer;
+      CODEMODE_OAUTH_AUDIENCE = "chatgpt";
+      CODEMODE_OAUTH_RESOURCE = "${config.nic.services.aperture-codemode-chatgpt.public.publicUrl}/mcp";
+      # Pocket ID's own listener: the issuer URL is this host's funnel.
+      CODEMODE_OAUTH_JWKS_URL = "http://127.0.0.1:1411/.well-known/jwks.json";
+    };
+    inherit serviceConfig;
+  };
+
+  services.socketActivate.aperture-codemode-chatgpt = {
+    enable = true;
+    realUnit = "aperture-codemode-chatgpt.service";
+    listen = [ "127.0.0.1:${toString chatgptProxyPort}" ];
+    backend = "127.0.0.1:${toString chatgptInternalPort}";
+    idleSec = 900;
+    readyProbe.url = "http://127.0.0.1:${toString chatgptInternalPort}/health";
+  };
+
+  # Only Nico (admins) can get a token for this client. ChatGPT's redirect is the
+  # stable one when the issuer returns `iss` (Pocket ID does), else per connector.
+  nic.sso.clients.chatgpt = {
+    name = "ChatGPT (MCP)";
+    callbackUrls = [
+      "https://chatgpt.com/connector_platform_oauth_redirect"
+      "https://chatgpt.com/connector/oauth/*"
+    ];
+    secretGroup = "root";
+  };
+
+  nic.services.aperture-codemode-chatgpt = {
+    backup = [ "none" ];
+    backupNote = "stateless — shares aperture-codemode's call log";
+    public = {
+      order = 352;
+      port = 443;
+      backend = "http://127.0.0.1:${toString chatgptProxyPort}";
+      proxied = true;
+      authenticated = true; # Pocket ID bearer token on every /mcp request
+      muxPath = chatgptMuxPath;
+    };
   };
 }

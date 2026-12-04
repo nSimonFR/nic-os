@@ -8,7 +8,8 @@ import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { buildServer, makeLogger, search, serveHttp, Upstream } from "./server.mjs";
+import { generateKeyPairSync, sign } from "node:crypto";
+import { buildServer, makeAuth, makeLogger, search, serveHttp, Upstream } from "./server.mjs";
 
 const echo = async (name, input) => ({ name, input });
 
@@ -493,4 +494,67 @@ test("a stdio server exits when its client goes away", { timeout: 60_000 }, asyn
   child.stdin.end();
   const code = await Promise.race([exited, new Promise((r) => setTimeout(() => r("still running"), 5000))]);
   assert.equal(code, 0);
+});
+
+const ISSUER = "https://id.example";
+const RESOURCE = "https://pi.example/chatgpt-mcp/mcp";
+const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+const jwks = { keys: [{ ...publicKey.export({ format: "jwk" }), kid: "k1", alg: "RS256" }] };
+const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
+function jwt(claims, { kid = "k1", key = privateKey, alg = "RS256" } = {}) {
+  const head = `${b64({ alg, kid, typ: "JWT" })}.${b64(claims)}`;
+  return `${head}.${sign("RSA-SHA256", Buffer.from(head), key).toString("base64url")}`;
+}
+const good = (over = {}) => ({ iss: ISSUER, aud: ["chatgpt"], sub: "u1", exp: Date.now() / 1000 + 600, ...over });
+const fakeFetch = async (url) => ({
+  ok: true,
+  json: async () => (url.endsWith("openid-configuration") ? { jwks_uri: `${ISSUER}/jwks` } : jwks),
+});
+
+test("oauth: accepts the issuer's token for the audience, refuses the rest", async () => {
+  const auth = makeAuth({ issuer: ISSUER, audience: "chatgpt", resource: RESOURCE, fetchImpl: fakeFetch });
+  assert.equal((await auth.verify(jwt(good()))).sub, "u1");
+  const other = generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey;
+  for (const [token, why] of [
+    [jwt(good({ aud: "immich" })), /audience/],
+    [jwt(good({ iss: "https://evil.example" })), /issuer/],
+    [jwt(good({ exp: Date.now() / 1000 - 120 })), /expired/],
+    [jwt(good(), { key: other }), /signature/],
+    [jwt(good(), { kid: "nope" }), /unknown signing key/],
+    [jwt(good(), { alg: "none" }), /alg none refused/],
+    ["abc", /not a JWT/],
+  ])
+    await assert.rejects(auth.verify(token), why);
+  assert.equal(auth.metadataUrl, "https://pi.example/.well-known/oauth-protected-resource/chatgpt-mcp/mcp");
+});
+
+test("oauth http: 401 with resource metadata without a valid token, MCP with one", async () => {
+  const auth = makeAuth({ issuer: ISSUER, audience: "chatgpt", resource: RESOURCE, fetchImpl: fakeFetch });
+  const up = new Upstream("http://unused", []);
+  stubClient(up, { listTools: async () => ({ tools: [] }) });
+  const file = join(mkdtempSync(join(tmpdir(), "acm-")), "calls.jsonl");
+  const http = serveHttp(up, makeLogger(file), [], { auth, defaultClient: "chatgpt" });
+  await new Promise((r) => http.listen(0, "127.0.0.1", r));
+  const base = `http://127.0.0.1:${http.address().port}`;
+  try {
+    const meta = await (await fetch(`${base}/.well-known/oauth-protected-resource/mcp`)).json();
+    assert.deepEqual(meta.authorization_servers, [ISSUER]);
+    assert.equal(meta.resource, RESOURCE);
+    const bare = await fetch(`${base}/mcp`, { method: "POST", body: "{}" });
+    assert.equal(bare.status, 401);
+    assert.match(bare.headers.get("www-authenticate"), /resource_metadata="https:\/\/pi\.example\/\.well-known/);
+    const bad = await fetch(`${base}/mcp`, { method: "POST", headers: { authorization: "Bearer x.y.z" }, body: "{}" });
+    assert.match(bad.headers.get("www-authenticate"), /invalid_token/);
+    const token = jwt(good());
+    const c = new Client({ name: "openai-mcp", version: "0" });
+    await c.connect(
+      new StreamableHTTPClientTransport(new URL(`${base}/mcp`), {
+        requestInit: { headers: { authorization: `Bearer ${token}`, origin: "https://chatgpt.com" } },
+      }),
+    );
+    assert.deepEqual((await c.listTools()).tools.map((t) => t.name).sort(), ["execute", "search"]);
+    await c.close();
+  } finally {
+    http.close();
+  }
 });
