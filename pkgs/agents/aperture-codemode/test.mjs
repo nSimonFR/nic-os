@@ -501,8 +501,8 @@ const RESOURCE = "https://pi.example/chatgpt-mcp/mcp";
 const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const jwks = { keys: [{ ...publicKey.export({ format: "jwk" }), kid: "k1", alg: "RS256" }] };
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
-function jwt(claims, { kid = "k1", key = privateKey, alg = "RS256" } = {}) {
-  const head = `${b64({ alg, kid, typ: "JWT" })}.${b64(claims)}`;
+function jwt(claims, { kid = "k1", key = privateKey, alg = "RS256", typ = "at+jwt" } = {}) {
+  const head = `${b64({ alg, kid, typ })}.${b64(claims)}`;
   return `${head}.${sign("RSA-SHA256", Buffer.from(head), key).toString("base64url")}`;
 }
 const good = (over = {}) => ({ iss: ISSUER, aud: ["chatgpt"], sub: "u1", exp: Date.now() / 1000 + 600, ...over });
@@ -512,8 +512,9 @@ const fakeFetch = async (url) => ({
 });
 
 test("oauth: accepts the issuer's token for the audience, refuses the rest", async () => {
-  const auth = makeAuth({ issuer: ISSUER, audience: "chatgpt", resource: RESOURCE, fetchImpl: fakeFetch });
+  const auth = makeAuth({ issuer: ISSUER, audiences: ["chatgpt", RESOURCE], resource: RESOURCE, fetchImpl: fakeFetch });
   assert.equal((await auth.verify(jwt(good()))).sub, "u1");
+  assert.equal((await auth.verify(jwt(good({ aud: RESOURCE })))).sub, "u1");
   const other = generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey;
   for (const [token, why] of [
     [jwt(good({ aud: "immich" })), /audience/],
@@ -522,6 +523,8 @@ test("oauth: accepts the issuer's token for the audience, refuses the rest", asy
     [jwt(good(), { key: other }), /signature/],
     [jwt(good(), { kid: "nope" }), /unknown signing key/],
     [jwt(good(), { alg: "none" }), /alg none refused/],
+    [jwt(good(), { typ: "JWT" }), /typ JWT refused/],
+    [jwt(good({ sub: "client-chatgpt" })), /no user/],
     ["abc", /not a JWT/],
   ])
     await assert.rejects(auth.verify(token), why);
@@ -529,7 +532,7 @@ test("oauth: accepts the issuer's token for the audience, refuses the rest", asy
 });
 
 test("oauth http: 401 with resource metadata without a valid token, MCP with one", async () => {
-  const auth = makeAuth({ issuer: ISSUER, audience: "chatgpt", resource: RESOURCE, fetchImpl: fakeFetch });
+  const auth = makeAuth({ issuer: ISSUER, audiences: ["chatgpt", RESOURCE], resource: RESOURCE, fetchImpl: fakeFetch });
   const up = new Upstream("http://unused", []);
   stubClient(up, { listTools: async () => ({ tools: [] }) });
   const file = join(mkdtempSync(join(tmpdir(), "acm-")), "calls.jsonl");
@@ -548,7 +551,7 @@ test("oauth http: 401 with resource metadata without a valid token, MCP with one
     const token = jwt(good());
     const c = new Client({ name: "openai-mcp", version: "0" });
     await c.connect(
-      new StreamableHTTPClientTransport(new URL(`${base}/mcp`), {
+      new StreamableHTTPClientTransport(new URL(`${base}/mcp?send=1`), {
         requestInit: { headers: { authorization: `Bearer ${token}`, origin: "https://chatgpt.com" } },
       }),
     );
@@ -557,4 +560,25 @@ test("oauth http: 401 with resource metadata without a valid token, MCP with one
   } finally {
     http.close();
   }
+});
+
+test("oauth: a down issuer is asked again only after a minute, cached keys keep working", async () => {
+  let t = 0;
+  let fetches = 0;
+  let down = false;
+  const flaky = async (url) => {
+    fetches++;
+    if (down) throw new Error("connection refused");
+    return fakeFetch(url);
+  };
+  const auth = makeAuth({ issuer: ISSUER, audiences: ["chatgpt"], resource: RESOURCE, fetchImpl: flaky, now: () => t });
+  t = 1_000_000_000_000;
+  const token = jwt({ ...good(), exp: t / 1000 + 7200 });
+  await auth.verify(token);
+  down = true;
+  const before = fetches;
+  t += 3_700_000; // keys stale: one refresh attempt, which fails
+  await auth.verify(token);
+  await assert.rejects(auth.verify(jwt({ ...good(), exp: t / 1000 + 60 }, { kid: "other" })), /unknown signing key/);
+  assert.equal(fetches - before, 1);
 });

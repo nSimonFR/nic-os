@@ -50,7 +50,7 @@ let
         callbackURLs = c.callbackUrls;
         logoutCallbackURLs = c.logoutCallbackUrls;
         launchURL = c.launchUrl;
-        inherit (c) allowedGroups;
+        inherit (c) allowedGroups apiResources;
         isPublic = c.public;
         pkceEnabled = c.pkce;
       }) config.nic.sso.clients
@@ -89,6 +89,16 @@ let
             leaves the restriction as set in Pocket ID; an unrestricted client
             is open to every user, and Pocket ID drops its (unused) groups on
             any update.
+          '';
+        };
+        apiResources = mkOption {
+          type = types.listOf types.str;
+          default = [ ];
+          example = [ "https://host/mcp" ];
+          description = ''
+            RFC 8707 resource URLs (e.g. an MCP server's) registered as Pocket ID
+            APIs, with user-delegated access for this client. Tokens asked for
+            such a resource carry it as their audience.
           '';
         };
         pkce = mkOption {

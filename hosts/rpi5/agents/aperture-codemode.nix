@@ -26,6 +26,7 @@ let
   chatgptInternalPort = 13371;
   chatgptProxyPort = 8481;
   chatgptMuxPath = "/chatgpt-mcp";
+  chatgptResource = "${config.nic.services.aperture-codemode-chatgpt.public.publicUrl}/mcp";
 
   baseEnv = {
     APERTURE_MCP_URL = "${apertureUrl}/v1/mcp";
@@ -88,8 +89,9 @@ in
       CODEMODE_HTTP_ALLOWED_HOSTS = tailnetFqdn;
       CODEMODE_HTTP_CLIENT = "chatgpt";
       CODEMODE_OAUTH_ISSUER = config.nic.sso.issuer;
-      CODEMODE_OAUTH_AUDIENCE = "chatgpt";
-      CODEMODE_OAUTH_RESOURCE = "${config.nic.services.aperture-codemode-chatgpt.public.publicUrl}/mcp";
+      # Without RFC 8707 `resource` the token is for the client; with it, for the URL.
+      CODEMODE_OAUTH_AUDIENCE = "chatgpt,${chatgptResource}";
+      CODEMODE_OAUTH_RESOURCE = chatgptResource;
       # Pocket ID's own listener: the issuer URL is this host's funnel.
       CODEMODE_OAUTH_JWKS_URL = "http://127.0.0.1:1411/.well-known/jwks.json";
     };
@@ -113,6 +115,7 @@ in
       "https://chatgpt.com/connector_platform_oauth_redirect"
       "https://chatgpt.com/connector/oauth/*"
     ];
+    apiResources = [ chatgptResource ];
     secretGroup = "root";
   };
 
