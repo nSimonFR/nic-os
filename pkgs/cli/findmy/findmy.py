@@ -50,6 +50,9 @@ APPLE_EPOCH = 978307200  # 2001-01-01, the base of report timestamps
 # {hashed key-id: {"device": iCloud device id, "name", "adv": public key}}, public only.
 ICLOUD = CONFIG / "icloud"
 ICLOUD_TAGS = CONFIG / "icloud_tags.json"
+# Where `push` sends the latest fixes: {"urls": [OwnTracks HTTP endpoints]}, 0600
+# (a Home Assistant webhook or a Dawarich API key is the credential).
+OWNTRACKS = CONFIG / "owntracks.json"
 
 
 def die(msg: str) -> None:
@@ -615,6 +618,83 @@ def cmd_map(args) -> int:
     return 0
 
 
+def cmd_push(args) -> int:
+    """Send each device's latest fix to OwnTracks HTTP endpoints (Home Assistant, Dawarich).
+
+    Covers the tags and accessories whose keys are on this machine, and the iCloud
+    devices linked with `icloud-link`. One OwnTracks location per device; HA's
+    OwnTracks integration makes it a device_tracker (user "findmy", device = name).
+    """
+    import re
+    import urllib.request
+
+    try:
+        urls = json.loads(OWNTRACKS.read_text())["urls"]
+    except (OSError, ValueError, KeyError) as e:
+        die(f'{OWNTRACKS}: expected {{"urls": [...]}} ({e})')
+    fixes: dict[str, dict] = {}
+    devices = load_devices(required=False)
+    accessories = load_accessories()
+    if devices or accessories:
+        check_adid()
+        sources = [(n, k) for n, keys in devices.items() for k in keys]
+        sources += list(accessories.items())
+        acc = account(interactive=False)
+        try:
+            history = acc.fetch_location_history([src for _, src in sources])
+        finally:
+            save(acc)
+        for name, src in sources:
+            for r in history.get(src, []):
+                ts = int(r.timestamp.timestamp())
+                if ts > fixes.get(name, {}).get("ts", 0):
+                    fixes[name] = {
+                        "lat": r.latitude,
+                        "lon": r.longitude,
+                        "accuracy": r.horizontal_accuracy,
+                        "ts": ts,
+                    }
+    tags = json.loads(ICLOUD_TAGS.read_text()) if ICLOUD_TAGS.exists() else {}
+    if tags:
+        positions = icloud_positions(icloud(), locate=True)
+        for tag in tags.values():
+            if pos := positions.get(tag["device"]):
+                fixes[pos["name"]] = pos
+    failed = 0
+    for name, fix in sorted(fixes.items()):
+        slug = re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_") or "device"
+        msg = {
+            "_type": "location",
+            "lat": fix["lat"],
+            "lon": fix["lon"],
+            "acc": round(fix["accuracy"]),
+            "tst": fix["ts"],
+            "tid": slug[:2],
+            "topic": f"owntracks/findmy/{slug}",
+        }
+        for url in urls:
+            req = urllib.request.Request(
+                url,
+                data=json.dumps(msg).encode(),
+                headers={
+                    "Content-Type": "application/json",
+                    "X-Limit-U": "findmy",
+                    "X-Limit-D": slug,
+                },
+            )
+            try:
+                urllib.request.urlopen(req, timeout=30).close()
+            except OSError as e:
+                print(f"findmy: {name} -> {url.split('?')[0]}: {e}", file=sys.stderr)
+                failed += 1
+        print(
+            f"{name}: {datetime.fromtimestamp(fix['ts']):%a %d %b %H:%M} ±{round(fix['accuracy'])} m"
+        )
+    if not fixes:
+        print("findmy: no position to send", file=sys.stderr)
+    return 1 if failed or not fixes else 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(prog="findmy", description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="cmd")
@@ -634,6 +714,11 @@ def main() -> int:
     p.add_argument("--bind", default="127.0.0.1", help="default: 127.0.0.1")
     p.add_argument("--no-open", action="store_true", help="do not open the browser")
     p.set_defaults(func=cmd_map)
+
+    p = sub.add_parser(
+        "push", help=f"send the latest fixes to the OwnTracks URLs in {OWNTRACKS}"
+    )
+    p.set_defaults(func=cmd_push)
 
     p = sub.add_parser("login", help="sign in to Apple again")
     p.set_defaults(func=cmd_login)
