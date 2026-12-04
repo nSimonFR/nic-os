@@ -134,9 +134,18 @@ in
         nets = {p["SSID_STR"]: p["Password"] for p in prof["PayloadContent"]}
         assert nets == {"Home": "${psk}", "Cafe_Wi-Fi": "pi-secret-123"}, nets
 
+    with subtest("saving a network syncs it at once (path unit, no timer)"):
+        pi.succeed("printf '[Security]\\nPassphrase=instant-123\\n' > /var/lib/iwd/Instant.psk")
+        deck.wait_until_succeeds("${cli} list | grep -qx Instant", timeout=60)
+        deck.succeed("nmcli con add type wifi con-name Bistro ifname wlan1 ssid Bistro "
+                     "wifi-sec.key-mgmt wpa-psk wifi-sec.psk bistro-123 ipv4.method disabled ipv6.method disabled")
+        deck.wait_until_succeeds("${cli} list | grep -qx Bistro", timeout=60)
+        pi.succeed("systemctl start wifivault.service")
+        pi.succeed("grep -qx 'Passphrase=bistro-123' /var/lib/iwd/Bistro.psk")
+
     with subtest("a second sync changes nothing"):
         for node in (deck, pi):
             node.succeed("systemctl start wifivault.service")
-        assert sorted(deck.succeed("${cli} list").split()) == ["Cafe_Wi-Fi", "Home"]
+        assert sorted(deck.succeed("${cli} list").split()) == ["Bistro", "Cafe_Wi-Fi", "Home", "Instant"]
   '';
 }
