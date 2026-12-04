@@ -475,7 +475,9 @@ class RyotClient:
         )
 
     def log_play(self, entity_id, play):
-        payload = activity_payload(entity_id, play)
+        self.log_payload(activity_payload(entity_id, play))
+
+    def log_payload(self, payload):
         result = self.post(
             f"/plugins/{MEDIA}/operations/media-activity-log", {"payload": payload}
         )["result"]

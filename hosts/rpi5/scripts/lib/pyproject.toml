@@ -30,6 +30,9 @@ steam-to-ryot = "nicos_scripts.connectors.steam:main"
 spotify-to-ryot = "nicos_scripts.connectors.spotify:main"
 # Incremental: only views since each library's cursor; anime library -> AniList.
 plex-to-ryot = "nicos_scripts.connectors.plex:main"
+# Non-Steam games (Steam shortcuts) from any Steam machine's game-process log.
+games-fetch = "nicos_scripts.connectors.games_fetch:main"
+games-to-ryot = "nicos_scripts.connectors.games:main"
 ryot-bootstrap = "nicos_scripts.connectors.ryot_bootstrap:main"
 # Hand-run, once: Spotify's "Extended streaming history" export. Dry run unless --apply.
 spotify-backfill = "nicos_scripts.connectors.spotify_backfill:main"
