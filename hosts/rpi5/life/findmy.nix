@@ -15,7 +15,7 @@
 #           public key, asking for a fresh fix at most once a minute.
 # Push    : `findmy push` every 10 min sends the latest fixes to the OwnTracks URLs in
 #           ~/.config/findmy/owntracks.json (0600; HA's OwnTracks webhook → a
-#           device_tracker.findmy_<device> per device on HA's map). Skipped without that file.
+#           device_tracker.<device>_findmy per device on HA's map). Skipped without that file.
 # Auth    : none of its own; the tailnet is the boundary (like FreeReps).
 {
   config,
