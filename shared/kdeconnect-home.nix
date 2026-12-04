@@ -1,6 +1,8 @@
 # KDE Connect for a Home Manager user: the clipboard follows you between the Mac, beast and
-# the Deck. Copy on one, paste on another; the Mac hands it on to the iPhone through Apple's
-# Universal Clipboard.
+# the Deck. Copy on one, paste on another. The iPhone runs the KDE Connect app too: it gets
+# what you copy while the app is open, and sends with its "send clipboard" button (iOS lets
+# no app read the clipboard in the background). Apple's Universal Clipboard also links it to
+# the Mac.
 # The hosts sit on different LANs, so they find each other by tailnet IP ("devices by IP"),
 # not by broadcast. Pairing is a one-time click per pair (Pair, then Accept on the other).
 # Mac: KDE's release app (pkgs/desktop/kdeconnect-mac.nix), started at login by a LaunchAgent.
@@ -20,6 +22,7 @@ let
     nbookpro = "100.78.185.89";
     beast = "100.125.240.34";
     steamdeck = "100.75.79.48";
+    nphone = "100.112.22.60"; # the iPhone: a peer only, it runs no Home Manager
   };
   peers = lib.attrValues (lib.filterAttrs (n: _: n != cfg.host) hosts);
   app = "${pkgs.kdeconnect-mac}/Applications/KDE Connect.app";
