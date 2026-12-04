@@ -1,5 +1,6 @@
 # wifivault as a NixOS root service (pkgs/cli/wifivault): Wi-Fi networks <-> the Vaultwarden
-# "Wi-Fi" org every 30 min, through NetworkManager or iwd (whichever the host enables).
+# "Wi-Fi" org through NetworkManager or iwd (whichever the host enables): when a network is
+# saved (a path unit on the profiles folder), and every 30 min for networks saved elsewhere.
 # Root needs no polkit rule, and iwd keeps its networks in root-only /var/lib/iwd.
 #   nic.wifivault = { enable = true; server = "https://<tailnetFqdn>/vaultwarden";
 #                     passwordFile = config.age.secrets.wifivault-password.path; };
@@ -12,6 +13,7 @@
 let
   cfg = config.nic.wifivault;
   nm = config.networking.networkmanager.enable;
+  profiles = if nm then "/etc/NetworkManager/system-connections" else "/var/lib/iwd";
   run = pkgs.writeShellApplication {
     name = "wifivault-sync";
     runtimeInputs = lib.optional nm config.networking.networkmanager.package;
@@ -74,6 +76,11 @@ in
         OnBootSec = "2min";
         OnUnitActiveSec = cfg.interval;
       };
+    };
+    # Its own imports change the folder too; the sync that follows has nothing to do.
+    systemd.paths.wifivault = {
+      wantedBy = [ "paths.target" ];
+      pathConfig.PathChanged = profiles;
     };
   };
 }
