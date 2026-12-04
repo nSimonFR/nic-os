@@ -78,8 +78,10 @@ on only for the accounts in `cheevosAccounts`, so other players never unlock on 
 
 ## ROM hacks and RetroAchievements
 
-RetroAchievements identifies a game by the MD5 of the ROM file, so a ROM patched in
-place is an unknown game. Keep the vanilla dump as `<name>.gba` and the hack as
-`<name>.ips` beside it: RetroArch applies the patch at load, achievements count in
-softcore only. Pokémon Emerald is set up this way (Emerald Rush + the Union Room fix in
-one `.ips` made against vanilla); regenerate that patch on a Rush update.
+RetroAchievements identifies a game by the MD5 of the ROM RetroArch loads, and RetroArch
+hashes it after applying a soft-patch (`.ips` beside the ROM): a hack, patched in place
+or soft-patched, is an unknown game. Run the vanilla dump and put the changes in a cheat
+instead: cheats apply after the hash, achievements count in softcore. Pokémon Emerald
+runs vanilla with `cheats/mGBA/Pokemon - Emerald.cht` (instant text + Union Room fix;
+source in the private PERSO repo, `notes/emerald-cheats`), applied at launch by
+`apply_cheats_after_load` in its RetroArch per-game override.
