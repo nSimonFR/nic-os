@@ -6,9 +6,12 @@
 #           The iPhone opens https://<tailnet>:6176/ in Safari (Add to Home Screen)
 #           and imports the *_devices.json once: the private keys stay in that
 #           browser; the Pi only relays Apple's encrypted reports.
-# Storage : ~nsimon/.config/findmy on the SSD (Apple session + the macOS 26.7.1
-#           `adid`, 4 MB). One-time setup as nsimon: copy the adid there, then
-#           `findmy login` (Apple ID + 2FA code). The unit waits for both.
+# Storage : /var/lib/findmy/.config/findmy on the SSD, owned by the `findmy` system user
+#           (0700): Apple session and password, iCloud session, accessory/tag keys,
+#           the macOS 26.7.1 `adid`. Agents run as nsimon and can't read it; the CLI
+#           runs as that user: `sudo -u findmy HOME=/var/lib/findmy findmy <cmd>`.
+#           One-time setup: put the adid there, then `findmy login` (Apple ID + 2FA).
+#           The unit waits for both.
 #           iPhones/Macs/AirPods live (optional): `findmy icloud-login` (2FA once,
 #           session in icloud/), then `findmy icloud-link` and import its file in
 #           the map. The server seals their iCloud fix for each virtual tag's
@@ -18,13 +21,35 @@
 #           device_tracker.<device>_findmy per device on HA's map). Skipped without that file.
 # Auth    : none of its own; the tailnet is the boundary (like FreeReps).
 {
-  config,
   pkgs,
   username,
   ...
 }:
 let
-  home = config.users.users.${username}.home;
+  home = "/var/lib/findmy";
+  # The keys stay off nsimon (every agent's user); only the network is needed.
+  hardening = {
+    User = "findmy";
+    Group = "findmy";
+    Environment = [ "HOME=${home}" ];
+    StateDirectory = "findmy";
+    StateDirectoryMode = "0700";
+    UMask = "0077";
+    NoNewPrivileges = true;
+    PrivateTmp = true;
+    PrivateDevices = true;
+    ProtectSystem = "strict";
+    ProtectHome = true;
+    ProtectKernelTunables = true;
+    ProtectKernelModules = true;
+    ProtectControlGroups = true;
+    RestrictSUIDSGID = true;
+    RestrictAddressFamilies = [
+      "AF_INET"
+      "AF_INET6"
+      "AF_UNIX"
+    ];
+  };
   externalPort = 6176;
   proxyPort = 3176;
   backendPort = 3177;
@@ -41,18 +66,34 @@ in
 
   environment.systemPackages = [ pkgs.findmy ];
 
+  users.users.findmy = {
+    isSystemUser = true;
+    group = "findmy";
+    inherit home;
+  };
+  users.groups.findmy = { };
+
+  # One-shot move from nsimon's home (before 2026-12); no-op once moved.
+  system.activationScripts.findmyMoveState = {
+    deps = [ "users" ];
+    text = ''
+      old=/home/${username}/.config/findmy
+      if [ -d "$old" ] && [ ! -e ${home}/.config/findmy ]; then
+        install -d -m 0700 -o findmy -g findmy ${home} ${home}/.config
+        mv "$old" ${home}/.config/findmy
+        chown -R findmy:findmy ${home}
+      fi
+    '';
+  };
+
   systemd.services.findmy-map = {
     description = "Find My map (macless-haystack app + endpoint)";
     unitConfig.ConditionPathExists = [
       "${home}/.config/findmy/account.json"
       "${home}/.config/findmy/adid-26.7.1.x86_64"
     ];
-    serviceConfig = {
+    serviceConfig = hardening // {
       ExecStart = "${pkgs.findmy}/bin/findmy map --bind 127.0.0.1 --port ${toString backendPort} --no-open";
-      User = username;
-      Environment = [ "HOME=${home}" ];
-      NoNewPrivileges = true;
-      PrivateTmp = true;
     };
   };
 
@@ -62,13 +103,9 @@ in
       "${home}/.config/findmy/owntracks.json"
       "${home}/.config/findmy/account.json"
     ];
-    serviceConfig = {
+    serviceConfig = hardening // {
       Type = "oneshot";
       ExecStart = "${pkgs.findmy}/bin/findmy push";
-      User = username;
-      Environment = [ "HOME=${home}" ];
-      NoNewPrivileges = true;
-      PrivateTmp = true;
       TimeoutStartSec = "15min";
     };
   };
