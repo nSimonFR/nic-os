@@ -82,4 +82,7 @@ inputs: final: _prev: {
   # wifivault: Wi-Fi passwords <-> the Vaultwarden "Wi-Fi" org. Consumers:
   # hosts/nbookpro/wifivault.nix and hosts/steamdeck/wifivault.nix.
   wifivault = final.callPackage ./cli/wifivault { };
+
+  # KDE Connect for the Mac (KDE's release DMG). Consumer: shared/kdeconnect-home.nix.
+  kdeconnect-mac = final.callPackage ./desktop/kdeconnect-mac.nix { };
 }

@@ -8,6 +8,7 @@
 }:
 {
   imports = [
+    ../../shared/kdeconnect-home.nix
     inputs.zen-browser.homeModules.twilight
     inputs.nix-flatpak.homeManagerModules.nix-flatpak
     ./packages.nix
@@ -239,5 +240,11 @@
   xdg.configFile."waybar" = {
     source = ./dotfiles/waybar;
     recursive = true;
+  };
+
+  # Shared clipboard with the other machines (shared/kdeconnect-home.nix).
+  nic.kdeconnect = {
+    enable = true;
+    host = "beast";
   };
 }
