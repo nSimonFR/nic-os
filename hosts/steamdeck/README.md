@@ -75,3 +75,11 @@ before the split are copied to every account once (originals stay; Wii ones move
 
 RetroArch has one RetroAchievements login (Nico's): the same unit turns achievements
 on only for the accounts in `cheevosAccounts`, so other players never unlock on it.
+
+## ROM hacks and RetroAchievements
+
+RetroAchievements identifies a game by the MD5 of the ROM file, so a ROM patched in
+place is an unknown game. Keep the vanilla dump as `<name>.gba` and the hack as
+`<name>.ips` beside it: RetroArch applies the patch at load, achievements count in
+softcore only. Pokémon Emerald is set up this way (Emerald Rush + the Union Room fix in
+one `.ips` made against vanilla); regenerate that patch on a Rush update.
