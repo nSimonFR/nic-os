@@ -65,7 +65,9 @@ account's folder, and the emulators reach the saves through it:
 `nic-per-user-saves` flips the link to the account with the newest login in
 `~/.local/share/Steam/config/loginusers.vdf`, whenever Steam rewrites that file or
 `~/.steam/registry.vdf` (each login), at session start and on every Home Manager
-switch. Not `registry.vdf`'s `AutoLoginUser` alone: an offline login (no Wi-Fi) leaves
+switch. It waits until both files have been quiet for 4 s: Steam writes the one naming
+the new account last, while the unit still runs, and that trigger is lost (a login once
+kept the previous account's saves). Not `registry.vdf`'s `AutoLoginUser` alone: an offline login (no Wi-Fi) leaves
 it on the previous account until Steam reaches its servers. It skips wiring an
 emulator that is running. To split another game, add it to the lists: saves made
 before the split are copied to every account once (originals stay; Wii ones move to
