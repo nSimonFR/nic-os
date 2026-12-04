@@ -23,7 +23,8 @@ appid is 32-bit with the high bit set; Steam's own appids are ignored here.
 Name -> IGDB: a search on the shortcut's name, exact normalised match only, the
 most-rated hit wins. State $STATE_DIR/games-igdb-map.json = {normalised name:
 IGDB id}; "" = no match, so edit the id in by hand (a ROM hack maps to its base
-game). A name logs "no IGDB match" once per run until then.
+game). A name logs "no IGDB match" once per run until then. GAME_IGDB_OVERRIDES
+(JSON {name: IGDB id}, set in nix) wins over the map and survives losing the state.
 
 Idempotency: submissionId `game-<host>-<appid>-<start>` and a payload derived only
 from the session itself, so a resend replays instead of conflicting.
@@ -32,10 +33,12 @@ Stdlib only. Environment:
   GAME_INBOX              inbox directory                 (default /var/lib/games-inbox)
   STATE_DIR               state directory                 (default /var/lib/ryot-connectors)
   MIN_SESSION_S           shortest session logged, seconds (default 120)
+  GAME_IGDB_OVERRIDES     JSON {game name: IGDB id}, for names IGDB cannot match
   TWITCH_CLIENT_ID / TWITCH_CLIENT_SECRET   IGDB app       [required]
   RYOT_API_KEY / RYOT_URL                   as steam-to-ryot
 """
 
+import json
 import os
 import re
 import struct
@@ -78,6 +81,7 @@ class Config:
     inbox: str = DEFAULT_INBOX
     state_dir: str = steam.DEFAULT_STATE_DIR
     min_session_s: int = 120
+    igdb_overrides: str = "{}"
     twitch_client_id: str = ""
     twitch_client_secret: str = ""
     ryot_url: str = steam.DEFAULT_RYOT_URL
@@ -89,6 +93,7 @@ class Config:
             inbox=env_str("GAME_INBOX", DEFAULT_INBOX, env),
             state_dir=env_str("STATE_DIR", steam.DEFAULT_STATE_DIR, env),
             min_session_s=env_int("MIN_SESSION_S", 120, env),
+            igdb_overrides=env_str("GAME_IGDB_OVERRIDES", "{}", env),
             twitch_client_id=env_str("TWITCH_CLIENT_ID", "", env),
             twitch_client_secret=env_str("TWITCH_CLIENT_SECRET", "", env),
             ryot_url=env_str("RYOT_URL", steam.DEFAULT_RYOT_URL, env),
@@ -336,6 +341,8 @@ def main(env=None, opener=None, sleep=time.sleep):
         return 0
 
     igdb_map = load_json(cfg.igdb_map_file, {})
+    for name, igdb_id in json.loads(cfg.igdb_overrides).items():
+        igdb_map[norm(name)] = str(igdb_id)
     entity_map = load_json(cfg.entity_map_file, {})
     resolve_igdb({s["name"] for s in todo}, igdb_map, cfg, opener=opener, sleep=sleep)
     save_json(cfg.igdb_map_file, igdb_map, indent=1, sort_keys=True)

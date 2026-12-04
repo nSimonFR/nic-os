@@ -65,6 +65,10 @@ let
     }
   ];
   gamesInbox = "/var/lib/games-inbox";
+  # Shortcut names IGDB cannot match by name (ROM hacks): the IGDB id of the base game.
+  gameIgdbOverrides = {
+    "Pokemon - Emerald" = 1517; # Pokémon Emerald Version (the Emerald Rush hack)
+  };
 
   timer = description: onCalendar: {
     inherit description;
@@ -144,6 +148,7 @@ in
         STATE_DIR = stateDir;
         RYOT_URL = "http://127.0.0.1:13350";
         GAME_INBOX = gamesInbox;
+        GAME_IGDB_OVERRIDES = builtins.toJSON gameIgdbOverrides;
       };
     };
 

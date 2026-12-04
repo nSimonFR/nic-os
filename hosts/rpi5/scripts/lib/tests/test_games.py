@@ -280,3 +280,23 @@ def test_an_unreachable_host_is_skipped(tmp_path, monkeypatch):
 def test_a_steam_dir_with_shell_metacharacters_is_refused(tmp_path):
     host = {"name": "deck", "target": "deck@x", "steam_dir": "a; rm -rf /"}
     assert not games_fetch.fetch_host(host, str(tmp_path), "")
+
+
+def test_an_override_maps_a_name_igdb_cannot_match(tmp_path):
+    # IGDB would answer [] for "Metroid Prime"; the override means it is never asked.
+    d = tmp_path / "state"
+    d.mkdir()
+    (d / "games-igdb-map.json").write_text('{"metroid prime": ""}')
+    replies = ryot_replies()[2:]
+    op = FakeOpener(replies)
+    env = {
+        **ENV,
+        "GAME_INBOX": str(inbox(tmp_path)),
+        "STATE_DIR": str(d),
+        "GAME_IGDB_OVERRIDES": '{"Metroid Prime": 70}',
+    }
+    assert games.main(env=env, opener=op, sleep=lambda _: None) == 0
+    assert not any("igdb.com" in r.full_url for r in op.requests)
+    assert json.loads((d / "games-igdb-map.json").read_text()) == {
+        "metroid prime": "70"
+    }
