@@ -79,6 +79,28 @@
     args = [ "mcp" ];
   };
 
+  # On-demand remote desktop, never auto-started. From a Mac:
+  #   ssh -L 6080:127.0.0.1:6080 nsimon@beast.gate-mintaka.ts.net systemctl --user start novnc
+  # then http://localhost:6080/vnc.html; `systemctl --user stop novnc wayvnc` when done.
+  # macOS Screen Sharing times out against wayvnc, hence noVNC in the browser.
+  services.wayvnc = {
+    enable = true;
+    settings = {
+      address = "127.0.0.1";
+      port = 5900;
+    };
+  };
+  # Hyprland 0.57 ignores hyprland.conf, so the session env never reaches systemd.
+  systemd.user.services.wayvnc.Service.Environment = [ "WAYLAND_DISPLAY=wayland-1" ];
+  systemd.user.services.novnc = {
+    Unit = {
+      Description = "noVNC web client for wayvnc";
+      Requires = [ "wayvnc.service" ];
+      After = [ "wayvnc.service" ];
+    };
+    Service.ExecStart = "${lib.getExe' pkgs.python3Packages.websockify "websockify"} --web=${pkgs.novnc}/share/webapps/novnc 127.0.0.1:6080 127.0.0.1:5900";
+  };
+
   programs.zsh.zplug.plugins = [
     { name = "MichaelAquilina/zsh-auto-notify"; }
   ];
