@@ -506,9 +506,11 @@ function jwt(claims, { kid = "k1", key = privateKey, alg = "RS256", typ = "at+jw
   return `${head}.${sign("RSA-SHA256", Buffer.from(head), key).toString("base64url")}`;
 }
 const good = (over = {}) => ({ iss: ISSUER, aud: ["chatgpt"], sub: "u1", exp: Date.now() / 1000 + 600, ...over });
+const AS_META = { issuer: ISSUER, authorization_endpoint: `${ISSUER}/authorize` };
 const fakeFetch = async (url) => ({
   ok: true,
   json: async () => (url.endsWith("openid-configuration") ? { jwks_uri: `${ISSUER}/jwks` } : jwks),
+  text: async () => JSON.stringify(AS_META),
 });
 
 test("oauth: accepts the issuer's token for the audience, refuses the rest", async () => {
@@ -542,6 +544,13 @@ test("oauth http: 401 with resource metadata without a valid token, MCP with one
   try {
     const meta = await (await fetch(`${base}/.well-known/oauth-protected-resource/mcp`)).json();
     assert.deepEqual(meta.authorization_servers, [ISSUER]);
+    // The paths ChatGPT probes on the MCP host (via the mux) all answer the issuer's metadata.
+    for (const path of [
+      "/mcp/.well-known/oauth-authorization-server",
+      "/.well-known/oauth-authorization-server",
+      "/.well-known/openid-configuration/mcp",
+    ])
+      assert.deepEqual(await (await fetch(`${base}${path}`)).json(), AS_META);
     assert.equal(meta.resource, RESOURCE);
     const bare = await fetch(`${base}/mcp`, { method: "POST", body: "{}" });
     assert.equal(bare.status, 401);

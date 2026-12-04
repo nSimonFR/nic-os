@@ -94,6 +94,7 @@ in
       CODEMODE_OAUTH_RESOURCE = chatgptResource;
       # Pocket ID's own listener: the issuer URL is this host's funnel.
       CODEMODE_OAUTH_JWKS_URL = "http://127.0.0.1:1411/.well-known/jwks.json";
+      CODEMODE_OAUTH_ISSUER_URL = "http://127.0.0.1:1411";
     };
     inherit serviceConfig;
   };

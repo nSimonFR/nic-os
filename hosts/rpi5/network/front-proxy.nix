@@ -226,6 +226,11 @@ in
         proxyPass = "http://127.0.0.1:8481/.well-known/oauth-protected-resource";
         extraConfig = fwdHeaders;
       };
+      # ChatGPT looks for the authorization server's metadata here, not at Pocket ID.
+      "= /.well-known/oauth-authorization-server/chatgpt-mcp/mcp" = {
+        proxyPass = "http://127.0.0.1:8481/.well-known/oauth-authorization-server";
+        extraConfig = fwdHeaders;
+      };
 
       # CalDAV/CardDAV auto-discovery at the domain root → Nextcloud's DAV endpoint.
       "= /.well-known/caldav" = {
@@ -246,6 +251,7 @@ in
     "/linear-t3/work/"
     # RFC 9728 puts the resource path after /.well-known; aperture-codemode-chatgpt answers it.
     "= /.well-known/oauth-protected-resource/chatgpt-mcp/mcp"
+    "= /.well-known/oauth-authorization-server/chatgpt-mcp/mcp"
   ];
 
   # ── Service registration (hosts/rpi5/lib/service-registration.nix) ──────────────
