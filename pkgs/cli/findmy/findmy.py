@@ -50,8 +50,9 @@ APPLE_EPOCH = 978307200  # 2001-01-01, the base of report timestamps
 # {hashed key-id: {"device": iCloud device id, "name", "adv": public key}}, public only.
 ICLOUD = CONFIG / "icloud"
 ICLOUD_TAGS = CONFIG / "icloud_tags.json"
-# Where `push` sends the latest fixes: {"urls": [OwnTracks HTTP endpoints]}, 0600
-# (a Home Assistant webhook or a Dawarich API key is the credential).
+# Where `push` sends the latest fixes: {"urls": [OwnTracks HTTP endpoints], "names":
+# {device: display name}}, 0600 (a Home Assistant webhook or a Dawarich API key is the
+# credential). Devices sharing a display name merge into one, newest fix first.
 OWNTRACKS = CONFIG / "owntracks.json"
 
 
@@ -622,14 +623,15 @@ def cmd_push(args) -> int:
     """Send each device's latest fix to OwnTracks HTTP endpoints (Home Assistant, Dawarich).
 
     Covers the tags and accessories whose keys are on this machine, and the iCloud
-    devices linked with `icloud-link`. One OwnTracks location per device; HA's
-    OwnTracks integration makes it a device_tracker (user "findmy", device = name).
+    devices linked with `icloud-link`. One OwnTracks location per device, with the
+    display name as the OwnTracks user: HA names its device_tracker after it.
     """
     import re
     import urllib.request
 
     try:
-        urls = json.loads(OWNTRACKS.read_text())["urls"]
+        conf = json.loads(OWNTRACKS.read_text())
+        urls, names = conf["urls"], conf.get("names", {})
     except (OSError, ValueError, KeyError) as e:
         die(f'{OWNTRACKS}: expected {{"urls": [...]}} ({e})')
     fixes: dict[str, dict] = {}
@@ -668,6 +670,12 @@ def cmd_push(args) -> int:
         for tag in tags.values():
             if pos := positions.get(tag["device"]):
                 fixes[pos["name"]] = pos
+    merged: dict[str, dict] = {}
+    for name, fix in fixes.items():
+        name = names.get(name, name)
+        if fix["ts"] > merged.get(name, {}).get("ts", 0):
+            merged[name] = fix
+    fixes = merged
     failed = 0
     for name, fix in sorted(fixes.items()):
         slug = re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_") or "device"
@@ -678,17 +686,14 @@ def cmd_push(args) -> int:
             "acc": round(fix["accuracy"]),
             "tst": fix["ts"],
             "tid": slug[:2],
-            "topic": f"owntracks/findmy/{slug}",
+            # HA: device_tracker.<slug>_findmy, named after the user part.
+            "topic": f"owntracks/{name.replace('/', '-')}/findmy",
         }
         for url in urls:
             req = urllib.request.Request(
                 url,
                 data=json.dumps(msg).encode(),
-                headers={
-                    "Content-Type": "application/json",
-                    "X-Limit-U": "findmy",
-                    "X-Limit-D": slug,
-                },
+                headers={"Content-Type": "application/json"},
             )
             try:
                 urllib.request.urlopen(req, timeout=30).close()
