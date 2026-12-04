@@ -23,6 +23,27 @@ let
   };
   peers = lib.attrValues (lib.filterAttrs (n: _: n != cfg.host) hosts);
   app = "${pkgs.kdeconnect-mac}/Applications/KDE Connect.app";
+  # The app forks kdeconnectd and its own D-Bus out of launchd's reach: a leftover daemon from
+  # a previous run keeps port 1716 (the one tailmux forwards), so clear them first.
+  # tailmux drops inbound UDP, so a peer that restarts can't find the Mac by itself: the Mac
+  # says hello again every 2 min.
+  launcher = pkgs.writeShellScript "kdeconnect-launch" ''
+    bin="${app}/Contents/MacOS"
+    /usr/bin/pkill -x kdeconnectd || true
+    /usr/bin/pkill -f "KDE Connect.app/Contents/MacOS/dbus-daemon" || true
+    "$bin/KDE Connect" &
+    app_pid=$!
+    trap 'kill $app_pid 2>/dev/null; /usr/bin/pkill -x kdeconnectd' TERM INT
+    while kill -0 $app_pid 2>/dev/null; do
+      sleep 120 &
+      wait $!
+      bus_pid=$(/usr/bin/pgrep -P $app_pid dbus-daemon | head -1)
+      [ -n "$bus_pid" ] || continue
+      bus=$(/usr/sbin/lsof -a -p "$bus_pid" -U -Fn 2>/dev/null | sed -n 's|^n\(/tmp/dbus-[^ ]*\)$|\1|p' | head -1)
+      [ -n "$bus" ] && DBUS_SESSION_BUS_ADDRESS=unix:path=$bus "$bin/kdeconnect-cli" --refresh >/dev/null 2>&1
+    done
+    wait $app_pid
+  '';
   configFile =
     if isDarwin then
       "${config.home.homeDirectory}/Library/Preferences/kdeconnect/config"
@@ -70,11 +91,11 @@ in
       }
       (lib.mkIf (isDarwin && cfg.daemon) {
         home.packages = [ pkgs.kdeconnect-mac ];
-        # The app starts its own D-Bus and kdeconnectd; relaunched if it crashes.
+        # Relaunched if it crashes.
         launchd.agents.kdeconnect = {
           enable = true;
           config = {
-            ProgramArguments = [ "${app}/Contents/MacOS/KDE Connect" ];
+            ProgramArguments = [ "${launcher}" ];
             RunAtLoad = true;
             KeepAlive.SuccessfulExit = false;
             ProcessType = "Interactive";
