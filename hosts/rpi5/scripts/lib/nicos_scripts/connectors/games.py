@@ -63,10 +63,13 @@ IGDB_PAUSE_SEC = 0.3
 IGDB_SEARCH_LIMIT = 10
 
 NON_STEAM_MIN = 2**31
+# A session a Steam restart cut off has no real end (an idle app left open runs to
+# the restart: a Plex HTPC "session" of 20 h): its time is capped.
+UNCONFIRMED_CAP_S = 2 * 3600
 
 LINE_RE = re.compile(r"^\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\] (.*)$")
 START_RE = re.compile(r"^AppID (\d+) adding PID ")
-END_RE = re.compile(r"^Remove (\d+) from running list")
+END_RE = re.compile(r"^Remove (-?\d+) from running list")
 RESTART_RE = re.compile(r"^Client version: ")
 
 
@@ -156,9 +159,12 @@ def shortcut_names(blobs):
 
 
 def shortcut_appid(raw):
-    """The unsigned 32-bit shortcut id of a log appid (Steam may print the 64-bit
-    game id), or None for one of Steam's own."""
+    """The unsigned 32-bit shortcut id of a log appid, or None for one of Steam's
+    own. Start lines print a shortcut as its 64-bit game id (appid << 32 | 0x02000000),
+    "Remove" lines as the signed 32-bit appid."""
     n = int(raw)
+    if n < 0:
+        n &= 0xFFFFFFFF if n >= -(2**31) else 2**64 - 1
     if n >= 2**32:
         n >>= 32
     return n if n >= NON_STEAM_MIN else None
@@ -166,13 +172,15 @@ def shortcut_appid(raw):
 
 def parse_sessions(text, tz):
     """[{appid, start, end}] epoch seconds, one per start..end pair of a shortcut
-    game. A session cut off by a Steam restart ends at the last line before it;
-    one still open at the end of the log is running now and left out."""
+    game. A session cut off by a Steam restart ends at the last line before it
+    (capped at UNCONFIRMED_CAP_S); one still open at the end of the log is running
+    now and left out."""
     zone = ZoneInfo(tz)
     open_, done, last = {}, [], None
 
-    def close(appid, t):
-        done.append({"appid": appid, "start": open_.pop(appid), "end": t})
+    def close(appid, t, cap=None):
+        start = open_.pop(appid)
+        done.append({"appid": appid, "start": start, "end": min(t, start + (cap or t))})
 
     for line in text.splitlines():
         m = LINE_RE.match(line)
@@ -186,7 +194,7 @@ def parse_sessions(text, tz):
         body = m.group(2)
         if RESTART_RE.match(body) and last is not None:
             for appid in list(open_):
-                close(appid, last)
+                close(appid, last, UNCONFIRMED_CAP_S)
         elif m2 := START_RE.match(body):
             appid = shortcut_appid(m2.group(1))
             if appid is not None:
@@ -222,6 +230,9 @@ def read_inbox(inbox):
             found = parse_sessions(text, meta.get("tz") or DEFAULT_TZ)
         except KeyError:  # zoneinfo has no such zone
             found = parse_sessions(text, DEFAULT_TZ)
+        unnamed = {s["appid"] for s in found if s["appid"] not in names}
+        for appid in sorted(unnamed):
+            log(f"{host}: shortcut {appid} has no name in shortcuts.vdf")
         for s in found:
             if s["appid"] in names:
                 sessions.append(
@@ -232,8 +243,6 @@ def read_inbox(inbox):
                         "name": names[s["appid"]],
                     }
                 )
-            else:
-                log(f"{host}: shortcut {s['appid']} has no name in shortcuts.vdf")
     return sessions
 
 
