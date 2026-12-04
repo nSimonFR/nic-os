@@ -10,7 +10,8 @@
 // CODEMODE_HTTP_CLIENT (call-log client name when the URL has no `?client=`),
 // CODEMODE_OAUTH_ISSUER + CODEMODE_OAUTH_AUDIENCE (comma-separated) + CODEMODE_OAUTH_RESOURCE
 // (internet-facing instance: /mcp needs a user's access token from that issuer; see makeAuth),
-// CODEMODE_OAUTH_JWKS_URL (where to fetch the issuer's keys; default from its discovery).
+// CODEMODE_OAUTH_JWKS_URL (where to fetch the issuer's keys; default from its discovery),
+// CODEMODE_OAUTH_ISSUER_URL (where to fetch the issuer's metadata; default the issuer).
 import { createPublicKey, randomUUID, verify as verifySignature } from "node:crypto";
 import { createServer } from "node:http";
 import { appendFileSync, chmodSync, mkdirSync, renameSync, statSync } from "node:fs";
@@ -371,12 +372,21 @@ const b64json = (part) => JSON.parse(Buffer.from(part, "base64url").toString("ut
  * client_credentials token, `sub: client-<id>`, with no user behind it: refused.
  * `resource` is the public URL of /mcp; its RFC 9728 metadata tells the client where to log in.
  */
-export function makeAuth({ issuer, audiences, resource, jwksUrl, fetchImpl = fetch, now = () => Date.now() }) {
+export function makeAuth({
+  issuer,
+  audiences,
+  resource,
+  jwksUrl,
+  issuerUrl = issuer,
+  fetchImpl = fetch,
+  now = () => Date.now(),
+}) {
   const pub = new URL(resource);
   const metadataUrl = `${pub.origin}/.well-known/oauth-protected-resource${pub.pathname}`;
   let keys = new Map();
   let fetchedAt = 0;
   let loading = null;
+  let serverMeta = null;
 
   async function loadKeys() {
     fetchedAt = now(); // also on failure: a down issuer is asked once a minute, not per request
@@ -444,6 +454,17 @@ export function makeAuth({ issuer, audiences, resource, jwksUrl, fetchImpl = fet
       bearer_methods_supported: ["header"],
       resource_name: "Nico's self-hosted services",
     },
+    /**
+     * The issuer's RFC 8414 metadata, unchanged. ChatGPT looks for it on the MCP server's own
+     * host rather than at `authorization_servers` (Pocket ID's :8443), so it is served here too.
+     */
+    async serverMetadata() {
+      if (serverMeta && now() - serverMeta.at < 600_000) return serverMeta.body;
+      const res = await fetchImpl(`${issuerUrl}/.well-known/oauth-authorization-server`);
+      if (!res.ok) throw new Error(`issuer metadata ${res.status}`);
+      serverMeta = { at: now(), body: await res.text() };
+      return serverMeta.body;
+    },
     /** null when authorized, else the 401 to send. */
     async check(req) {
       const m = /^Bearer\s+(\S+)$/i.exec(req.headers.authorization ?? "");
@@ -484,6 +505,14 @@ export function serveHttp(upstream, log = () => {}, allowedHosts = [], { auth = 
     if (url.pathname === "/health") return res.writeHead(200).end("ok\n");
     if (auth && url.pathname.startsWith("/.well-known/oauth-protected-resource"))
       return res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(auth.metadata));
+    if (auth && /\/\.well-known\/(oauth-authorization-server|openid-configuration)(\/|$)/.test(url.pathname)) {
+      try {
+        return res.writeHead(200, { "Content-Type": "application/json" }).end(await auth.serverMetadata());
+      } catch (e) {
+        console.error(`aperture-codemode: ${e.message}`);
+        return res.writeHead(502).end();
+      }
+    }
     if (url.pathname !== "/mcp") return res.writeHead(404).end();
     if ((!auth && req.headers.origin !== undefined) || (hosts.size > 0 && !hosts.has(req.headers.host)))
       return res.writeHead(403).end();
@@ -543,6 +572,7 @@ if (import.meta.main) {
           audiences: process.env.CODEMODE_OAUTH_AUDIENCE.split(",").map((s) => s.trim()).filter(Boolean),
           resource: process.env.CODEMODE_OAUTH_RESOURCE,
           jwksUrl: process.env.CODEMODE_OAUTH_JWKS_URL,
+          issuerUrl: process.env.CODEMODE_OAUTH_ISSUER_URL || issuer,
         })
       : null;
     const defaultClient = process.env.CODEMODE_HTTP_CLIENT || "unknown";
