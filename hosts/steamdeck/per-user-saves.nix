@@ -12,7 +12,7 @@ let
   cheevosAccounts = [ "wycer" ];
   # RetroArch core folder / ROM file name without extension.
   retroarch = [
-    "mGBA/Pokemon - Emerald" # vanilla ROM + Emerald Rush as a soft-patch (.ips)
+    "mGBA/Pokemon - Emerald" # vanilla ROM + cheats (README: ROM hacks and RetroAchievements)
     "Gambatte/ucity"
   ];
   # Dolphin game IDs (dolphin-tool header -i <rom>).
