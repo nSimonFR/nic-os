@@ -942,6 +942,7 @@ def main():
     m.add_argument("-o", "--output", default="-", help="file to write (default stdout)")
     sub.add_parser("setup-org").add_argument("--owner", required=True)
     a = p.parse_args()
+    a.ssid = getattr(a, "ssid", None) or []  # sync/list/confirm take none
     if not a.email or not a.server:
         p.error("--server/--email (or WIFIVAULT_SERVER/WIFIVAULT_EMAIL) are required")
     try:
