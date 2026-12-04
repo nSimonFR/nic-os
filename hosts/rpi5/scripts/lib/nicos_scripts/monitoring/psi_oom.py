@@ -7,7 +7,10 @@ When every runnable task waits on memory for STALL_MS out of WINDOW_MS, this
 first freezes nix-daemon if it has a worker (a deploy's substitution: the 26.05
 deploy reset the Pi at 16 and at 2 jobs), and thaws it once the trigger stays
 quiet. A stall that outlasts the freeze is not the deploy's: it SIGKILLs the
-process holding the most anon + swap memory.
+process whose death frees the most RAM: resident anon plus a quarter of its
+swap, since zram holds swapped pages at ~5:1 (measured 2026-12-04). Ranking
+by anon + swap picked mostly-swapped processes: killing them freed little and
+cost a cold start that faulted everything back in.
 
 A process that started after its unit was killed is a respawn: killing it
 again frees nothing for long. On 2026-11-12 Sure, Hermes and Home Assistant
@@ -56,6 +59,9 @@ WINDOW_MS = 10000
 # oom_reaper frees the victim in well under a second; let PSI settle before
 # another kill counts against the same stall.
 COOLDOWN_SEC = 10
+# zram compression ratio (5.3:1 on 2026-12-04, rounded down): a swapped KiB
+# frees this fraction of RAM when its process dies.
+SWAP_DIVISOR = 4
 # Killing anything smaller does not end a stall.
 MIN_VICTIM_MIB = 64
 # How long a unit's kill marks its later processes as respawns.
@@ -134,13 +140,12 @@ def full_avg10(text):
 
 
 def parse_status(text):
-    """(name, anon + swap KiB) from /proc/<pid>/status; None for kernel threads."""
+    """(name, RAM KiB its death frees) from /proc/<pid>/status; None for kernel threads."""
     fields = dict(STATUS_RE.findall(text))
     if "RssAnon" not in fields:
         return None
-    return fields.get("Name", "?"), int(fields["RssAnon"]) + int(
-        fields.get("VmSwap", 0)
-    )
+    swap = int(fields.get("VmSwap", 0))
+    return fields.get("Name", "?"), int(fields["RssAnon"]) + swap // SWAP_DIVISOR
 
 
 def parse_unit(text):
@@ -178,7 +183,7 @@ def scan_procs(root="/proc", ticks=None):
 
 
 def pick_victim(procs, min_kib, self_pid, killed=None, last_resort=()):
-    """Largest anon + swap process not protected by a negative oom_score_adj.
+    """Process freeing the most RAM, not protected by a negative oom_score_adj.
 
     killed maps unit -> when it was last killed; a process of that unit started
     since is a respawn, taken only when nothing else qualifies. A process of a
@@ -348,7 +353,7 @@ class Guard:
             if picked is None:
                 return False
             unit, kib = picked
-            what = f"{unit} ({kib // 1024} MiB anon+swap)"
+            what = f"{unit} ({kib // 1024} MiB RAM)"
             if self.cfg.dry_run:
                 self.last_action = now
                 self.log(
@@ -404,7 +409,7 @@ class Guard:
             self.last_action = now
             return
         p, respawn = victim
-        what = f"{p.unit} {p.name} (pid {p.pid}, {p.kib // 1024} MiB anon+swap)"
+        what = f"{p.unit} {p.name} (pid {p.pid}, {p.kib // 1024} MiB RAM)"
         if respawn:
             what += ", a respawn: nothing else qualifies"
         if self.cfg.dry_run:

@@ -47,7 +47,7 @@ PROCS = [
 
 def test_parse_status():
     text = "Name:\tbun\nVmRSS:\t 300 kB\nRssAnon:\t 200 kB\nVmSwap:\t 50 kB\n"
-    assert parse_status(text) == ("bun", 250)
+    assert parse_status(text) == ("bun", 212)
     assert parse_status("Name:\tkthreadd\n") is None
 
 
@@ -139,7 +139,7 @@ def test_scan_procs(tmp_path):
     (tmp_path / "8").mkdir()  # exited mid-scan
     (tmp_path / "self").mkdir()
     assert list(scan_procs(str(tmp_path), ticks=100)) == [
-        Proc(7, "bun", 800, 105, "bun.service", 5.0)
+        Proc(7, "bun", 800, 101, "bun.service", 5.0)
     ]
 
 
@@ -523,3 +523,9 @@ def test_on_demand_unit_is_left_to_its_socket(logged):
     assert calls == []
     assert (g.shed, g.stop_at) == ([], {})
     assert "left to its socket" in lines[-1]
+
+
+def test_parse_status_counts_swap_at_zram_ratio():
+    swapped = "Name:\thermes\nRssAnon:\t 100 kB\nVmSwap:\t 800 kB\n"
+    resident = "Name:\thass\nRssAnon:\t 400 kB\nVmSwap:\t 0 kB\n"
+    assert parse_status(swapped)[1] < parse_status(resident)[1]

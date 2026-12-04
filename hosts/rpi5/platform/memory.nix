@@ -52,6 +52,13 @@ in
   # cyrus the agent along with its Chromium. Let the unit carry on instead.
   systemd.settings.Manager.DefaultOOMPolicy = "continue";
 
+  # The USB bridges set read_ahead_kb to 1024 (HDD) and 2048 (SSD). Under
+  # thrash (168 M file refaults in 17 h, 2026-12-04) each refault read up to
+  # 2 MiB that evicted the next working set. 128 is the kernel default.
+  services.udev.extraRules = ''
+    ACTION=="add|change", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", KERNEL=="sd[a-z]", ATTR{queue/read_ahead_kb}="128"
+  '';
+
   # ── zram writeback ─────────────────────────────────────────────────────────
   # zram keeps every swapped page in RAM, compressed: 1.1 GiB of RAM for 5.3
   # GiB of pages, much of it never read again. With a backing device, pages
