@@ -356,3 +356,47 @@ def test_update_without_allowed_groups_keeps_the_restriction(tmp_path):
     assert rc == 0
     assert calls(op)[2] == ("PUT", "/api/oidc/clients/immich")
     assert op.body_of(2)["isGroupRestricted"] is True
+
+
+def apis(*pairs):
+    return json_reply({"data": [{"id": i, "resource": r} for i, r in pairs]})
+
+
+GRANT = {
+    "userDelegatedAccess": True,
+    "clientAccess": False,
+    "userDelegatedPermissionIds": [],
+    "clientPermissionIds": [],
+}
+
+
+def test_api_resource_is_created_and_granted_user_access_only(tmp_path):
+    c = client(tmp_path, apiResources=["https://h/mcp/"])
+    hold(tmp_path)
+    replies = [
+        OK,
+        current(c),
+        apis(("a-0", "https://other")),
+        json_reply({"id": "a-1"}),
+        OK,
+    ]
+    replies.append(listed("sec-1"))
+    rc, op, lines = run(tmp_path, [c], replies)
+    assert rc == 0
+    assert calls(op)[3:5] == [
+        ("POST", "/api/apis"),
+        ("PUT", "/api/apis/a-1/clients/immich"),
+    ]
+    assert op.body_of(3) == {"name": "Immich", "resource": "https://h/mcp"}
+    assert op.body_of(4) == GRANT
+    assert any("API https://h/mcp created" in line for line in lines)
+
+
+def test_existing_api_resource_is_only_granted(tmp_path):
+    c = client(tmp_path, apiResources=["https://h/mcp"])
+    hold(tmp_path)
+    replies = [OK, current(c), apis(("a-1", "https://h/mcp/")), OK, listed("sec-1")]
+    rc, op, _ = run(tmp_path, [c], replies)
+    assert rc == 0
+    assert calls(op)[3] == ("PUT", "/api/apis/a-1/clients/immich")
+    assert op.body_of(3) == GRANT

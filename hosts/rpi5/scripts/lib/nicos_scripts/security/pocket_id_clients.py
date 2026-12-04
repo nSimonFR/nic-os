@@ -18,6 +18,11 @@ nothing, and Pocket ID drops them on any update). The flag is what Pocket ID che
 unrestricted client lets every user in whatever groups it lists, and any update
 that leaves the flag off clears those groups.
 
+`apiResources` (RFC 8707 resource URLs) are registered as Pocket ID APIs and the
+client is granted user-delegated access to each, never client access: an OAuth
+client that sends `resource` (MCP clients do) is refused `invalid_target` unless
+the resource is a registered API, and its token's audience becomes that URL.
+
 Clients that exist in Pocket ID but are not declared are left alone.
 """
 
@@ -131,6 +136,7 @@ def sync_client(api, c, log, chown=shutil.chown):
             log(f"{cid}: updated")
 
     sync_groups(api, c, current, log)
+    sync_apis(api, c, log)
     if want["isPublic"]:
         return
     sync_secret(api, c, current, log, chown=chown)
@@ -160,6 +166,33 @@ def sync_groups(api, c, current, log):
             {"userGroupIds": want},
         )
         log(f"{cid}: allowed groups set to {', '.join(sorted(names)) or 'none'}")
+
+
+def sync_apis(api, c, log):
+    resources = [r.rstrip("/") for r in c.get("apiResources") or []]
+    if not resources:
+        return
+    cid = c["id"]
+    listed = api.call("GET", "/api/apis?pagination%5Blimit%5D=100")["data"] or []
+    by_resource = {a["resource"].rstrip("/"): a["id"] for a in listed}
+    for resource in resources:
+        api_id = by_resource.get(resource)
+        if api_id is None:
+            created = api.call(
+                "POST", "/api/apis", {"name": c["name"][:50], "resource": resource}
+            )
+            api_id = created["id"]
+            log(f"{cid}: API {resource} created")
+        api.call(
+            "PUT",
+            f"/api/apis/{api_id}/clients/{cid}",
+            {
+                "userDelegatedAccess": True,
+                "clientAccess": False,
+                "userDelegatedPermissionIds": [],
+                "clientPermissionIds": [],
+            },
+        )
 
 
 def sync_secret(api, c, current, log, chown=shutil.chown):

@@ -8,8 +8,8 @@
 // stdio, so every client shares one process, one upstream connection and one tool cache),
 // CODEMODE_HTTP_ALLOWED_HOSTS (comma-separated Host values accepted over HTTP; all if unset),
 // CODEMODE_HTTP_CLIENT (call-log client name when the URL has no `?client=`),
-// CODEMODE_OAUTH_ISSUER + CODEMODE_OAUTH_AUDIENCE + CODEMODE_OAUTH_RESOURCE (internet-facing
-// instance: /mcp needs a bearer JWT from that OIDC issuer for that client id; see makeAuth),
+// CODEMODE_OAUTH_ISSUER + CODEMODE_OAUTH_AUDIENCE (comma-separated) + CODEMODE_OAUTH_RESOURCE
+// (internet-facing instance: /mcp needs a user's access token from that issuer; see makeAuth),
 // CODEMODE_OAUTH_JWKS_URL (where to fetch the issuer's keys; default from its discovery).
 import { createPublicKey, randomUUID, verify as verifySignature } from "node:crypto";
 import { createServer } from "node:http";
@@ -364,12 +364,14 @@ const b64json = (part) => JSON.parse(Buffer.from(part, "base64url").toString("ut
 
 /**
  * OAuth 2.1 resource server (MCP authorization spec) for an instance reached from the
- * internet, e.g. by ChatGPT: every /mcp request carries an RS256 JWT access token issued by
- * `issuer` (Pocket ID) to the client `audience`. Who may get such a token is the issuer's
- * business (the client's allowed groups). `resource` is the public URL of /mcp; its
- * RFC 9728 metadata tells the client where to log in.
+ * internet, e.g. by ChatGPT: every /mcp request carries an RS256 JWT access token (RFC 9068,
+ * `typ: at+jwt`) issued by `issuer` (Pocket ID) for one of `audiences` (the client id, or the
+ * resource URL when the client sent RFC 8707 `resource`). Which users get one is the issuer's
+ * business (the client's allowed groups). Pocket ID also gives any confidential client a
+ * client_credentials token, `sub: client-<id>`, with no user behind it: refused.
+ * `resource` is the public URL of /mcp; its RFC 9728 metadata tells the client where to log in.
  */
-export function makeAuth({ issuer, audience, resource, jwksUrl, fetchImpl = fetch, now = () => Date.now() }) {
+export function makeAuth({ issuer, audiences, resource, jwksUrl, fetchImpl = fetch, now = () => Date.now() }) {
   const pub = new URL(resource);
   const metadataUrl = `${pub.origin}/.well-known/oauth-protected-resource${pub.pathname}`;
   let keys = new Map();
@@ -377,6 +379,7 @@ export function makeAuth({ issuer, audience, resource, jwksUrl, fetchImpl = fetc
   let loading = null;
 
   async function loadKeys() {
+    fetchedAt = now(); // also on failure: a down issuer is asked once a minute, not per request
     let url = jwksUrl;
     if (!url) {
       const discovery = await fetchImpl(`${issuer}/.well-known/openid-configuration`);
@@ -390,16 +393,17 @@ export function makeAuth({ issuer, audience, resource, jwksUrl, fetchImpl = fetc
       if (k.kty === "RSA" && k.kid) next.set(k.kid, createPublicKey({ key: k, format: "jwk" }));
     }
     keys = next;
-    fetchedAt = now();
   }
 
   /** The key for `kid`, refetching the key set (at most once a minute) for an unknown or stale one. */
   async function key(kid) {
     if (!keys.has(kid) || now() - fetchedAt > 3600_000) {
       if (now() - fetchedAt > 60_000) {
-        loading ??= loadKeys().finally(() => {
-          loading = null;
-        });
+        loading ??= loadKeys()
+          .catch((e) => console.error(`aperture-codemode: signing keys not refreshed: ${e.message}`))
+          .finally(() => {
+            loading = null;
+          });
         await loading;
       }
     }
@@ -412,6 +416,8 @@ export function makeAuth({ issuer, audience, resource, jwksUrl, fetchImpl = fetc
     if (parts.length !== 3) throw new Error("not a JWT");
     const header = b64json(parts[0]);
     if (header.alg !== "RS256") throw new Error(`alg ${header.alg} refused`);
+    // An ID token has the same issuer, audience and key: only an access token goes.
+    if (!/^(application\/)?at\+jwt$/i.test(header.typ ?? "")) throw new Error(`typ ${header.typ} refused`);
     const k = await key(header.kid);
     if (!k) throw new Error("unknown signing key");
     const signed = Buffer.from(`${parts[0]}.${parts[1]}`);
@@ -421,7 +427,9 @@ export function makeAuth({ issuer, audience, resource, jwksUrl, fetchImpl = fetc
     const t = now() / 1000;
     if (claims.iss !== issuer) throw new Error("wrong issuer");
     const aud = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
-    if (!aud.includes(audience)) throw new Error("wrong audience");
+    if (!aud.some((a) => audiences.includes(a))) throw new Error("wrong audience");
+    if (typeof claims.sub !== "string" || !claims.sub || claims.sub.startsWith("client-"))
+      throw new Error("no user");
     if (typeof claims.exp !== "number" || claims.exp < t - 30) throw new Error("expired");
     if (typeof claims.nbf === "number" && claims.nbf > t + 30) throw new Error("not yet valid");
     return claims;
@@ -485,8 +493,10 @@ export function serveHttp(upstream, log = () => {}, allowedHosts = [], { auth = 
     }
     if (req.method !== "POST") return res.writeHead(405, { Allow: "POST" }).end();
     try {
-      const server = await buildServer(upstream, log, url.searchParams.get("client") ?? defaultClient, 10_000, {
-        sendMessage: url.searchParams.get("send") === "1",
+      // A public caller picks neither its log label nor the send tool.
+      const param = (name) => (auth ? null : url.searchParams.get(name));
+      const server = await buildServer(upstream, log, param("client") ?? defaultClient, 10_000, {
+        sendMessage: param("send") === "1",
       });
       const transport = new StreamableHTTPServerTransport({
         sessionIdGenerator: undefined,
@@ -530,7 +540,7 @@ if (import.meta.main) {
     const auth = issuer
       ? makeAuth({
           issuer,
-          audience: process.env.CODEMODE_OAUTH_AUDIENCE,
+          audiences: process.env.CODEMODE_OAUTH_AUDIENCE.split(",").map((s) => s.trim()).filter(Boolean),
           resource: process.env.CODEMODE_OAUTH_RESOURCE,
           jwksUrl: process.env.CODEMODE_OAUTH_JWKS_URL,
         })
