@@ -40,4 +40,25 @@
     host = "steamdeck";
     daemon = false; # SteamOS starts its own in Desktop Mode
   };
+
+  # SteamOS runs KDE Connect in Desktop Mode only; this runs it in Game Mode too, so the Deck
+  # stays reachable (files, battery, pings). The clipboard still won't sync there: gamescope
+  # owns it.
+  systemd.user.services.kdeconnect-gamemode = {
+    Unit = {
+      Description = "KDE Connect in Game Mode";
+      PartOf = [ "gamescope-session.target" ];
+      After = [ "gamescope-session.target" ];
+    };
+    Service = {
+      ExecStart = "/usr/bin/kdeconnectd";
+      Environment = [
+        "DISPLAY=:0"
+        "QT_QPA_PLATFORM=xcb"
+      ];
+      Restart = "on-failure";
+      RestartSec = 10;
+    };
+    Install.WantedBy = [ "gamescope-session.target" ];
+  };
 }
