@@ -51,6 +51,7 @@ in
     ./piper-autoprofile.nix
     ./tobii-native.nix # Tobii Eye Tracker 5 native Linux (experimental)
     ./music-production.nix # Audacity + Graillon voice plugins for alfie
+    ./computer-use.nix # agent desktop control (MCP server, uinput access)
     ./game-gpu-guard.nix
     ./idle-hibernate.nix # hibernate after 1h unused, whatever woke it
     # Tailscale client configuration
