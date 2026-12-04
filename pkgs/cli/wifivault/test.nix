@@ -62,6 +62,9 @@ in
           ROCKET_PORT = 8000;
           SIGNUPS_ALLOWED = true;
           DOMAIN = server;
+          # Each `list` in a wait_until_succeeds is a login; the default is 10 a minute.
+          LOGIN_RATELIMIT_SECONDS = 1;
+          LOGIN_RATELIMIT_MAX_BURST = 100;
         };
       };
       networking.firewall.allowedTCPPorts = [ 8000 ];
