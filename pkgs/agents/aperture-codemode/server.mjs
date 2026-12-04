@@ -6,8 +6,12 @@
 // CODEMODE_LOG (JSONL call log; default $XDG_STATE_HOME/aperture-codemode/calls.jsonl, "off" disables),
 // CODEMODE_HTTP_PORT (serve stateless Streamable HTTP on CODEMODE_HTTP_HOST:port/mcp instead of
 // stdio, so every client shares one process, one upstream connection and one tool cache),
-// CODEMODE_HTTP_ALLOWED_HOSTS (comma-separated Host values accepted over HTTP; all if unset).
-import { randomUUID } from "node:crypto";
+// CODEMODE_HTTP_ALLOWED_HOSTS (comma-separated Host values accepted over HTTP; all if unset),
+// CODEMODE_HTTP_CLIENT (call-log client name when the URL has no `?client=`),
+// CODEMODE_OAUTH_ISSUER + CODEMODE_OAUTH_AUDIENCE + CODEMODE_OAUTH_RESOURCE (internet-facing
+// instance: /mcp needs a bearer JWT from that OIDC issuer for that client id; see makeAuth),
+// CODEMODE_OAUTH_JWKS_URL (where to fetch the issuer's keys; default from its discovery).
+import { createPublicKey, randomUUID, verify as verifySignature } from "node:crypto";
 import { createServer } from "node:http";
 import { appendFileSync, chmodSync, mkdirSync, renameSync, statSync } from "node:fs";
 import { registerHooks } from "node:module";
@@ -356,14 +360,111 @@ export async function buildServer(
   return server;
 }
 
+const b64json = (part) => JSON.parse(Buffer.from(part, "base64url").toString("utf8"));
+
+/**
+ * OAuth 2.1 resource server (MCP authorization spec) for an instance reached from the
+ * internet, e.g. by ChatGPT: every /mcp request carries an RS256 JWT access token issued by
+ * `issuer` (Pocket ID) to the client `audience`. Who may get such a token is the issuer's
+ * business (the client's allowed groups). `resource` is the public URL of /mcp; its
+ * RFC 9728 metadata tells the client where to log in.
+ */
+export function makeAuth({ issuer, audience, resource, jwksUrl, fetchImpl = fetch, now = () => Date.now() }) {
+  const pub = new URL(resource);
+  const metadataUrl = `${pub.origin}/.well-known/oauth-protected-resource${pub.pathname}`;
+  let keys = new Map();
+  let fetchedAt = 0;
+  let loading = null;
+
+  async function loadKeys() {
+    let url = jwksUrl;
+    if (!url) {
+      const discovery = await fetchImpl(`${issuer}/.well-known/openid-configuration`);
+      if (!discovery.ok) throw new Error(`discovery ${discovery.status}`);
+      url = (await discovery.json()).jwks_uri;
+    }
+    const res = await fetchImpl(url);
+    if (!res.ok) throw new Error(`jwks ${res.status}`);
+    const next = new Map();
+    for (const k of (await res.json()).keys ?? []) {
+      if (k.kty === "RSA" && k.kid) next.set(k.kid, createPublicKey({ key: k, format: "jwk" }));
+    }
+    keys = next;
+    fetchedAt = now();
+  }
+
+  /** The key for `kid`, refetching the key set (at most once a minute) for an unknown or stale one. */
+  async function key(kid) {
+    if (!keys.has(kid) || now() - fetchedAt > 3600_000) {
+      if (now() - fetchedAt > 60_000) {
+        loading ??= loadKeys().finally(() => {
+          loading = null;
+        });
+        await loading;
+      }
+    }
+    return keys.get(kid);
+  }
+
+  /** @returns {Promise<object>} the token's claims; throws on anything invalid. */
+  async function verify(token) {
+    const parts = token.split(".");
+    if (parts.length !== 3) throw new Error("not a JWT");
+    const header = b64json(parts[0]);
+    if (header.alg !== "RS256") throw new Error(`alg ${header.alg} refused`);
+    const k = await key(header.kid);
+    if (!k) throw new Error("unknown signing key");
+    const signed = Buffer.from(`${parts[0]}.${parts[1]}`);
+    if (!verifySignature("RSA-SHA256", signed, k, Buffer.from(parts[2], "base64url")))
+      throw new Error("bad signature");
+    const claims = b64json(parts[1]);
+    const t = now() / 1000;
+    if (claims.iss !== issuer) throw new Error("wrong issuer");
+    const aud = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
+    if (!aud.includes(audience)) throw new Error("wrong audience");
+    if (typeof claims.exp !== "number" || claims.exp < t - 30) throw new Error("expired");
+    if (typeof claims.nbf === "number" && claims.nbf > t + 30) throw new Error("not yet valid");
+    return claims;
+  }
+
+  return {
+    metadataUrl,
+    metadata: {
+      resource,
+      authorization_servers: [issuer],
+      scopes_supported: ["openid", "profile", "email", "offline_access"],
+      bearer_methods_supported: ["header"],
+      resource_name: "Nico's self-hosted services",
+    },
+    /** null when authorized, else the 401 to send. */
+    async check(req) {
+      const m = /^Bearer\s+(\S+)$/i.exec(req.headers.authorization ?? "");
+      const challenge = (extra = "") => ({
+        "WWW-Authenticate": `Bearer resource_metadata="${metadataUrl}"${extra}`,
+      });
+      if (!m) return challenge();
+      try {
+        await verify(m[1]);
+        return null;
+      } catch (e) {
+        console.error(`aperture-codemode: token refused: ${e.message}`);
+        return challenge(', error="invalid_token"');
+      }
+    },
+    verify,
+  };
+}
+
 /**
  * Stateless Streamable HTTP: a fresh McpServer per POST /mcp, all sharing `upstream`.
  * Stateless, so a restart (socket-activated idle exit) never strands a client's session.
  * `?client=<name>` labels the call log. GET /health answers for readiness probes.
  * DNS rebinding: a browser page must not drive the loopback listener, so a request with an
  * Origin (agents send none) or a Host outside `allowedHosts` (when given) gets 403.
+ * With `auth` (makeAuth), /mcp instead needs a valid bearer token (a browser page has none,
+ * so Origin no longer matters) and the protected-resource metadata is served for discovery.
  */
-export function serveHttp(upstream, log = () => {}, allowedHosts = []) {
+export function serveHttp(upstream, log = () => {}, allowedHosts = [], { auth = null, defaultClient = "unknown" } = {}) {
   const hosts = new Set(allowedHosts);
   return createServer(async (req, res) => {
     let url;
@@ -373,12 +474,18 @@ export function serveHttp(upstream, log = () => {}, allowedHosts = []) {
       return res.writeHead(400).end();
     }
     if (url.pathname === "/health") return res.writeHead(200).end("ok\n");
+    if (auth && url.pathname.startsWith("/.well-known/oauth-protected-resource"))
+      return res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(auth.metadata));
     if (url.pathname !== "/mcp") return res.writeHead(404).end();
-    if (req.headers.origin !== undefined || (hosts.size > 0 && !hosts.has(req.headers.host)))
+    if ((!auth && req.headers.origin !== undefined) || (hosts.size > 0 && !hosts.has(req.headers.host)))
       return res.writeHead(403).end();
+    if (auth) {
+      const refusal = await auth.check(req);
+      if (refusal) return res.writeHead(401, refusal).end();
+    }
     if (req.method !== "POST") return res.writeHead(405, { Allow: "POST" }).end();
     try {
-      const server = await buildServer(upstream, log, url.searchParams.get("client") ?? "unknown", 10_000, {
+      const server = await buildServer(upstream, log, url.searchParams.get("client") ?? defaultClient, 10_000, {
         sendMessage: url.searchParams.get("send") === "1",
       });
       const transport = new StreamableHTTPServerTransport({
@@ -415,7 +522,21 @@ if (import.meta.main) {
   if (port) {
     const host = process.env.CODEMODE_HTTP_HOST || "127.0.0.1";
     const allowed = (process.env.CODEMODE_HTTP_ALLOWED_HOSTS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
-    serveHttp(upstream, log, allowed).listen(Number(port), host, () =>
+    const issuer = process.env.CODEMODE_OAUTH_ISSUER;
+    if (issuer && !(process.env.CODEMODE_OAUTH_AUDIENCE && process.env.CODEMODE_OAUTH_RESOURCE)) {
+      console.error("aperture-codemode: CODEMODE_OAUTH_ISSUER needs CODEMODE_OAUTH_AUDIENCE and CODEMODE_OAUTH_RESOURCE");
+      process.exit(2);
+    }
+    const auth = issuer
+      ? makeAuth({
+          issuer,
+          audience: process.env.CODEMODE_OAUTH_AUDIENCE,
+          resource: process.env.CODEMODE_OAUTH_RESOURCE,
+          jwksUrl: process.env.CODEMODE_OAUTH_JWKS_URL,
+        })
+      : null;
+    const defaultClient = process.env.CODEMODE_HTTP_CLIENT || "unknown";
+    serveHttp(upstream, log, allowed, { auth, defaultClient }).listen(Number(port), host, () =>
       console.error(`aperture-codemode: serving http://${host}:${port}/mcp`),
     );
     // Warm the tool cache so the first client doesn't wait on the upstream listing.

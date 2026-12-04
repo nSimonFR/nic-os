@@ -210,6 +210,23 @@ in
         '';
       };
 
+      # Aperture Code Mode for ChatGPT on the web (agents/aperture-codemode.nix). Prefix
+      # STRIPPED: the server answers /mcp and its OAuth metadata. It checks every /mcp
+      # request's Pocket ID token itself. The RFC 9728 metadata URL inserts the path after
+      # /.well-known, so that one is routed from the root too.
+      "/chatgpt-mcp/" = {
+        proxyPass = "http://127.0.0.1:8481/";
+        extraConfig = ''
+          ${fwdHeaders}
+          proxy_read_timeout 180s; # an `execute` run may take its full 120 s
+          proxy_buffering off;
+        '';
+      };
+      "= /.well-known/oauth-protected-resource/chatgpt-mcp/mcp" = {
+        proxyPass = "http://127.0.0.1:8481/.well-known/oauth-protected-resource";
+        extraConfig = fwdHeaders;
+      };
+
       # CalDAV/CardDAV auto-discovery at the domain root → Nextcloud's DAV endpoint.
       "= /.well-known/caldav" = {
         return = "301 /nextcloud/remote.php/dav/";
@@ -227,6 +244,8 @@ in
     # Backend is the Mac, not a service on this host (see the locations above).
     "/linear-t3/nsimon/"
     "/linear-t3/work/"
+    # RFC 9728 puts the resource path after /.well-known; aperture-codemode-chatgpt answers it.
+    "= /.well-known/oauth-protected-resource/chatgpt-mcp/mcp"
   ];
 
   # ── Service registration (hosts/rpi5/lib/service-registration.nix) ──────────────
