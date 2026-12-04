@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
-"""wifivault: keep Wi-Fi passwords in sync between Bitwarden/Vaultwarden, the macOS keychain and NetworkManager.
+"""wifivault: keep Wi-Fi passwords in sync between Bitwarden/Vaultwarden and every device's Wi-Fi manager.
 
 The vault holds the reference copy. A network is a Login item with a custom field
 `ssid` (username = SSID, password = PSK), stored in organization WIFIVAULT_ORG
 (default "Wi-Fi") when this account belongs to it, otherwise in the personal vault.
 
   wifivault sync                        what a timer runs: confirm, export new, import missing
+                                        (macOS keychain, NetworkManager or iwd, see --backend)
   wifivault list                        SSIDs stored in the vault (no passwords)
   wifivault mac-export [SSID ...]       Mac keychain -> vault (all saved networks if none given)
   wifivault mac-import [SSID ...]       vault -> Mac (saves the network, does not join it)
   wifivault nm-export  [SSID ...]       NetworkManager profiles -> vault
   wifivault nm-import  [SSID ...]       vault -> NetworkManager profiles (they autoconnect)
+  wifivault iwd-export / iwd-import     same with iwd's /var/lib/iwd (root)
+  wifivault mobileconfig [-o FILE]      Apple profile with every network, for an iPhone/iPad
   wifivault setup-org --owner EMAIL     create the organization and invite its human owner
   wifivault confirm                     give the org key to members who accepted the invite
 
@@ -28,6 +31,7 @@ import hmac
 import json
 import os
 import platform
+import plistlib
 import re
 import ssl
 import subprocess
@@ -570,6 +574,70 @@ def nm_psk(name):
     ).strip()
 
 
+def nm_running():
+    try:
+        return (
+            subprocess.run(
+                ["nmcli", "-t", "-f", "RUNNING", "general"],
+                capture_output=True,
+                text=True,
+            ).stdout.strip()
+            == "running"
+        )
+    except FileNotFoundError:
+        return False
+
+
+# ---------------------------------------------------------------- iwd (root: /var/lib/iwd)
+
+IWD_DIR = os.environ.get("WIFIVAULT_IWD_DIR", "/var/lib/iwd")
+
+
+def iwd_file(ssid):
+    """iwd's file name: the SSID itself when it is plain, else '=' + hex."""
+    if re.fullmatch(r"[A-Za-z0-9_-]+", ssid):
+        return os.path.join(IWD_DIR, ssid + ".psk")
+    return os.path.join(IWD_DIR, "=" + ssid.encode().hex() + ".psk")
+
+
+def iwd_networks():
+    """SSID -> passphrase (None when iwd only kept the derived key)."""
+    nets = {}
+    for f in sorted(os.listdir(IWD_DIR)):
+        if not f.endswith(".psk"):
+            continue
+        stem = f[:-4]
+        ssid = bytes.fromhex(stem[1:]).decode() if stem.startswith("=") else stem
+        nets[ssid] = None
+        for line in open(os.path.join(IWD_DIR, f)):
+            if line.startswith("Passphrase="):
+                nets[ssid] = line[len("Passphrase=") :].rstrip("\n")
+    return nets
+
+
+def iwd_write(ssid, psk):
+    """Writes the passphrase; iwd watches the directory and re-derives its keys."""
+    path = iwd_file(ssid)
+    keep = []
+    if os.path.exists(
+        path
+    ):  # keep [Settings] etc., drop keys derived from the old passphrase
+        section = None
+        for line in open(path):
+            if line.startswith("["):
+                section = line.strip()
+            if section == "[Security]" and not line.startswith("["):
+                continue
+            keep.append(line)
+    body = "".join(keep).replace("[Security]\n", "")
+    fd = os.open(path + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(
+            f"[Security]\nPassphrase={psk}\n" + ("\n" + body if body.strip() else "")
+        )
+    os.replace(path + ".tmp", path)
+
+
 # ---------------------------------------------------------------- commands
 
 
@@ -702,15 +770,109 @@ def cmd_nm_import(a, v):
         log(f"{'updated' if name else 'added'} {ssid}")
 
 
+def cmd_iwd_export(a, v, only_new=False):
+    for ssid, psk in iwd_networks().items():
+        if a.ssid and ssid not in a.ssid:
+            continue
+        cur = v.networks.get(ssid)
+        if only_new and cur:
+            continue
+        if not psk:
+            log(f"skip  {ssid}: iwd kept only the derived key, no passphrase")
+        elif cur and cur["psk"] == psk:
+            log(f"same  {ssid}")
+        elif cur and not a.overwrite:
+            log(
+                f"diff  {ssid}: vault differs, kept the vault's (use --overwrite to replace it)"
+            )
+        else:
+            v.save(ssid, psk)
+            log(f"{'updated' if cur else 'added'} {ssid}")
+
+
+def cmd_iwd_import(a, v):
+    known = iwd_networks()
+    for ssid in a.ssid or sorted(v.networks):
+        net = v.networks.get(ssid)
+        if not net:
+            log(f"skip  {ssid}: not in the vault")
+            continue
+        if known.get(ssid) == net["psk"]:
+            continue
+        iwd_write(ssid, net["psk"])
+        log(f"{'updated' if ssid in known else 'added'} {ssid}")
+
+
+def mobileconfig(networks):
+    """An Apple configuration profile holding every network: open it on an iPhone/iPad
+    (AirDrop, Files, Safari) or a Mac and install it to know them all."""
+    ns = uuid.UUID("6f0e1b9e-4a35-4c1e-9d0e-77a5f1f0a7c1")
+    payloads = [
+        {
+            "PayloadType": "com.apple.wifi.managed",
+            "PayloadVersion": 1,
+            "PayloadIdentifier": f"fr.nsimon.wifivault.{uuid.uuid5(ns, ssid)}",
+            "PayloadUUID": str(uuid.uuid5(ns, ssid)).upper(),
+            "PayloadDisplayName": f"Wi-Fi {ssid}",
+            "SSID_STR": ssid,
+            "EncryptionType": "Any",
+            "Password": net["psk"],
+            "AutoJoin": True,
+            "HIDDEN_NETWORK": False,
+        }
+        for ssid, net in sorted(networks.items())
+    ]
+    return plistlib.dumps(
+        {
+            "PayloadType": "Configuration",
+            "PayloadVersion": 1,
+            "PayloadIdentifier": "fr.nsimon.wifivault",
+            "PayloadUUID": str(uuid.uuid5(ns, "profile")).upper(),
+            "PayloadDisplayName": "Wi-Fi networks (wifivault)",
+            "PayloadDescription": f"{len(payloads)} Wi-Fi networks from Vaultwarden",
+            "PayloadRemovalDisallowed": False,
+            "PayloadContent": payloads,
+        }
+    )
+
+
+def cmd_mobileconfig(a, v):
+    nets = {s: n for s, n in v.networks.items() if not a.ssid or s in a.ssid}
+    data = mobileconfig(nets)
+    if a.output == "-":
+        sys.stdout.buffer.write(data)
+    else:
+        fd = os.open(a.output, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        log(f"wrote {a.output}: {len(nets)} networks (contains the passwords in clear)")
+
+
+def backend(a):
+    if a.backend != "auto":
+        return a.backend
+    if sys.platform == "darwin":
+        return "mac"
+    if nm_running():
+        return "nm"
+    if os.path.isdir(IWD_DIR):
+        return "iwd"
+    raise VaultError("no Wi-Fi manager found (NetworkManager or iwd)")
+
+
 def cmd_sync(a, v):
     """Unattended: never re-asks about a network it could not read, never compares known ones."""
     v.confirm_members()
-    if sys.platform == "darwin":
+    b = backend(a)
+    if b == "mac":
         cmd_mac_export(a, v, only_new=True)
         cmd_mac_import(a, v, only_missing=True)
-    else:
+    elif b == "nm":
         cmd_nm_export(a, v, only_new=True)
         cmd_nm_import(a, v)
+    else:
+        cmd_iwd_export(a, v, only_new=True)
+        cmd_iwd_import(a, v)
 
 
 def cmd_setup_org(a, v):
@@ -757,11 +919,27 @@ def main():
         action="store_true",
         help="exports replace a different vault password",
     )
+    p.add_argument(
+        "--backend",
+        choices=("auto", "mac", "nm", "iwd"),
+        default=os.environ.get("WIFIVAULT_BACKEND", "auto"),
+        help="sync: which Wi-Fi manager to sync (auto: macOS, NetworkManager, then iwd)",
+    )
     sub = p.add_subparsers(dest="cmd", required=True)
     for name in ("list", "sync", "confirm"):
         sub.add_parser(name)
-    for name in ("mac-export", "mac-import", "nm-export", "nm-import"):
+    for name in (
+        "mac-export",
+        "mac-import",
+        "nm-export",
+        "nm-import",
+        "iwd-export",
+        "iwd-import",
+    ):
         sub.add_parser(name).add_argument("ssid", nargs="*")
+    m = sub.add_parser("mobileconfig")
+    m.add_argument("ssid", nargs="*")
+    m.add_argument("-o", "--output", default="-", help="file to write (default stdout)")
     sub.add_parser("setup-org").add_argument("--owner", required=True)
     a = p.parse_args()
     if not a.email or not a.server:
