@@ -1,8 +1,40 @@
 # mcp-email-server — IMAP/SMTP MCP server (Wh1isper/mcp-email-server): Proton
 # through hydroxide and Gmail over IMAP, served to Aperture by
 # hosts/rpi5/agents/mcp-bridges.nix.
-{ python3Packages }:
+{ python3Packages, fetchFromGitHub }:
 let
+  # Upstream pins mcp<2: 1.16.0 imports mcp.server.fastmcp, which mcp 2.x
+  # removed (renamed MCPServer), and it drives mcp's stdio internals directly.
+  # With nixpkgs' mcp 2.3.0 every initialize crashed (2026-12-04).
+  mcp = python3Packages.mcp.overridePythonAttrs (_old: {
+    version = "1.30.0";
+    src = fetchFromGitHub {
+      owner = "modelcontextprotocol";
+      repo = "python-sdk";
+      tag = "v1.30.0";
+      hash = "sha256-EkmTqsK+vBJcURuwFkhtNJMFgtzgw/7Cd+Fpav4P/ko=";
+    };
+    dependencies =
+      with python3Packages;
+      [
+        anyio
+        httpx
+        httpx-sse
+        jsonschema
+        pydantic
+        pydantic-settings
+        pyjwt
+        python-multipart
+        sse-starlette
+        starlette
+        typing-extensions
+        typing-inspection
+        uvicorn
+      ]
+      ++ pyjwt.optional-dependencies.crypto;
+    # The 2.x suite's disabled-test list does not apply to 1.x.
+    doCheck = false;
+  });
   # nixpkgs' aioimaplib 2.0.1 fails 2 of its own tests (test_store*, an imaplib2
   # tuple-shape mismatch in the test server), not in the client code we call.
   aioimaplib = python3Packages.aioimaplib.overridePythonAttrs { doCheck = false; };
@@ -26,6 +58,7 @@ python3Packages.buildPythonApplication rec {
 
   dependencies = [
     aioimaplib
+    mcp
   ]
   ++ (with python3Packages; [
     aiosmtplib
@@ -36,7 +69,6 @@ python3Packages.buildPythonApplication rec {
     jinja2
     keyring
     loguru
-    mcp
     pydantic
     pydantic-settings
     starlette
@@ -45,7 +77,11 @@ python3Packages.buildPythonApplication rec {
     uvicorn
   ]);
 
-  pythonImportsCheck = [ "mcp_email_server" ];
+  # The package root imports nothing; app is where the mcp import broke.
+  pythonImportsCheck = [
+    "mcp_email_server"
+    "mcp_email_server.app"
+  ];
 
   meta = {
     description = "MCP server to read, search, organise and send email over IMAP/SMTP";
