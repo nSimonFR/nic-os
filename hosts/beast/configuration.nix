@@ -37,6 +37,14 @@ let
     exec-once = ${pkgs.regreet}/bin/regreet; hyprctl dispatch exit
   '';
 
+  # GSP off + TDR off, shared by the Star Citizen boot entries.
+  scModule = {
+    system.nixos.tags = [ "starcitizen" ];
+    boot.kernelParams = [
+      "nvidia.NVreg_RegistryDwords=RMGpuTdr=0x7FFFFFFF"
+      "nvidia.NVreg_EnableGpuFirmware=0"
+    ];
+  };
 in
 {
   imports = [
@@ -133,12 +141,26 @@ in
 
   # GSP off + TDR off only for Star Citizen (Vulkan pipeline rebuilds): with them,
   # Warframe (2026-07) and PEAK (2026-12-01, twice) hit Xid 62 and wedge the GPU.
-  specialisation.starcitizen.configuration = {
-    system.nixos.tags = [ "starcitizen" ];
-    boot.kernelParams = [
-      "nvidia.NVreg_RegistryDwords=RMGpuTdr=0x7FFFFFFF"
-      "nvidia.NVreg_EnableGpuFirmware=0"
-    ];
+  specialisation = {
+    starcitizen.configuration = scModule;
+
+    # NSI-123: A/B test of the 620 driver (nixpkgs-unstable's production) on Star
+    # Citizen. Boot entry only; the default entry stays on the pinned driver.
+    # Delete once the default driver moves to 620.x.
+    starcitizen-nvidia620.configuration = {
+      imports = [ scModule ];
+      system.nixos.tags = [ "nvidia620" ];
+      hardware.nvidia.package = lib.mkForce (
+        config.boot.kernelPackages.nvidiaPackages.mkDriver {
+          version = "620.73.04";
+          sha256_64bit = "sha256-tfLi1dqENbMlOTBAFbib9+si/grsjNaQW3puip+bjxs=";
+          sha256_aarch64 = "sha256-45QZFS3Hs9hN4tKRrfmripADVpZQqksB7pAEZaS+XkA=";
+          openSha256 = "sha256-+GPU2bXC/QWZTt0eH3dTvI0bMAta1GCdU2WFI4E4LWE=";
+          settingsSha256 = "sha256-Wrv0F7Eo9X/0Xv5DclI9aIe3FcRtbu9okQJuWBjL8es=";
+          persistencedSha256 = "sha256-QOndl1q7veD5aB6AfEe0/K2QHR8+ftLsei/aQrUCN3Q=";
+        }
+      );
+    };
   };
 
   # Sleep guard (hibernate too, via sleep.target): the runtime watchdog above
