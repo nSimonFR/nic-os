@@ -24,6 +24,12 @@ changes the config and Aperture re-lists it. It is left empty while a sleepy
 connector did not answer the
 wake, so the next run pushes again. Deleting that file forces the next push.
 
+That retry backs off: `<state>.retry` keeps the unready URLs, the secrets
+digest and a streak, and while the config differs from Aperture's only by
+those `pending` marks, a retry waits 10 min, then 20, 40, ... up to 6 h. Every
+push wakes every sleepy backend: a broken Mail MCP (never ready) made it push
+132 times in 48 h, each time starting ~15 services on a 4 GB Pi (2026-12-04).
+
 A connector whose `auth.secret` is `env:NAME` gets that variable's value, named
 in APERTURE_CONNECTOR_SECRETS, or else the systemd credential of that name
 (raw single-value agenix files); one with neither is left out rather than
@@ -211,6 +217,56 @@ def record_digest(cfg, digest):
     tmp = Path(f"{cfg.state_file}.tmp")
     tmp.write_text(digest + "\n")
     os.replace(tmp, cfg.state_file)
+
+
+RETRY_BASE_SEC = 600
+RETRY_MAX_SEC = 6 * 3600
+# The timer fires every 10 min: a retry due within this margin is taken now.
+RETRY_SLACK_SEC = 60
+
+
+def retry_path(cfg):
+    return f"{cfg.state_file}.retry" if cfg.state_file else ""
+
+
+def read_retry(cfg):
+    """{"urls": [...], "secrets": digest, "streak": n, "next": epoch} or None."""
+    try:
+        data = json.loads(Path(retry_path(cfg)).read_text()) if cfg.state_file else None
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def record_retry(cfg, urls, secrets, now, previous=None):
+    """Schedule the next retry of `urls`, doubling the delay of a repeat."""
+    if not cfg.state_file:
+        return
+    streak = (previous or {}).get("streak", 0) + 1
+    delay = min(RETRY_BASE_SEC * 2 ** (streak - 1), RETRY_MAX_SEC)
+    data = {
+        "urls": sorted(urls),
+        "secrets": secrets,
+        "streak": streak,
+        "next": now + delay - RETRY_SLACK_SEC,
+    }
+    tmp = Path(f"{retry_path(cfg)}.tmp")
+    tmp.write_text(json.dumps(data) + "\n")
+    os.replace(tmp, retry_path(cfg))
+
+
+def clear_retry(cfg):
+    if cfg.state_file:
+        Path(retry_path(cfg)).unlink(missing_ok=True)
+
+
+def mark_pending(config, urls):
+    """A copy of config with each connector in urls described as pending."""
+    out = json.loads(json.dumps(config))
+    for server in out.get("connectors", {}).get("servers", {}).values():
+        if server.get("url") in urls:
+            server["description"] = f"{server.get('description', '')} pending".strip()
+    return out
 
 
 def current(cfg, opener=None):
@@ -424,7 +480,7 @@ def wake(config, opener=None, sleep=time.sleep, deadline=90, clock=time.monotoni
     return [s["url"] for i, s in enumerate(sleepy) if not results.get(i)]
 
 
-def run(cfg, opener=None, sleep=time.sleep, attempts=5):
+def run(cfg, opener=None, sleep=time.sleep, attempts=5, clock=time.time):
     base = json.loads(Path(cfg.base_config).read_text())
     try:
         ids = gate_ids(get_json(cfg.gate_models_url, timeout=15, opener=opener))
@@ -439,6 +495,7 @@ def run(cfg, opener=None, sleep=time.sleep, attempts=5):
     secrets = secrets_digest(want)
     # A new secret, or a connector left unready by the last push (no digest).
     stale = bool(cfg.state_file) and pushed_digest(cfg) != secrets
+    retry = read_retry(cfg) if stale else None
 
     woken = False
     for attempt in range(1, attempts + 1):
@@ -446,6 +503,18 @@ def run(cfg, opener=None, sleep=time.sleep, attempts=5):
             have, digest = current(cfg, opener=opener)
             if comparable(have) == comparable(want) and not stale:
                 log(f"unchanged ({count} gate models)")
+                return 0
+            if (
+                retry
+                and clock() < retry.get("next", 0)
+                and retry.get("secrets") == secrets
+                and comparable(have)
+                == comparable(mark_pending(want, set(retry.get("urls", []))))
+            ):
+                log(
+                    f"{len(retry['urls'])} connector(s) still pending; retry "
+                    f"{retry['streak'] + 1} at {time.strftime('%H:%M', time.localtime(retry['next']))}"
+                )
                 return 0
             if not cfg.apply:
                 log(f"would push {count} gate models (dry run)")
@@ -457,17 +526,14 @@ def run(cfg, opener=None, sleep=time.sleep, attempts=5):
                 # An identical PUT keeps a connector's old (possibly empty) tool
                 # list, so an unready one is pushed marked "pending": the next
                 # push, once it answers, differs and makes Aperture re-list it.
-                for server in want.get("connectors", {}).get("servers", {}).values():
-                    if server.get("url") in unready:
-                        server["description"] = (
-                            f"{server.get('description', '')} pending".strip()
-                        )
+                want = mark_pending(want, set(unready))
                 woken = True
                 if unready and cfg.state_file:
                     # Before the PUT: a lost answer or a later write error must
                     # still leave the next run pushing again.
                     try:
                         record_digest(cfg, "")
+                        record_retry(cfg, unready, secrets, clock(), retry)
                     except OSError as e:
                         log(f"{cfg.state_file} unwritable ({e}); not pushing")
                         return 1
@@ -479,6 +545,7 @@ def run(cfg, opener=None, sleep=time.sleep, attempts=5):
                 )
                 if not unready:
                     try:
+                        clear_retry(cfg)
                         record_digest(cfg, secrets)
                     except OSError as e:
                         log(
