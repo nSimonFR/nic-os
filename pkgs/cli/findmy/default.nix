@@ -1,5 +1,6 @@
 # findmy: where my OpenHaystack-style Find My tags (hosts/steamdeck/findmy-advertise.py)
-# were last seen, fetched on demand with FindMy.py; `findmy map` adds a web map.
+# were last seen, fetched on demand with FindMy.py; `findmy map` adds a web map, which
+# also shows the iCloud devices (`findmy icloud-login` + `icloud-link`, via pyicloud).
 #
 # Since 2026-10 Apple gives the Find My token only to a macOS identity, and macOS 27
 # refuses AOSKit to third-party callers. So the anisette comes from Apple's macOS 26
@@ -137,7 +138,11 @@ python3Packages.buildPythonApplication {
   version = "0.4.0";
   format = "other";
   dontUnpack = true;
-  dependencies = [ findmy ];
+  # pyicloud: iCloud's Find My (icloud.com/find) for iPhones, Macs and AirPods.
+  dependencies = [
+    findmy
+    python3Packages.pyicloud
+  ];
   installPhase = ''
     install -Dm755 ${./findmy.py} $out/bin/findmy
   '';
