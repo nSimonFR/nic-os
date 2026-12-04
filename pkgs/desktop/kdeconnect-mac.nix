@@ -1,6 +1,7 @@
 # KDE Connect for the Mac: KDE's notarized release DMG (nixpkgs only builds it for Linux).
 # Clipboard sync with beast and the Deck: shared/kdeconnect-home.nix.
-# Bump: the macOS link on https://kdeconnect.kde.org/download.html, then the hash.
+# no-renovate: KDE builds the macOS DMG for some releases only; bump by hand from the macOS
+# link on https://kdeconnect.kde.org/download.html, then the hash.
 {
   lib,
   stdenvNoCC,
