@@ -512,8 +512,9 @@ def run(cfg, opener=None, sleep=time.sleep, attempts=5, clock=time.time):
                 == comparable(mark_pending(want, set(retry.get("urls", []))))
             ):
                 log(
-                    f"{len(retry['urls'])} connector(s) still pending; retry "
-                    f"{retry['streak'] + 1} at {time.strftime('%H:%M', time.localtime(retry['next']))}"
+                    f"{len(retry.get('urls', []))} connector(s) still pending; retry "
+                    f"{retry.get('streak', 0) + 1} at "
+                    f"{time.strftime('%H:%M', time.localtime(retry.get('next', 0)))}"
                 )
                 return 0
             if not cfg.apply:
