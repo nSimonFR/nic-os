@@ -80,6 +80,28 @@ def test_a_steam_restart_ends_the_open_session_at_the_last_line_before_it():
     )  # 12:00 -> 12:20 (line before the restart)
 
 
+def test_the_deck_log_forms_pair_up():
+    # Real Deck lines: the start prints the 64-bit game id, the end the signed 32-bit appid.
+    appid = 2409031910
+    log = (
+        "[2026-11-29 11:43:31] AppID "
+        f"{(appid << 32) | 0x02000000} adding PID 1 as a tracked process\n"
+        f"[2026-11-29 12:03:31] Remove {appid - 2**32} from running list\n"
+    )
+    [s] = games.parse_sessions(log, "Europe/Paris")
+    assert s["appid"] == appid and s["end"] - s["start"] == 20 * 60
+
+
+def test_a_restart_cut_session_is_capped():
+    log = (
+        f"[2026-12-01 10:00:00] AppID {SHORTCUT} adding PID 1 as a tracked process\n"
+        "[2026-12-02 06:00:00] SSGL: logged on while running\n"
+        "[2026-12-02 06:01:00] Client version: 3\n"
+    )
+    [s] = games.parse_sessions(log, "Europe/Paris")
+    assert s["end"] - s["start"] == games.UNCONFIRMED_CAP_S
+
+
 def test_a_session_still_open_at_the_end_of_the_log_is_not_reported():
     assert len(games.parse_sessions(LOG, "Europe/Paris")) == 2
 
