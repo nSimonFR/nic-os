@@ -71,6 +71,13 @@
     }
   ];
 
+  # Desktop control of beast's own Hyprland session (wrapper from computer-use.nix).
+  programs.claude-code.mcpServers.computer-use = {
+    type = "stdio";
+    command = "/run/current-system/sw/bin/computer-use-mcp";
+    args = [ "mcp" ];
+  };
+
   programs.zsh.zplug.plugins = [
     { name = "MichaelAquilina/zsh-auto-notify"; }
   ];
