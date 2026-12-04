@@ -11,13 +11,28 @@ retroarch_saves="$HOME/Emulation/saves/retroarch"
 dolphin="$HOME/.var/app/org.DolphinEmu.dolphin-emu/data/dolphin-emu"
 decky="$HOME/homebrew/settings/decky-cloud-save"
 
+login_files=("$HOME/.local/share/Steam/config/loginusers.vdf" "$HOME/.steam/registry.vdf")
+login_stamp() { stat -c %Y.%y "${login_files[@]}" 2>/dev/null; }
+
+# Steam rewrites its login files for several seconds at a login, and the file that names
+# the new account is written last, often while this unit still runs (systemd drops that
+# trigger): reading at the first change kept the previous account's saves loaded.
+# Wait until both files have been quiet for 4 s.
+stamp=$(login_stamp)
+quiet=0
+while [ "$quiet" -lt 4 ]; do
+  sleep 1
+  now=$(login_stamp)
+  if [ "$now" = "$stamp" ]; then quiet=$((quiet + 1)); else quiet=0 stamp=$now; fi
+done
+
 # Newest login in loginusers.vdf: written at offline logins too, while registry.vdf's
 # AutoLoginUser keeps the previous account until Steam goes online.
 account=$(awk -F'"' '
   $2 == "AccountName" { name = $4 }
   $2 == "timestamp" && name != "" && $4 + 0 > best { best = $4 + 0; newest = name }
   $0 ~ /^[[:space:]]*}/ { name = "" }
-  END { print newest }' "$HOME/.local/share/Steam/config/loginusers.vdf" 2>/dev/null)
+  END { print newest }' "${login_files[0]}" 2>/dev/null)
 if [ -z "$account" ]; then
   account=$(sed -n 's/^[[:space:]]*"AutoLoginUser"[[:space:]]*"\([A-Za-z0-9_.-]*\)".*/\1/p' \
     "$HOME/.steam/registry.vdf" 2>/dev/null | head -n 1)
