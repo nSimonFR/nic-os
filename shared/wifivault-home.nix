@@ -3,7 +3,9 @@
 # networks saved elsewhere. Saved networks join on their own (autojoin); the sync only
 # spreads the passwords.
 # macOS: a LaunchAgent, in the login session so macOS can show the keychain approval for a
-# newly saved network; launchd also runs it when the known-networks list changes.
+# newly saved network; launchd also runs it when the known-networks list changes, so the
+# approval appears just after you join a new network. Networks saved before the first sync
+# are never asked about: `wifivault mac-export` (from Terminal) exports those.
 # Linux: a user timer on NetworkManager, plus a watcher on NetworkManager's NewConnection
 # signal (the profiles folder is root-only, so a path unit can't watch it). A non-NixOS host
 # needs a polkit rule, see hosts/steamdeck/bootstrap.sh; on NixOS the user needs the
