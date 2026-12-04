@@ -13,6 +13,9 @@
 #           session in icloud/), then `findmy icloud-link` and import its file in
 #           the map. The server seals their iCloud fix for each virtual tag's
 #           public key, asking for a fresh fix at most once a minute.
+# Push    : `findmy push` every 10 min sends the latest fixes to the OwnTracks URLs in
+#           ~/.config/findmy/owntracks.json (0600; HA's OwnTracks webhook → a
+#           device_tracker.<device> per device on HA's map). Skipped without that file.
 # Auth    : none of its own; the tailnet is the boundary (like FreeReps).
 {
   config,
@@ -50,6 +53,30 @@ in
       Environment = [ "HOME=${home}" ];
       NoNewPrivileges = true;
       PrivateTmp = true;
+    };
+  };
+
+  systemd.services.findmy-push = {
+    description = "Find My: latest fixes to OwnTracks endpoints (Home Assistant)";
+    unitConfig.ConditionPathExists = [
+      "${home}/.config/findmy/owntracks.json"
+      "${home}/.config/findmy/account.json"
+    ];
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart = "${pkgs.findmy}/bin/findmy push";
+      User = username;
+      Environment = [ "HOME=${home}" ];
+      NoNewPrivileges = true;
+      PrivateTmp = true;
+      TimeoutStartSec = "15min";
+    };
+  };
+  systemd.timers.findmy-push = {
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnBootSec = "5min";
+      OnUnitInactiveSec = "10min";
     };
   };
 

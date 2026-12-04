@@ -158,6 +158,8 @@ in
       # /api/mcp, aggregated by Aperture (agents/aperture-sync.nix). The config entry
       # is added once in the UI (Devices & services → Model Context Protocol Server).
       "mcp_server"
+      # Webhook for `findmy push` (hosts/rpi5/life/findmy.nix); entry added once via the UI/API.
+      "owntracks"
     ];
   };
 
