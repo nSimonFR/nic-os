@@ -72,3 +72,11 @@ it on the previous account until Steam reaches its servers. It skips wiring an
 emulator that is running. To split another game, add it to the lists: saves made
 before the split are copied to every account once (originals stay; Wii ones move to
 `by-user/.pre-split/`). If neither file names an account, the first one listed wins.
+
+## ROM hacks and RetroAchievements
+
+RetroAchievements identifies a game by the MD5 of the ROM file, so a ROM patched in
+place is an unknown game. Keep the vanilla dump as `<name>.gba` and the hack as
+`<name>.ips` beside it: RetroArch applies the patch at load, achievements count in
+softcore only. Pokémon Emerald is set up this way (Emerald Rush + the Union Room fix in
+one `.ips` made against vanilla); regenerate that patch on a Rush update.

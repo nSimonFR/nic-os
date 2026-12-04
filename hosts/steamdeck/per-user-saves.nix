@@ -9,7 +9,7 @@ let
   ];
   # RetroArch core folder / ROM file name without extension.
   retroarch = [
-    "mGBA/Pokemon - Emerald Rush"
+    "mGBA/Pokemon - Emerald" # vanilla ROM + Emerald Rush as a soft-patch (.ips)
     "Gambatte/ucity"
   ];
   # Dolphin game IDs (dolphin-tool header -i <rom>).
