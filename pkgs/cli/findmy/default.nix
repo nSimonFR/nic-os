@@ -1,6 +1,6 @@
 # findmy: where my OpenHaystack-style Find My tags (hosts/steamdeck/findmy-advertise.py)
-# were last seen, fetched on demand with FindMy.py; `findmy map` adds a web map, which
-# also shows the iCloud devices (`findmy icloud-login` + `icloud-link`, via pyicloud).
+# were last seen, fetched on demand with FindMy.py, plus the iCloud devices (pyicloud);
+# `findmy push` sends them to Home Assistant.
 #
 # Since 2026-10 Apple gives the Find My token only to a macOS identity, and macOS 27
 # refuses AOSKit to third-party callers. So the anisette comes from Apple's macOS 26
@@ -9,31 +9,8 @@
 {
   fetchFromGitHub,
   python3Packages,
-  runCommand,
 }:
 let
-  # macless-haystack's prebuilt web app (AGPL-3.0), served by `findmy map`.
-  # It loads CanvasKit from gstatic by default; the build ships it, so use that.
-  macless-web =
-    runCommand "macless-haystack-web"
-      {
-        # no-renovate: the gh-pages build of the reviewed v2.7.2 release
-        src = fetchFromGitHub {
-          owner = "dchristl";
-          repo = "macless-haystack";
-          rev = "d1c20cab381ac35f7c322f6b867e83bf4c446c91";
-          hash = "sha256-1AEa9j59QVSgHlbkBgkoaqgAOVVIr5wWvm2LTzvndCw=";
-        };
-      }
-      ''
-        cp -r $src $out
-        chmod -R u+w $out
-        substituteInPlace $out/flutter_bootstrap.js \
-          --replace-fail '"engineRevision":' '"useLocalCanvasKit":true,"engineRevision":'
-        # Default endpoint = the page's own origin, so the iPhone works with no settings.
-        substituteInPlace $out/main.dart.js --replace-fail '"http://localhost:6176"' '"/"'
-      '';
-
   macos-adi-emulator = python3Packages.buildPythonPackage {
     pname = "macos-adi-emulator";
     version = "0.1.0-unstable-2026-10-27";
@@ -146,11 +123,6 @@ python3Packages.buildPythonApplication {
   installPhase = ''
     install -Dm755 ${./findmy.py} $out/bin/findmy
   '';
-  makeWrapperArgs = [
-    "--set"
-    "FINDMY_WEB"
-    "${macless-web}"
-  ];
   meta = {
     description = "Locate my OpenHaystack-style Find My tags";
     mainProgram = "findmy";
