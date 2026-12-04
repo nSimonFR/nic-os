@@ -659,10 +659,20 @@ def cmd_list(a, v):
 def cmd_mac_export(a, v, only_new=False):
     dev = mac_wifi_device()
     state = load_state()
+    saved = mac_saved_networks(dev)
+    if only_new and "known" not in state:
+        # First sync: the networks already saved are not asked about (one keychain
+        # approval each); only networks saved from now on are. `mac-export` takes the rest.
+        state["known"] = sorted(saved)
+        save_state(state)
+        log(
+            f"first sync: {len(saved)} saved networks left out, run mac-export for them"
+        )
     reads = 0
-    for ssid in a.ssid or mac_saved_networks(dev):
+    for ssid in a.ssid or saved:
         cur = v.networks.get(ssid)
-        if only_new and (cur or ssid in state["unreadable"]):
+        # A network read once is in the vault; a refused one is in "unreadable".
+        if only_new and (cur or ssid in state["unreadable"] or ssid in state["known"]):
             continue
         if only_new and reads >= a.max_reads:
             log(
