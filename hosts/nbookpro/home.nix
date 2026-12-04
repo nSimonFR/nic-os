@@ -15,6 +15,7 @@
     ../../home/agent-vault.nix
     ./rex.nix
     ./beszel-agent.nix
+    ./wifivault.nix
   ];
 
   home = {

@@ -604,6 +604,8 @@
               inherit (pkgs) nicos-scripts;
               # `nix run .#findmy`: my Find My tags.
               inherit (pkgs) findmy;
+              # `nix run .#wifivault`: Wi-Fi passwords <-> Vaultwarden.
+              inherit (pkgs) wifivault;
             }
           ))
           {
@@ -767,6 +769,7 @@
             # nix-flatpak calls pkgs.flatpak: use SteamOS's own so the user
             # installation stays readable by the Deck's flatpak.
             overlays = [
+              nicOsOverlay # pkgs.wifivault
               (final: _: {
                 flatpak = final.writeShellScriptBin "flatpak" ''exec /usr/bin/flatpak "$@"'';
               })

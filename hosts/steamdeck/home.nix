@@ -9,6 +9,7 @@
     ./flatpak.nix
     ./ge-proton-update.nix
     ./per-user-saves.nix
+    ./wifivault.nix
   ];
 
   home = {
