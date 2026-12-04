@@ -1,12 +1,13 @@
 # shellcheck shell=bash disable=SC2154
 # Gives each Steam account its own saves for the games listed in per-user-saves.nix,
-# which sets ACCOUNTS, RETROARCH, GAMECUBE and WII before this file.
+# which sets ACCOUNTS, CHEEVOS_ACCOUNTS, RETROARCH, GAMECUBE and WII before this file.
 # Saves live in ~/Emulation/saves/by-user/<account>/ (Decky Cloud Save syncs it);
 # emulators reach them through $active, a link to the logged-in account's folder.
 by_user="$HOME/Emulation/saves/by-user"
 state="${XDG_STATE_HOME:-$HOME/.local/state}/nic-per-user-saves"
 active="$state/active"
 retroarch_cfg="$HOME/.var/app/org.libretro.RetroArch/config/retroarch/config"
+retroarch_main="$HOME/.var/app/org.libretro.RetroArch/config/retroarch/retroarch.cfg"
 retroarch_saves="$HOME/Emulation/saves/retroarch"
 dolphin="$HOME/.var/app/org.DolphinEmu.dolphin-emu/data/dolphin-emu"
 decky="$HOME/homebrew/settings/decky-cloud-save"
@@ -129,6 +130,12 @@ else
     set_key "$cfg" savefile_directory "\"$active/retroarch/saves\"" ""
     set_key "$cfg" savestate_directory "\"$active/retroarch/states\"" ""
   done
+  # One RetroAchievements login for all: only the accounts listed earn on it.
+  case " ${CHEEVOS_ACCOUNTS[*]} " in
+  *" $account "*) cheevos=true ;;
+  *) cheevos=false ;;
+  esac
+  set_key "$retroarch_main" cheevos_enable "\"$cheevos\"" ""
 fi
 
 if pgrep -x dolphin-emu >/dev/null; then

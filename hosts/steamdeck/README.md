@@ -72,3 +72,6 @@ it on the previous account until Steam reaches its servers. It skips wiring an
 emulator that is running. To split another game, add it to the lists: saves made
 before the split are copied to every account once (originals stay; Wii ones move to
 `by-user/.pre-split/`). If neither file names an account, the first one listed wins.
+
+RetroArch has one RetroAchievements login (Nico's): the same unit turns achievements
+on only for the accounts in `cheevosAccounts`, so other players never unlock on it.

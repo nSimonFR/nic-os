@@ -7,6 +7,9 @@ let
     "wycer"
     "hexaphrodite"
   ];
+  # Accounts whose games count for the RetroAchievements login set in RetroArch
+  # (Nico's); RetroArch's achievements are off for every other account.
+  cheevosAccounts = [ "wycer" ];
   # RetroArch core folder / ROM file name without extension.
   retroarch = [
     "mGBA/Pokemon - Emerald Rush"
@@ -31,6 +34,7 @@ let
     ];
     text = ''
       ${array "ACCOUNTS" accounts}
+      ${array "CHEEVOS_ACCOUNTS" cheevosAccounts}
       ${array "RETROARCH" retroarch}
       ${array "GAMECUBE" gamecube}
       ${array "WII" wii}
