@@ -55,4 +55,11 @@ in
     nsimon-ed25519
     steamdeck-deck
   ];
+  # Master password of the Vaultwarden account nsimon+wifi@pm.me, owner of the "Wi-Fi" org
+  # (hosts/nbookpro/wifivault.nix, hosts/steamdeck/wifivault.nix).
+  "wifivault-password.age".publicKeys = [
+    nsimon-age
+    nsimon-ed25519
+    steamdeck-deck
+  ];
 }

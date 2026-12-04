@@ -78,4 +78,8 @@ inputs: final: _prev: {
   # findmy: locate my Find My tags. Consumers: hosts/nbookpro/home.nix (CLI + map)
   # and hosts/rpi5/life/findmy.nix (the map for the iPhone).
   findmy = final.callPackage ./cli/findmy { };
+
+  # wifivault: Wi-Fi passwords <-> the Vaultwarden "Wi-Fi" org. Consumers:
+  # hosts/nbookpro/wifivault.nix and hosts/steamdeck/wifivault.nix.
+  wifivault = final.callPackage ./cli/wifivault { };
 }

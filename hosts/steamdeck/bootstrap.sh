@@ -54,7 +54,8 @@ grep -q '^Include /etc/ssh/sshd_config.d/' /etc/ssh/sshd_config ||
 printf '%s\n' /etc/ssh/sshd_config /etc/ssh/sshd_config.d/10-nic-os.conf \
   /etc/systemd/system/nic-ac-keepawake.service /etc/udev/rules.d/90-nic-ac-keepawake.rules \
   /etc/systemd/system/nic-findmy-advertise.service \
-  /etc/systemd/system/multi-user.target.wants/nic-findmy-advertise.service |
+  /etc/systemd/system/multi-user.target.wants/nic-findmy-advertise.service \
+  /etc/polkit-1/rules.d/49-nic-wifivault.rules |
   sudo tee /etc/atomic-update.conf.d/nic-os.conf >/dev/null
 # A new Deck has no host keys until sshd first starts; `sshd -t` needs them.
 sudo ssh-keygen -A
@@ -120,6 +121,19 @@ RestartSec=30
 [Install]
 WantedBy=multi-user.target
 EOF
+# 4c. wifivault (wifivault.nix) runs as a deck user unit; outside the on-screen session
+#     NetworkManager asks for admin auth to add profiles or read their passwords.
+sudo install -d /etc/polkit-1/rules.d
+sudo tee /etc/polkit-1/rules.d/49-nic-wifivault.rules >/dev/null <<'EOF'
+polkit.addRule(function (action, subject) {
+  if (subject.user == "deck" &&
+      (action.id == "org.freedesktop.NetworkManager.settings.modify.system" ||
+       action.id == "org.freedesktop.NetworkManager.settings.modify.own")) {
+    return polkit.Result.YES;
+  }
+});
+EOF
+
 sudo systemctl daemon-reload
 sudo udevadm control --reload
 sudo systemctl enable --now nic-ac-keepawake.service
