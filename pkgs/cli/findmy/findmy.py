@@ -655,8 +655,16 @@ def cmd_push(args) -> int:
                         "ts": ts,
                     }
     tags = json.loads(ICLOUD_TAGS.read_text()) if ICLOUD_TAGS.exists() else {}
-    if tags:
-        positions = icloud_positions(icloud(), locate=True)
+    # A failed sign-in waits an hour: each retry pops a 2FA prompt on Nico's devices.
+    stamp = CONFIG / "icloud_failed"
+    if tags and not (stamp.exists() and time.time() - stamp.stat().st_mtime < 3600):
+        try:
+            positions = icloud_positions(icloud(), locate=True)
+            stamp.unlink(missing_ok=True)
+        except BaseException as e:  # noqa: BLE001 - die() raises SystemExit
+            print(f"findmy: iCloud: {e}", file=sys.stderr)
+            stamp.touch()
+            positions = {}
         for tag in tags.values():
             if pos := positions.get(tag["device"]):
                 fixes[pos["name"]] = pos
