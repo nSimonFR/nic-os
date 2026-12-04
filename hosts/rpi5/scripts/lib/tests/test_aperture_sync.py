@@ -452,14 +452,18 @@ def test_an_unready_connector_makes_the_next_run_push_again(tmp_path):
             return Resp(INIT_OK)
         return fake(req, timeout)
 
-    assert ap.run(cfg, opener=opener, sleep=lambda s: None) == 0
+    now = [0.0]
+    run = lambda: ap.run(cfg, opener=opener, sleep=lambda s: None, clock=lambda: now[0])  # noqa: E731
+    assert run() == 0
     assert len(fake.puts) == 1 and state.read_text().strip() == ""
     fake.held = json.loads(fake.puts[0]["config"])
     cold[0] = False
-    assert ap.run(cfg, opener=opener, sleep=lambda s: None) == 0
+    now[0] += 600  # the next timer run
+    assert run() == 0
     assert len(fake.puts) == 2 and state.read_text().strip()
+    assert not (tmp_path / "secrets.sha256.retry").exists()
     fake.held = json.loads(fake.puts[1]["config"])
-    assert ap.run(cfg, opener=opener, sleep=lambda s: None) == 0
+    assert run() == 0
     assert len(fake.puts) == 2
 
 
@@ -792,6 +796,55 @@ def test_an_unready_connector_is_pushed_pending_then_re_listed(tmp_path):
     assert first["description"] == "rev " + "r" * 16 + " pending"
     fake.held = json.loads(fake.puts[0]["config"])
     cold[0] = False
-    assert ap.run(cfg, opener=opener, sleep=lambda s: None) == 0
+    assert ap.run(cfg, opener=opener, sleep=lambda s: None, clock=lambda: 1e12) == 0
     second = json.loads(fake.puts[1]["config"])["connectors"]["servers"]["sure"]
     assert second["description"] == "rev " + "r" * 16  # differs: Aperture re-lists
+
+
+def test_a_connector_that_stays_unready_backs_off(tmp_path):
+    base = {
+        **BASE,
+        "connectors": {
+            "servers": {
+                "mail": {"url": "http://mail/mcp", "send_caller_identity": True}
+            }
+        },
+    }
+    p = tmp_path / "base.json"
+    p.write_text(json.dumps(base))
+    cfg = ap.Config(
+        aperture_url="http://ap",
+        base_config=str(p),
+        apply=True,
+        state_file=str(tmp_path / "d"),
+    )
+    fake = Aperture(held={"old": True})
+    wakes = []
+
+    def opener(req, timeout=None):
+        if req.full_url == "http://mail/mcp":
+            wakes.append(1)
+            raise OSError("broken")
+        return fake(req, timeout)
+
+    now = [0.0]
+
+    def tick(sec=600):
+        now[0] += sec
+        before = len(fake.puts)
+        ap.run(cfg, opener=opener, sleep=lambda s: None, clock=lambda: now[0])
+        if len(fake.puts) > before:
+            fake.held = json.loads(fake.puts[-1]["config"])
+        return len(fake.puts) > before
+
+    # Pushed at once, then after 10, 20 and 40 min: one push per doubling.
+    pushes = [tick() for _ in range(1 + 1 + 2 + 4)]
+    assert pushes == [True, True, False, True, False, False, False, True]
+    # Capped at 6 h.
+    for _ in range(200):
+        tick()
+    retry = json.loads((tmp_path / "d.retry").read_text())
+    assert retry["next"] - now[0] <= ap.RETRY_MAX_SEC
+    # Any other change still pushes at once.
+    fake.held = {"old": True}
+    assert tick(1)
