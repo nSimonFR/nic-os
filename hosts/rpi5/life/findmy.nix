@@ -9,6 +9,10 @@
 # Storage : ~nsimon/.config/findmy on the SSD (Apple session + the macOS 26.7.1
 #           `adid`, 4 MB). One-time setup as nsimon: copy the adid there, then
 #           `findmy login` (Apple ID + 2FA code). The unit waits for both.
+#           iPhones/Macs/AirPods live (optional): `findmy icloud-login` (2FA once,
+#           session in icloud/), then `findmy icloud-link` and import its file in
+#           the map. The server seals their iCloud fix for each virtual tag's
+#           public key, asking for a fresh fix at most once a minute.
 # Auth    : none of its own; the tailnet is the boundary (like FreeReps).
 {
   config,
