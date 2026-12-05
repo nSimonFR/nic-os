@@ -1,4 +1,5 @@
 {
+  lib,
   username,
   ...
 }:
@@ -14,7 +15,8 @@
     description = "Headless Steam Big Picture session for remote play";
     after = [ "systemd-user-sessions.service" ];
     environment = {
-      PATH = "/run/wrappers/bin:/run/current-system/sw/bin";
+      # mkForce: the systemd module already defines PATH (from `path`), a plain value conflicts.
+      PATH = lib.mkForce "/run/wrappers/bin:/run/current-system/sw/bin";
       XDG_SESSION_TYPE = "wayland";
       XDG_SESSION_CLASS = "user";
     };
