@@ -11,10 +11,13 @@
 // CODEMODE_OAUTH_ISSUER + CODEMODE_OAUTH_AUDIENCE (comma-separated) + CODEMODE_OAUTH_RESOURCE
 // (internet-facing instance: /mcp needs a user's access token from that issuer; see makeAuth),
 // CODEMODE_OAUTH_JWKS_URL (where to fetch the issuer's keys; default from its discovery),
-// CODEMODE_OAUTH_ISSUER_URL (where to fetch the issuer's metadata; default the issuer).
+// CODEMODE_OAUTH_ISSUER_URL (where to fetch the issuer's metadata; default the issuer),
+// CODEMODE_OAUTH_TOKEN_ENDPOINT (token_endpoint advertised in the served metadata),
+// CODEMODE_T3_MCP_URL + CODEMODE_T3_TOKEN_FILE (also expose a T3 Code server's MCP tools as
+// `t3_*`, with the bearer token read from that file; see Upstreams).
 import { createPublicKey, randomUUID, verify as verifySignature } from "node:crypto";
 import { createServer } from "node:http";
-import { appendFileSync, chmodSync, mkdirSync, renameSync, statSync } from "node:fs";
+import { appendFileSync, chmodSync, mkdirSync, readFileSync, renameSync, statSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -75,24 +78,37 @@ const clip = (v, n) => {
 
 const sessionExpired = (error) =>
   error instanceof StreamableHTTPError && error.code === 404 && /session not found/i.test(error.message);
+// A renewed bearer token: drop the connection so the next one re-reads the token file.
+const unauthorized = (error) => error instanceof StreamableHTTPError && error.code === 401;
 
 export class Upstream {
-  constructor(url, exclude = [], include = []) {
+  /** `tokenFile`: a bearer token sent with every request, re-read on each new connection. */
+  constructor(url, exclude = [], include = [], { tokenFile } = {}) {
     this.url = url;
     this.exclude = new Set(exclude);
     this.include = new Set(include);
+    this.tokenFile = tokenFile;
     this.cache = null;
     this.connection = null;
+  }
+
+  transport() {
+    const requestInit = this.tokenFile
+      ? { headers: { Authorization: `Bearer ${readFileSync(this.tokenFile, "utf8").trim()}` } }
+      : undefined;
+    return new StreamableHTTPClientTransport(new URL(this.url), { requestInit });
   }
 
   async withClient(operation) {
     if (!this.connection) {
       const client = new Client({ name: "aperture-codemode", version: "0.1.0" });
-      this.connection = {
-        client,
-        ready: client.connect(new StreamableHTTPClientTransport(new URL(this.url))),
-        inFlight: 0,
-      };
+      let ready;
+      try {
+        ready = client.connect(this.transport());
+      } catch (error) {
+        ready = Promise.reject(error);
+      }
+      this.connection = { client, ready, inFlight: 0 };
     }
     const connection = this.connection;
     connection.inFlight++;
@@ -102,7 +118,7 @@ export class Upstream {
       connected = true;
       return await operation(connection.client, connection);
     } catch (error) {
-      if (this.connection === connection && (!connected || sessionExpired(error))) {
+      if (this.connection === connection && (!connected || sessionExpired(error) || unauthorized(error))) {
         this.connection = null;
         this.cache = null;
         this.listing = null;
@@ -193,6 +209,58 @@ export class Upstream {
     } catch {
       return text;
     }
+  }
+}
+
+/**
+ * One tool namespace over several upstreams: the first is Aperture, unprefixed; any other
+ * names its tools `<prefix>_<tool>` (a tool already named so keeps its name), so `search`
+ * and `connectors` show it as one connector. Only the first upstream failing fails a
+ * listing: a down extra server just leaves its tools out until it answers again.
+ */
+export class Upstreams {
+  /** @param {{ upstream: Upstream, prefix?: string }[]} parts */
+  constructor(parts) {
+    this.parts = parts;
+  }
+
+  merge(listings) {
+    const tools = new Map();
+    listings.forEach((listing, i) => {
+      const { upstream, prefix } = this.parts[i];
+      for (const [key, t] of listing) {
+        const name = prefix
+          ? sanitizeToolName(t.name.startsWith(`${prefix}_`) ? t.name : `${prefix}_${t.name}`)
+          : key;
+        tools.set(name, { ...t, name, upstreamName: t.name, upstream });
+      }
+    });
+    return tools;
+  }
+
+  async gather(method) {
+    const settled = await Promise.allSettled(this.parts.map((p) => p.upstream[method]()));
+    if (settled[0].status === "rejected") throw settled[0].reason;
+    return this.merge(settled.map((r) => (r.status === "fulfilled" ? r.value : new Map())));
+  }
+
+  tools() {
+    return this.gather("tools");
+  }
+
+  known() {
+    return this.gather("known");
+  }
+
+  async call(name, input) {
+    const tool = (await this.tools()).get(name);
+    if (!tool) throw new Error(`Unknown tool codemode.${name}; use search to find tool names`);
+    return tool.upstream.invoke(tool.upstreamName, input);
+  }
+
+  /** By real name, on the first upstream (Aperture): only server code passes one. */
+  invoke(upstreamName, input) {
+    return this.parts[0].upstream.invoke(upstreamName, input);
   }
 }
 
@@ -560,7 +628,18 @@ if (import.meta.main) {
   const logFile =
     process.env.CODEMODE_LOG ??
     join(process.env.XDG_STATE_HOME || join(homedir(), ".local", "state"), "aperture-codemode", "calls.jsonl");
-  const upstream = new Upstream(url, exclude, include);
+  const aperture = new Upstream(url, exclude, include);
+  const t3Url = process.env.CODEMODE_T3_MCP_URL;
+  if (t3Url && !process.env.CODEMODE_T3_TOKEN_FILE) {
+    console.error("aperture-codemode: CODEMODE_T3_MCP_URL needs CODEMODE_T3_TOKEN_FILE");
+    process.exit(2);
+  }
+  const upstream = t3Url
+    ? new Upstreams([
+        { upstream: aperture },
+        { upstream: new Upstream(t3Url, [], [], { tokenFile: process.env.CODEMODE_T3_TOKEN_FILE }), prefix: "t3" },
+      ])
+    : aperture;
   const log = makeLogger(logFile === "off" ? null : logFile);
   const port = process.env.CODEMODE_HTTP_PORT;
   if (port) {

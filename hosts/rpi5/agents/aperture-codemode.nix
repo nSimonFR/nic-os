@@ -11,6 +11,12 @@
 # which only `admins` (Nico) can get. Add it in ChatGPT: chatgpt.com/plugins → + → Add custom
 # MCP server, URL `<publicUrl>/mcp`, OAuth with client id `chatgpt` and the secret
 # from `nic.sso.clients.chatgpt.secretFile` (also in Vaultwarden, "Pocket ID chatgpt client").
+#
+# The ChatGPT instance also exposes T3 Code's own MCP tools as `t3_*` (launch, send, read,
+# interrupt threads…): full agent control, so ChatGPT on Nico's account can run anything the
+# agents can. T3 only accepts its MCP OAuth tokens (30 days, no refresh); a bearer session
+# with subject `mcp-client` is one, so aperture-codemode-t3-token issues a 30-day one daily
+# and revokes the previous. `t3 auth session list` shows it as `chatgpt-codemode`.
 {
   config,
   lib,
@@ -27,6 +33,8 @@ let
   chatgptProxyPort = 8481;
   chatgptMuxPath = "/chatgpt-mcp";
   chatgptResource = "${config.nic.services.aperture-codemode-chatgpt.public.publicUrl}/mcp";
+  t3TokenFile = "/var/lib/aperture-codemode/t3-token";
+  t3TokenLabel = "chatgpt-codemode";
 
   baseEnv = {
     APERTURE_MCP_URL = "${apertureUrl}/v1/mcp";
@@ -81,8 +89,12 @@ in
     after = [
       "network-online.target"
       "pocket-id.service"
+      "aperture-codemode-t3-token.service"
     ];
-    wants = [ "network-online.target" ];
+    wants = [
+      "network-online.target"
+      "aperture-codemode-t3-token.service"
+    ];
     environment = baseEnv // {
       CODEMODE_HTTP_PORT = toString chatgptInternalPort;
       # nginx (front-proxy.nix) forwards the public Host.
@@ -98,8 +110,49 @@ in
       # ChatGPT's servers only call port 443: the token endpoint it is told about is
       # front-proxy.nix's 443 proxy to Pocket ID's, not :8443.
       CODEMODE_OAUTH_TOKEN_ENDPOINT = "${config.nic.services.aperture-codemode-chatgpt.public.publicUrl}/oauth/token";
+      CODEMODE_T3_MCP_URL = "http://127.0.0.1:3773/mcp";
+      CODEMODE_T3_TOKEN_FILE = t3TokenFile;
     };
     inherit serviceConfig;
+  };
+
+  # A fresh 30-day T3 MCP token every day; the server re-reads the file after a 401.
+  systemd.services.aperture-codemode-t3-token = {
+    description = "Issue the T3 MCP token of aperture-codemode-chatgpt";
+    after = [ "t3code.service" ];
+    path = [
+      pkgs.t3code
+      pkgs.jq
+    ];
+    environment.HOME = config.users.users.${username}.home;
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      User = username;
+      StateDirectory = "aperture-codemode";
+      StateDirectoryMode = "0700";
+      UMask = "0077";
+    };
+    script = ''
+      new=$(t3 auth session issue --subject mcp-client \
+        --scope orchestration:read --scope orchestration:operate \
+        --ttl 30d --label ${t3TokenLabel} --json)
+      id=$(jq -r .sessionId <<<"$new")
+      jq -r .token <<<"$new" > ${t3TokenFile}.tmp
+      mv ${t3TokenFile}.tmp ${t3TokenFile}
+      t3 auth session list --json \
+        | jq -r --arg id "$id" '.[] | select(.client.label == "${t3TokenLabel}" and .sessionId != $id) | .sessionId' \
+        | while read -r old; do t3 auth session revoke "$old" >/dev/null; done
+    '';
+  };
+
+  systemd.timers.aperture-codemode-t3-token = {
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnCalendar = "daily";
+      Persistent = true;
+      RandomizedDelaySec = "1h";
+    };
   };
 
   services.socketActivate.aperture-codemode-chatgpt = {

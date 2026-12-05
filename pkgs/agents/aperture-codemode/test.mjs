@@ -9,7 +9,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { generateKeyPairSync, sign } from "node:crypto";
-import { buildServer, makeAuth, makeLogger, search, serveHttp, Upstream } from "./server.mjs";
+import { buildServer, connectors, makeAuth, makeLogger, search, serveHttp, Upstream, Upstreams } from "./server.mjs";
 
 const echo = async (name, input) => ({ name, input });
 
@@ -598,4 +598,65 @@ test("oauth: a down issuer is asked again only after a minute, cached keys keep 
   await auth.verify(token);
   await assert.rejects(auth.verify(jwt({ ...good(), exp: t / 1000 + 60 }, { kid: "other" })), /unknown signing key/);
   assert.equal(fetches - before, 1);
+});
+
+test("upstreams: an extra server's tools get its prefix, calls reach the right server", async () => {
+  const aperture = new Upstream("http://unused", []);
+  const calls = [];
+  stubClient(aperture, {
+    listTools: async () => ({ tools: [{ name: "mail_list_emails", inputSchema: { type: "object" } }] }),
+    callTool: async ({ name }) => (calls.push(["aperture", name]), { content: [{ type: "text", text: "{}" }] }),
+  });
+  const t3 = new Upstream("http://unused", []);
+  stubClient(t3, {
+    listTools: async () => ({
+      tools: [
+        { name: "t3_thread_send", inputSchema: { type: "object" } },
+        { name: "orchestrator_capabilities", inputSchema: { type: "object" } },
+      ],
+    }),
+    callTool: async ({ name }) => (calls.push(["t3", name]), { content: [{ type: "text", text: "{}" }] }),
+  });
+  const up = new Upstreams([{ upstream: aperture }, { upstream: t3, prefix: "t3" }]);
+  const tools = await up.tools();
+  assert.deepEqual([...tools.keys()], ["mail_list_emails", "t3_thread_send", "t3_orchestrator_capabilities"]);
+  assert.equal(connectors(tools), "mail (1), t3 (2)");
+  await up.call("t3_orchestrator_capabilities", {});
+  await up.call("t3_thread_send", {});
+  await up.call("mail_list_emails", {});
+  assert.deepEqual(calls, [
+    ["t3", "orchestrator_capabilities"],
+    ["t3", "t3_thread_send"],
+    ["aperture", "mail_list_emails"],
+  ]);
+});
+
+test("upstreams: a down extra server leaves Aperture's tools working; Aperture down fails", async () => {
+  const aperture = new Upstream("http://unused", []);
+  stubClient(aperture, { listTools: async () => ({ tools: [{ name: "mail_list_emails", inputSchema: {} }] }) });
+  const t3 = new Upstream("http://127.0.0.1:1/mcp", []);
+  const up = new Upstreams([{ upstream: aperture }, { upstream: t3, prefix: "t3" }]);
+  assert.deepEqual([...(await up.tools()).keys()], ["mail_list_emails"]);
+  const down = new Upstreams([{ upstream: new Upstream("http://127.0.0.1:1/mcp", []) }, { upstream: aperture, prefix: "x" }]);
+  await assert.rejects(down.tools());
+});
+
+test("upstream: the token file is sent as a bearer and re-read on a new connection", async () => {
+  const seen = [];
+  const http = createServer((req, res) => {
+    seen.push(req.headers.authorization);
+    res.writeHead(401).end();
+  });
+  await new Promise((r) => http.listen(0, "127.0.0.1", r));
+  const file = join(mkdtempSync(join(tmpdir(), "acm-")), "token");
+  try {
+    writeFileSync(file, "one\n");
+    const up = new Upstream(`http://127.0.0.1:${http.address().port}/mcp`, [], [], { tokenFile: file });
+    await assert.rejects(up.tools());
+    writeFileSync(file, "two\n");
+    await assert.rejects(up.tools());
+    assert.deepEqual([...new Set(seen)], ["Bearer one", "Bearer two"]);
+  } finally {
+    http.close();
+  }
 });
