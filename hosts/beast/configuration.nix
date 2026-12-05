@@ -52,6 +52,7 @@ in
     ./tobii-native.nix # Tobii Eye Tracker 5 native Linux (experimental)
     ./music-production.nix # Audacity + Graillon voice plugins for alfie
     ./computer-use.nix # agent desktop control (MCP server, uinput access)
+    ./steam-remote.nix # on-demand headless Steam Big Picture (1280x800) for Steam Link
     ./game-gpu-guard.nix
     ./idle-hibernate.nix # hibernate after 1h unused, whatever woke it
     # Tailscale client configuration
