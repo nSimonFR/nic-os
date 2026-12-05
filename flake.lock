@@ -1260,17 +1260,17 @@
     },
     "nixpkgs-ollama": {
       "locked": {
-        "lastModified": 1796164896,
-        "narHash": "sha256-LKuE5wEti04lm231BAS69dT/9/QWHAPNiFHK617Y9g0=",
+        "lastModified": 1796441638,
+        "narHash": "sha256-ZRGbbst6rezOyvaFXHog2kQGNGwDKDCnnjf9Zx58WsU=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "24cb7d554f989c59bc55a754081f2871340c4d62",
+        "rev": "e7f039f21160e85a0381cb63feea0cc87b3a1965",
         "type": "github"
       },
       "original": {
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "24cb7d554f989c59bc55a754081f2871340c4d62",
+        "rev": "e7f039f21160e85a0381cb63feea0cc87b3a1965",
         "type": "github"
       }
     },

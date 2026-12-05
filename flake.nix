@@ -25,7 +25,7 @@
     # hosts/beast/immich-ml.nix, whose immich must stay in lock-step with the
     # rpi5's — so keep the newer tree scoped to the one package that needs it.
     # Rev is nixpkgs-unstable @ 2026-08-22, ollama 0.32.14.
-    nixpkgs-ollama.url = "github:NixOS/nixpkgs/24cb7d554f989c59bc55a754081f2871340c4d62";
+    nixpkgs-ollama.url = "github:NixOS/nixpkgs/e7f039f21160e85a0381cb63feea0cc87b3a1965";
 
     # Home Assistant only, same reasoning as nixpkgs-ollama above — and the same
     # reason it cannot just ride the shared nixpkgs-unstable pin.
