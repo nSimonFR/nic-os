@@ -46,7 +46,7 @@
     #
     # Rev is nixpkgs-unstable @ 2026-10-20, home-assistant 2026.10.2. Only ever
     # replace this with a rev carrying an equal or newer HA.
-    nixpkgs-hass.url = "github:NixOS/nixpkgs/350c0ac34813a996e2e3eedd657b4d638a772dc3";
+    nixpkgs-hass.url = "github:NixOS/nixpkgs/e7f039f21160e85a0381cb63feea0cc87b3a1965";
 
     darwin = {
       url = "github:lnl7/nix-darwin/nix-darwin-26.11";
