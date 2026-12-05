@@ -533,6 +533,14 @@ test("oauth: accepts the issuer's token for the audience, refuses the rest", asy
   assert.equal(auth.metadataUrl, "https://pi.example/.well-known/oauth-protected-resource/chatgpt-mcp/mcp");
 });
 
+test("oauth: token_endpoint replaced by the 443 proxy when set, untouched otherwise", async () => {
+  const opts = { issuer: ISSUER, audiences: ["chatgpt"], resource: RESOURCE, fetchImpl: fakeFetch };
+  assert.deepEqual(JSON.parse(await makeAuth(opts).serverMetadata()), AS_META);
+  const tok = "https://pi.example/chatgpt-mcp/oauth/token";
+  const meta = JSON.parse(await makeAuth({ ...opts, tokenEndpoint: tok }).serverMetadata());
+  assert.deepEqual(meta, { ...AS_META, token_endpoint: tok });
+});
+
 test("oauth http: 401 with resource metadata without a valid token, MCP with one", async () => {
   const auth = makeAuth({ issuer: ISSUER, audiences: ["chatgpt", RESOURCE], resource: RESOURCE, fetchImpl: fakeFetch });
   const up = new Upstream("http://unused", []);

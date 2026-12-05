@@ -95,6 +95,9 @@ in
       # Pocket ID's own listener: the issuer URL is this host's funnel.
       CODEMODE_OAUTH_JWKS_URL = "http://127.0.0.1:1411/.well-known/jwks.json";
       CODEMODE_OAUTH_ISSUER_URL = "http://127.0.0.1:1411";
+      # ChatGPT's servers only call port 443: the token endpoint it is told about is
+      # front-proxy.nix's 443 proxy to Pocket ID's, not :8443.
+      CODEMODE_OAUTH_TOKEN_ENDPOINT = "${config.nic.services.aperture-codemode-chatgpt.public.publicUrl}/oauth/token";
     };
     inherit serviceConfig;
   };

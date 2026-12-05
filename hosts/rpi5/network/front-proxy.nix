@@ -231,6 +231,12 @@ in
         proxyPass = "http://127.0.0.1:8481/.well-known/oauth-authorization-server";
         extraConfig = fwdHeaders;
       };
+      # ChatGPT's servers never call :8443, so Pocket ID's token endpoint is also served here
+      # (the metadata above points token_endpoint at it). Login itself stays on :8443.
+      "= /chatgpt-mcp/oauth/token" = {
+        proxyPass = "http://127.0.0.1:1411/api/oidc/token";
+        extraConfig = fwdHeaders;
+      };
 
       # CalDAV/CardDAV auto-discovery at the domain root → Nextcloud's DAV endpoint.
       "= /.well-known/caldav" = {
@@ -252,6 +258,8 @@ in
     # RFC 9728 puts the resource path after /.well-known; aperture-codemode-chatgpt answers it.
     "= /.well-known/oauth-protected-resource/chatgpt-mcp/mcp"
     "= /.well-known/oauth-authorization-server/chatgpt-mcp/mcp"
+    # Pocket ID's token endpoint on 443 for ChatGPT's servers.
+    "= /chatgpt-mcp/oauth/token"
   ];
 
   # ── Service registration (hosts/rpi5/lib/service-registration.nix) ──────────────
