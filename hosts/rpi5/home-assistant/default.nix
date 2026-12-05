@@ -17,6 +17,9 @@ let
     python3Packages = haPython;
   };
   haLinky = pkgs.callPackage ../../../pkgs/home-assistant/ha-linky.nix { };
+  # Primeo Base kWh price, TTC, 2025-06..2026-11 (fitted on 18 bills; contract says 0.1936). Excludes the
+  # ~15 EUR/month subscription, which the Energy dashboard adds as cost_adjustment_day (0.498).
+  linkyKwhPrice = 0.191;
 
   # Pocket ID login (hass-oidc-auth), from HA's own tree for the same ABI.
   # Configured in YAML (oidcInclude below), not the UI: public client
@@ -292,6 +295,8 @@ in
       "home-assistant.service"
     ];
     wants = [ "network-online.target" ];
+    # options.json is written by the activation script below; ha-linky reads it at start only.
+    restartTriggers = [ (toString linkyKwhPrice) ];
     serviceConfig = {
       # After=home-assistant.service only waits for the unit to be marked
       # active, not for the Python app to bind :8123 (~30s on the Pi). Poll
@@ -339,7 +344,7 @@ in
         ${pkgs.jq}/bin/jq -n \
           --arg token "$LINKY_TOKEN" \
           --arg prm "$LINKY_PRM" \
-          '{meters:[{prm:$prm,token:$token,name:"Linky consumption",action:"sync",production:false}],costs:[{price:0.1261}]}' \
+          '{meters:[{prm:$prm,token:$token,name:"Linky consumption",action:"sync",production:false}],costs:[{price:${toString linkyKwhPrice}}]}' \
           > /etc/home-assistant/ha-linky/options.json
         chown ha-linky:ha-linky /etc/home-assistant/ha-linky/options.json
         chmod 0640 /etc/home-assistant/ha-linky/options.json
