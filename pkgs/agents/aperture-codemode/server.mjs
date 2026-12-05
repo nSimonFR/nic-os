@@ -378,6 +378,7 @@ export function makeAuth({
   resource,
   jwksUrl,
   issuerUrl = issuer,
+  tokenEndpoint,
   fetchImpl = fetch,
   now = () => Date.now(),
 }) {
@@ -455,14 +456,18 @@ export function makeAuth({
       resource_name: "Nico's self-hosted services",
     },
     /**
-     * The issuer's RFC 8414 metadata, unchanged. ChatGPT looks for it on the MCP server's own
-     * host rather than at `authorization_servers` (Pocket ID's :8443), so it is served here too.
+     * The issuer's RFC 8414 metadata. ChatGPT looks for it on the MCP server's own host rather
+     * than at `authorization_servers` (Pocket ID's :8443), so it is served here too. ChatGPT's
+     * servers only call port 443, so `tokenEndpoint` (a 443 proxy to the issuer's) replaces
+     * `token_endpoint`; the browser still logs in on the issuer itself.
      */
     async serverMetadata() {
       if (serverMeta && now() - serverMeta.at < 600_000) return serverMeta.body;
       const res = await fetchImpl(`${issuerUrl}/.well-known/oauth-authorization-server`);
       if (!res.ok) throw new Error(`issuer metadata ${res.status}`);
-      serverMeta = { at: now(), body: await res.text() };
+      let body = await res.text();
+      if (tokenEndpoint) body = JSON.stringify({ ...JSON.parse(body), token_endpoint: tokenEndpoint });
+      serverMeta = { at: now(), body };
       return serverMeta.body;
     },
     /** null when authorized, else the 401 to send. */
@@ -573,6 +578,7 @@ if (import.meta.main) {
           resource: process.env.CODEMODE_OAUTH_RESOURCE,
           jwksUrl: process.env.CODEMODE_OAUTH_JWKS_URL,
           issuerUrl: process.env.CODEMODE_OAUTH_ISSUER_URL || issuer,
+          tokenEndpoint: process.env.CODEMODE_OAUTH_TOKEN_ENDPOINT,
         })
       : null;
     const defaultClient = process.env.CODEMODE_HTTP_CLIENT || "unknown";
