@@ -21,18 +21,11 @@ let
   # Pocket ID login (hass-oidc-auth), from HA's own tree for the same ABI.
   # Configured in YAML (oidcInclude below), not the UI: public client
   # `home-assistant` with PKCE. Local login stays as the fallback.
-  # Patched to refuse a login that matches no existing HA user: 1.2.1 has no
-  # require-existing-user option and otherwise creates a fresh account (an admin
-  # one, for the Pocket ID `admins` group) when `ha_username` is missing or wrong.
-  haAuthOidc = pkgs.hassPkgs.home-assistant-custom-components.auth_oidc.overrideAttrs (old: {
-    patches = (old.patches or [ ]) ++ [ ./auth-oidc-existing-users-only.patch ];
-    # Upstream tests that log a brand-new user in, which the patch now refuses.
-    disabledTests = (old.disabledTests or [ ]) ++ [
-      "test_full_login"
-      "test_login_with_person_create"
-      "test_login_without_person_create_does_not_create_person"
-    ];
-  });
+  # `features.require_existing_user` (upstream since 1.3.0) refuses a login that
+  # matches no existing HA user; without it a fresh account would be created (an
+  # admin one, for the Pocket ID `admins` group) when `ha_username` is missing or
+  # wrong. It replaced our local patch.
+  haAuthOidc = pkgs.hassPkgs.home-assistant-custom-components.auth_oidc;
 
   # Lovelace registration block appended once to the (otherwise unmanaged)
   # configuration.yaml. Kept as a writeText file so the activation script can
@@ -92,7 +85,7 @@ let
   # username differs from his Pocket ID one). The claim only matters for the
   # first login: it links the Pocket ID subject to that HA user, and later logins
   # are matched by subject (the stable OIDC identity), with or without the claim.
-  # A first login without a matching claim is refused (auth-oidc patch above).
+  # A first login without a matching claim is refused (require_existing_user).
   oidcInclude = pkgs.writeText "nic-os-auth-oidc.yaml" ''
 
     # nic-os-managed: auth_oidc
@@ -102,6 +95,7 @@ let
       display_name: Pocket ID
       features:
         automatic_user_linking: true
+        require_existing_user: true
         automatic_person_creation: false
       claims:
         username: ha_username
