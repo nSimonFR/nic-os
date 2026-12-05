@@ -1,7 +1,9 @@
 # hosts/rpi5/agents/t3code.nix
 #
 # T3 Code server, reached from the desktop/mobile/web apps through T3 Connect
-# (a cloudflared tunnel to 127.0.0.1:3773; nothing is exposed on the tailnet).
+# (a cloudflared tunnel to 127.0.0.1:3773). On the tailnet it is reachable only as
+# Aperture's `t3` MCP connector (aperture-sync.nix), at :4120; every
+# request still needs a T3 credential.
 #
 # Sign-in and link state live in ~/.t3/userdata, set up once by hand:
 #   t3 connect login --headless && t3 connect link
@@ -15,6 +17,9 @@
 }:
 let
   inherit (pkgs) t3code;
+  t3McpPort = 4120;
+  # Aperture's credential for T3's /mcp, read by aperture-config-sync.
+  t3McpTokenDir = "/var/lib/t3-mcp-token";
   # T3 Connect's relay refuses cloudflared older than 2026.10.3 since T3 0.1.11;
   # release-26.05 has 2026.7.3, nixpkgs-unstable has a new enough one.
   inherit (pkgs.unstablePkgs) cloudflared;
@@ -145,8 +150,61 @@ in
     };
   };
 
+  # T3's /mcp only takes its MCP OAuth tokens. A bearer session with subject `mcp-client`
+  # is one, and the CLI may issue it for 10 years (the OAuth flow's own are 30 days with no
+  # refresh, so a connector on those would need a click every month). Issued once; again
+  # only when the session is gone (revoked, or the T3 data reset). `t3 auth session list`
+  # shows it as `aperture`.
+  systemd.services.t3-mcp-token = {
+    description = "Issue Aperture's T3 MCP token";
+    after = [ "t3code.service" ];
+    wants = [ "t3code.service" ];
+    wantedBy = [ "multi-user.target" ];
+    path = [
+      t3code
+      pkgs.jq
+    ];
+    environment.HOME = homeDir;
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      User = username;
+      StateDirectory = "t3-mcp-token";
+      StateDirectoryMode = "0700";
+      UMask = "0077";
+      # The CLI needs the server's auth store up; t3code may still be starting.
+      Restart = "on-failure";
+      RestartSec = 10;
+    };
+    script = ''
+      dir=${t3McpTokenDir}
+      if [ -s "$dir/token" ] && [ -s "$dir/session-id" ] &&
+        t3 auth session list --json | jq -e --arg id "$(< "$dir/session-id")" 'any(.[]; .sessionId == $id)' >/dev/null; then
+        exit 0
+      fi
+      new=$(t3 auth session issue --subject mcp-client \
+        --scope orchestration:read --scope orchestration:operate \
+        --ttl 3650d --label aperture --json)
+      id=$(jq -r .sessionId <<<"$new")
+      jq -r .token <<<"$new" > "$dir/token.tmp"
+      mv "$dir/token.tmp" "$dir/token"
+      echo "$id" > "$dir/session-id"
+      t3 auth session list --json \
+        | jq -r --arg id "$id" '.[] | select(.client.label == "aperture" and .sessionId != $id) | .sessionId' \
+        | while read -r old; do t3 auth session revoke "$old" >/dev/null; done
+    '';
+  };
+
   nic.services.t3code = {
     backup = [ "none" ];
     backupNote = "Thread history in ~/.t3/userdata; same class as ~/.claude, the durable output is commits.";
+    # For Aperture only (tailnet, no funnel); the web UI there still asks for pairing.
+    public = {
+      order = 185;
+      port = t3McpPort;
+      backend = "http://127.0.0.1:3773";
+      funnel = false;
+      authenticated = true;
+    };
   };
 }
