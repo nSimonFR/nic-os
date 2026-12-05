@@ -137,6 +137,13 @@ let
     }
     // bearer "MESSAGING_MCP_TOKEN"
     // sleepy;
+    # T3 Code's own tools (launch, send, read, interrupt threads…): full agent control.
+    # Token: t3-mcp-token.service (t3code.nix).
+    t3 = {
+      url = "${publicUrl "t3code"}/mcp";
+    }
+    // bearer "T3_MCP_TOKEN"
+    // sleepy;
     beszel = {
       url = "${publicUrl "beszel-mcp"}/mcp";
     }
@@ -344,6 +351,8 @@ let
       NEXTCLOUD_MCP_TOKEN = "/var/lib/mcp-tokens/nextcloud";
       IMMICH_MCP_TOKEN = "/var/lib/mcp-tokens/immich";
       BESZEL_MCP_TOKEN = "/var/lib/mcp-tokens/beszel";
+      # Issued by t3-mcp-token.service (t3code.nix).
+      T3_MCP_TOKEN = "/var/lib/t3-mcp-token/token";
     };
 
   # Claude ids for the Anthropic passthrough. The base is what the claude-code
@@ -484,10 +493,12 @@ in
       "tiny-llm-gate.service"
       "claude-oauth-extract.service"
       "mcp-tokens.service"
+      "t3-mcp-token.service"
     ];
     wants = [
       "network-online.target"
       "mcp-tokens.service"
+      "t3-mcp-token.service"
     ];
     wantedBy = [ "multi-user.target" ];
     restartTriggers = [ configFile ];
