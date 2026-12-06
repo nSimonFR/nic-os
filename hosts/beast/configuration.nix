@@ -56,6 +56,7 @@ in
     ./computer-use.nix # agent desktop control (MCP server, uinput access)
     ./steam-remote.nix # on-demand headless Steam Big Picture (1280x800) for Steam Link
     ./game-gpu-guard.nix
+    ./gpu-hang-reboot.nix
     ./idle-hibernate.nix # hibernate after 1h unused, whatever woke it
     # Tailscale client configuration
     (import ../../shared/tailscale.nix {
