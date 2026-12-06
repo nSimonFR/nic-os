@@ -54,6 +54,7 @@ in
     pipewire
     prismlauncher
     rofi
+    (callPackage ../../pkgs/agents/t3code-gui.nix { })
     slack
     (waylandOverride spotify { withWayland = true; })
     wev
