@@ -63,7 +63,9 @@
       origin = "RSILauncher";
     }
     {
-      appId = "org.freedesktop.Platform.VulkanLayer.MangoHud";
+      # Branch pinned to RSILauncher's runtime: unpinned, `flatpak install --noninteractive`
+      # fails on "Multiple refs match" and the install service loops.
+      appId = "org.freedesktop.Platform.VulkanLayer.MangoHud//25.08";
       origin = "flathub";
     }
     {
@@ -140,6 +142,7 @@
     };
 
     pointerCursor = {
+      enable = true;
       gtk.enable = true;
       package = pkgs.bibata-cursors;
       name = "Bibata-Modern-Classic";
@@ -149,6 +152,7 @@
 
   gtk = {
     enable = true;
+    colorScheme = "dark";
 
     theme = {
       package = pkgs.flat-remix-gtk;

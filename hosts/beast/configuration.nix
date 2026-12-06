@@ -332,6 +332,9 @@ in
 
   programs.hyprland.enable = true;
 
+  # Home Manager's gtk.colorScheme writes color-scheme through dconf; the portal relays it.
+  programs.dconf.enable = true;
+
   xdg.portal = {
     enable = true;
     extraPortals = [
@@ -411,7 +414,7 @@ in
 
   services.xserver.videoDrivers = [ "nvidia" ];
 
-  programs.regreet = {
+  services.displayManager.regreet = {
     enable = true;
     theme = {
       package = pkgs.flat-remix-gtk;
