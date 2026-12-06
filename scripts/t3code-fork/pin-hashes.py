@@ -3,8 +3,9 @@
 
     pin-hashes.py LINUX_TGZ DARWIN_TGZ DESKTOP_ZIP LINUX_X64_TGZ APPIMAGE
 
-LINUX_TGZ and DESKTOP_ZIP are the fork's -issues release; DARWIN_TGZ,
-LINUX_X64_TGZ (beast's server) and APPIMAGE (beast's desktop app) are upstream's. scripts/nix-fix-hashes.py cannot do this: the URLs
+LINUX_TGZ, DESKTOP_ZIP and APPIMAGE (beast's desktop app) are the fork's
+-issues release; DARWIN_TGZ and LINUX_X64_TGZ (beast's server) are upstream's
+CLI archives. scripts/nix-fix-hashes.py cannot do this: the URLs
 interpolate the version and the fork asset does not exist until it is built.
 """
 

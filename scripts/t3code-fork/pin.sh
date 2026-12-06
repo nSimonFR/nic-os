@@ -7,16 +7,16 @@ here=$(cd "$(dirname "$0")" && pwd)
 
 mkdir dl
 gh release download "$TAG" --repo "$FORK" --dir dl \
-  --pattern '*-linux-arm64.tar.gz' --pattern '*-darwin-arm64.zip'
+  --pattern '*-linux-arm64.tar.gz' --pattern '*-darwin-arm64.zip' \
+  --pattern '*-x86_64.AppImage'
 gh release download "v$VERSION" --repo pingdotgg/t3code --dir dl \
-  --pattern "t3-$VERSION-darwin-arm64.tar.gz" --pattern "t3-$VERSION-linux-x64.tar.gz" \
-  --pattern T3-Code-x86_64.AppImage
+  --pattern "t3-$VERSION-darwin-arm64.tar.gz" --pattern "t3-$VERSION-linux-x64.tar.gz"
 python3 "$here/pin-hashes.py" \
   "dl/t3-$VERSION-issues-linux-arm64.tar.gz" \
   "dl/t3-$VERSION-darwin-arm64.tar.gz" \
   "dl/T3-Code-$VERSION-issues-darwin-arm64.zip" \
   "dl/t3-$VERSION-linux-x64.tar.gz" \
-  dl/T3-Code-x86_64.AppImage
+  "dl/T3-Code-$VERSION-issues-x86_64.AppImage"
 if ! git diff --quiet; then
   git config user.name nSimonFR-ai
   git config user.email 265587706+nSimonFR-ai@users.noreply.github.com
