@@ -64,9 +64,14 @@ stdout to `/dev/null`.
 
 ## Sending a message
 
-`telegram-send [-c CHAT] [-m rich|html|markdown|plain] [-p PHOTO] [TEXT]`, stdin
+`telegram-send [-c CHAT] [-m rich|html|markdown|plain] [-p PHOTO] [-l LAT,LON] [TEXT]`, stdin
 when TEXT is omitted. It owns the token lookup, urlencoding and link-preview
-suppression — do not hand-roll `curl https://api.telegram.org/...`.
+suppression — do not hand-roll `curl https://api.telegram.org/...` or a Python
+script hunting for the token file (2026-12-06: it guessed `telegram-token`, the
+real name is `telegram-bot-token`, and the send failed).
+
+`-l LAT,LON` sends a native map pin (`sendLocation`), e.g. the keys tracker's
+coordinates from Home Assistant: `telegram-send -c <chat> -l 48.85,2.35`.
 
 `-m rich` posts `sendRichMessage` with `rich_message={"markdown": …}`; the same
 parameter also accepts `{"html": …, "skip_entity_detection": false}`. SOUL.md
