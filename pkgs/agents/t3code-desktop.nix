@@ -11,8 +11,9 @@
 # updates itself back to the official build. Same bundle id as the official app,
 # whose copy in /Applications has to go: both would share one data folder.
 #
-# x86_64-linux (beast): upstream's AppImage as is, the fork builds no Linux app.
-# The app starts its own server and refuses a T3 home that another server
+# x86_64-linux (beast): the same release's AppImage, upstream's with the fork's
+# server swapped in (scripts/t3code-fork/repack-appimage.mjs). The app starts
+# its own server and refuses a T3 home that another server
 # (hosts/beast/t3code.nix) already owns, so it keeps its data in ~/.t3-gui and
 # pairs with the running server from there.
 {
@@ -34,8 +35,8 @@ let
       hash = "sha256-t9ERO8Wuh1B2WxbaY8leFoWO3ooz/Dq91Ofllmz31hc=";
     };
     linux-x64 = {
-      url = "https://github.com/pingdotgg/t3code/releases/download/v${version}/T3-Code-x86_64.AppImage";
-      hash = "sha256-2sG76ek8Gl+wlCMyvvqZhZf2oIYjKod2bvXYI1pE9W0=";
+      url = "https://github.com/nSimonFR-ai/t3code/releases/download/v${version}-issues.1/T3-Code-${version}-issues-x86_64.AppImage";
+      hash = "sha256-ST/zFKEU7MIhp8Ks5dTKALRd/qO/t4T6g3b6v9lFgrQ=";
     };
   };
   meta = {

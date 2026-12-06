@@ -12,6 +12,8 @@ so the workflow (which the bot can't edit) needs no change.
 | `merge-upstream.sh` | merge the release into the fork's `nicos/fork-X.Y.Z` branch, keeping the fork's `.github/workflows` and `spec.md` base |
 | `assemble-linux.sh` | upstream's linux-arm64 archive with the fork's `t3` and `client/` |
 | `repack-mac.mjs` | upstream's macOS app with the fork's server and client, re-signed ad hoc |
+| `build-appimage.sh`, `repack-appimage.mjs` | upstream's x86_64 AppImage with the fork's server and client (beast's desktop app); built on the arm64 runner, no x86_64 needed |
+| `asar-swap.mjs` | the asar swap both repacks share |
 | `pin-hashes.py` | write the five asset hashes into `pkgs/agents/t3code*.nix` |
 
 The Mac build keeps upstream's Electron main and preload processes: a fork change

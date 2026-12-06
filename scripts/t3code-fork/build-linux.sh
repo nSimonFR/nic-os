@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Build the fork's linux-arm64 archive into out/. cwd is the workspace holding
-# nicos/ (this repo) and t3code/ (the merged fork). Needs vp, VERSION and GH_TOKEN.
+# Build the fork's linux-arm64 archive and x86_64 AppImage into out/. cwd is the
+# workspace holding nicos/ (this repo) and t3code/ (the merged fork). Needs vp,
+# VERSION and GH_TOKEN.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -30,3 +31,7 @@ echo "t3 --version: $got"
 
 # The macOS job needs the server build too.
 tar -C t3code/apps/server/dist -czf out/server-dist.tar.gz .
+
+# beast's desktop app: upstream's AppImage with the fork's server.
+command -v mksquashfs >/dev/null || sudo apt-get install -y -qq squashfs-tools
+"$here/build-appimage.sh" t3code/apps/server/dist
