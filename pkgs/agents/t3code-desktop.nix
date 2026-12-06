@@ -1,49 +1,103 @@
-# no-renovate: follows t3code.nix's version; .github/workflows/t3code-fork-release.yml pins the hash.
-# The T3 Code desktop app for the Mac, from the nSimonFR-ai/t3code `-issues.N`
-# release: the official app with its server and web client rebuilt from the same
-# release plus the fork's small changes (its spec.md). Same version as
-# ./t3code.nix, which the rpi5 server runs.
-# Build it with T3 Connect's public config (T3CODE_RELAY_URL,
-# T3CODE_CLERK_PUBLISHABLE_KEY, T3CODE_CLERK_JWT_TEMPLATE,
-# T3CODE_CLERK_CLI_OAUTH_CLIENT_ID) or the app runs with T3 Connect off.
+# no-renovate: follows t3code.nix's version; .github/workflows/t3code-fork-release.yml pins the hashes.
+# The T3 Code desktop app, same version as ./t3code.nix (a server and app on
+# different versions lose their sessions over T3 Connect).
 #
-# Ad-hoc signed and without app-update.yml, so it never updates itself back to
-# the official build. Same bundle id as the official app, whose copy in
-# /Applications has to go: both would share one data folder.
+# darwin-arm64 (the Mac): the nSimonFR-ai/t3code `-issues.N` release, the
+# official app with its server and web client rebuilt from the same release plus
+# the fork's small changes (its spec.md). Build it with T3 Connect's public
+# config (T3CODE_RELAY_URL, T3CODE_CLERK_PUBLISHABLE_KEY,
+# T3CODE_CLERK_JWT_TEMPLATE, T3CODE_CLERK_CLI_OAUTH_CLIENT_ID) or the app runs
+# with T3 Connect off. Ad-hoc signed and without app-update.yml, so it never
+# updates itself back to the official build. Same bundle id as the official app,
+# whose copy in /Applications has to go: both would share one data folder.
+#
+# x86_64-linux (beast): upstream's AppImage as is, the fork builds no Linux app.
+# The app starts its own server and refuses a T3 home that another server
+# (hosts/beast/t3code.nix) already owns, so it keeps its data in ~/.t3-gui and
+# pairs with the running server from there.
 {
   lib,
+  stdenv,
   stdenvNoCC,
   fetchurl,
   unzip,
+  appimageTools,
+  makeWrapper,
   t3code,
 }:
-stdenvNoCC.mkDerivation {
+let
   pname = "t3code-desktop";
   inherit (t3code) version;
-
-  src = fetchurl {
-    url = "https://github.com/nSimonFR-ai/t3code/releases/download/v${t3code.version}-issues.1/T3-Code-${t3code.version}-issues-darwin-arm64.zip";
-    hash = "sha256-t9ERO8Wuh1B2WxbaY8leFoWO3ooz/Dq91Ofllmz31hc=";
+  sources = {
+    darwin-arm64 = {
+      url = "https://github.com/nSimonFR-ai/t3code/releases/download/v${version}-issues.1/T3-Code-${version}-issues-darwin-arm64.zip";
+      hash = "sha256-t9ERO8Wuh1B2WxbaY8leFoWO3ooz/Dq91Ofllmz31hc=";
+    };
+    linux-x64 = {
+      url = "https://github.com/pingdotgg/t3code/releases/download/v${version}/T3-Code-x86_64.AppImage";
+      hash = "sha256-2sG76ek8Gl+wlCMyvvqZhZf2oIYjKod2bvXYI1pE9W0=";
+    };
   };
-
-  nativeBuildInputs = [ unzip ];
-  sourceRoot = ".";
-
-  # Any rewrite of the bundle breaks its signature.
-  dontFixup = true;
-
-  installPhase = ''
-    runHook preInstall
-    mkdir -p $out/Applications
-    cp -R ./*.app $out/Applications/
-    runHook postInstall
-  '';
-
   meta = {
-    description = "T3 Code desktop app (nic-os fork build)";
-    homepage = "https://github.com/nSimonFR-ai/t3code";
+    description = "T3 Code desktop app";
+    homepage = "https://github.com/pingdotgg/t3code";
     license = lib.licenses.mit;
-    platforms = [ "aarch64-darwin" ];
+    platforms = [
+      "aarch64-darwin"
+      "x86_64-linux"
+    ];
     sourceProvenance = [ lib.sourceTypes.binaryNativeCode ];
   };
-}
+
+  darwin = stdenvNoCC.mkDerivation {
+    inherit pname version meta;
+
+    src = fetchurl {
+      inherit (sources.darwin-arm64) url hash;
+    };
+
+    nativeBuildInputs = [ unzip ];
+    sourceRoot = ".";
+
+    # Any rewrite of the bundle breaks its signature.
+    dontFixup = true;
+
+    installPhase = ''
+      runHook preInstall
+      mkdir -p $out/Applications
+      cp -R ./*.app $out/Applications/
+      runHook postInstall
+    '';
+  };
+
+  linux =
+    let
+      src = fetchurl {
+        name = "${pname}-${version}.AppImage";
+        inherit (sources.linux-x64) url hash;
+      };
+      extracted = appimageTools.extract { inherit pname version src; };
+    in
+    appimageTools.wrapType2 {
+      inherit
+        pname
+        version
+        src
+        meta
+        ;
+
+      nativeBuildInputs = [ makeWrapper ];
+      extraInstallCommands = ''
+        wrapProgram $out/bin/${pname} \
+          --run 'export T3CODE_HOME="''${T3CODE_HOME:-$HOME/.t3-gui}"' \
+          --add-flags --ozone-platform-hint=auto
+
+        install -Dm444 ${extracted}/t3code.desktop $out/share/applications/${pname}.desktop
+        substituteInPlace $out/share/applications/${pname}.desktop \
+          --replace-fail "Exec=AppRun" "Exec=$out/bin/${pname}" \
+          --replace-fail "Name=T3 Code (Beta)" "Name=T3 Code"
+        cp -r ${extracted}/usr/share/icons $out/share/icons
+      '';
+    };
+in
+if stdenv.hostPlatform.isDarwin then darwin else linux
