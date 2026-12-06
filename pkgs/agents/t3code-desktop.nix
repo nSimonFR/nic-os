@@ -89,7 +89,10 @@ let
 
       nativeBuildInputs = [ makeWrapper ];
       extraInstallCommands = ''
+        # The app writes its own t3code:// handler entry; without this it points at
+        # the extracted binary, which only runs inside the FHS wrapper.
         wrapProgram $out/bin/${pname} \
+          --set T3CODE_DESKTOP_LAUNCHER_PATH $out/bin/${pname} \
           --run 'export T3CODE_HOME="''${T3CODE_HOME:-$HOME/.t3-gui}"' \
           --add-flags --ozone-platform-hint=auto
 
