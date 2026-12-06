@@ -15,26 +15,28 @@ let
       path = pkgs.writeText "hypridle.conf" ''
         listener {
           timeout = 180
-          on-timeout = hyprctl dispatch dpms off
-          on-resume = hyprctl dispatch dpms on
+          on-timeout = hyprctl dispatch 'hl.dsp.dpms({ action = "disable" })'
+          on-resume = hyprctl dispatch 'hl.dsp.dpms({ action = "enable" })'
         }
       '';
     }
   ];
-  greeterHyprlandConfig = pkgs.writeText "greetd-hyprland.conf" ''
-    monitor = desc:LG Electronics 38GN950 008NTKFBE741, 3840x1600@160, 0x0, 1
-    monitor = desc:Acer Technologies GN246HL LW3EE0058532, disable
-    monitor = , preferred, auto, 1
-    misc {
-      disable_hyprland_logo = true
-      disable_splash_rendering = true
-      key_press_enables_dpms = true
-    }
-    animations {
-      enabled = false
-    }
-    exec-once = XDG_CONFIG_HOME=${greeterHypridleConfig} ${pkgs.hypridle}/bin/hypridle
-    exec-once = ${pkgs.regreet}/bin/regreet; hyprctl dispatch exit
+  greeterHyprlandConfig = pkgs.writeText "greetd-hyprland.lua" ''
+    hl.monitor({ output = "desc:LG Electronics 38GN950 008NTKFBE741", mode = "3840x1600@160", position = "0x0", scale = 1 })
+    hl.monitor({ output = "desc:Acer Technologies GN246HL LW3EE0058532", disabled = true })
+    hl.monitor({ output = "", mode = "preferred", position = "auto", scale = 1 })
+    hl.config({
+      misc = {
+        disable_hyprland_logo = true,
+        disable_splash_rendering = true,
+        key_press_enables_dpms = true,
+      },
+      animations = { enabled = false },
+    })
+    hl.on("hyprland.start", function()
+      hl.exec_cmd("XDG_CONFIG_HOME=${greeterHypridleConfig} ${pkgs.hypridle}/bin/hypridle")
+      hl.exec_cmd("${pkgs.regreet}/bin/regreet; ${pkgs.hyprland}/bin/hyprctl dispatch 'hl.dsp.exit()'")
+    end)
   '';
 
 in
@@ -190,7 +192,7 @@ in
     useXkbConfig = true;
   };
 
-  # Environment variables moved to hyprland.conf for Hyprland-specific setup
+  # Environment variables live in dotfiles/hypr/hyprland.lua
 
   users.users.${username} = {
     # rpi5's own key (nsimon@rpi5-openclaw): beast-wake and the other rpi5 -> beast
@@ -235,7 +237,7 @@ in
     "e /root/.cache/nix - - - 14d"
     "e /home/${username}/.cache/nix - - - 14d"
     "e /home/alfie/.cache/nix - - - 14d"
-    "L+ /home/alfie/.config/hypr/hyprland.conf - - - - ${./dotfiles/hypr/hyprland.conf}"
+    "L+ /home/alfie/.config/hypr/hyprland.lua - - - - ${./dotfiles/hypr/hyprland.lua}"
     "L+ /home/alfie/.config/rofi - - - - ${./dotfiles/rofi}"
     # Per-user Proton prefix root for alfie (see alfie-proton-prefixes service below).
     "d /home/alfie/proton-prefixes 0755 alfie users -"

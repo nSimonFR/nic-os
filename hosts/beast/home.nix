@@ -90,7 +90,7 @@
       port = 5900;
     };
   };
-  # Hyprland 0.57 ignores hyprland.conf, so the session env never reaches systemd.
+  # Pin the first Wayland socket (wayvnc can start before the session env is imported).
   systemd.user.services.wayvnc.Service.Environment = [ "WAYLAND_DISPLAY=wayland-1" ];
   systemd.user.services.novnc = {
     Unit = {
@@ -176,9 +176,8 @@
 
   wayland.windowManager.hyprland = {
     enable = true;
-    # Pin the pre-26.05 default: the config is a hyprlang .conf, not Lua.
-    configType = "hyprlang";
-    extraConfig = builtins.readFile ./dotfiles/hypr/hyprland.conf;
+    configType = "lua";
+    extraConfig = builtins.readFile ./dotfiles/hypr/hyprland.lua;
   };
 
   # services.xembed-sni-proxy.enable = true;
