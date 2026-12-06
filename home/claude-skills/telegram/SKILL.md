@@ -16,11 +16,14 @@ so token lookup, urlencoding, parse modes and timeouts are already handled —
 and the bot token never lands in a command line or shell transcript.
 
 ```
-telegram-send [-c CHAT] [-m rich|html|markdown|plain] [-p PHOTO] [TEXT]
+telegram-send [-c CHAT] [-m rich|html|markdown|plain] [-p PHOTO] [-l LAT,LON] [TEXT]
 ```
 
 `TEXT` is read from stdin when omitted; with `-p` it becomes the caption. The
 raw API response is printed, so check it: `telegram-send "hi" | jq .ok`.
+
+`-l LAT,LON` posts a native map pin (`sendLocation`): a place or a tracker
+position is a pin, never a bare maps link and never a hand-rolled API call.
 
 **Anything with structure goes out as `-m rich`** — a Bot API Rich Message
 (`sendRichMessage`), not `sendMessage` with a parse mode. Write it as Markdown:

@@ -3,10 +3,12 @@
 # for when this is the wrong seam.
 #
 # Usage: telegram-send [-c CHAT] [-m html|markdown|plain|rich] [-p PHOTO]... [TEXT]
+#        telegram-send [-c CHAT] -l LAT,LON
 #   TEXT is read from stdin when omitted; with -p it becomes the caption.
 #   With `rich`, every -p is embedded at the top of the message.
 #   `rich` sends a Bot API 10.1 Rich Message: TEXT is rich Markdown, and
 #   headings, tables, `- [ ]` checkboxes and <details> become real blocks.
+#   -l/--location posts a native map pin (sendLocation); TEXT is ignored.
 # Env:   TELEGRAM_CHAT_ID, TELEGRAM_TOKEN_FILE (defaults to the agenix path,
 #        then the per-user runtime one).
 #
@@ -17,6 +19,7 @@ set -u
 chat=${TELEGRAM_CHAT_ID:-}
 mode=html
 photo=
+location=
 photos=()
 text=
 
@@ -35,8 +38,12 @@ while [ $# -gt 0 ]; do
     photos+=("$2")
     shift 2
     ;;
+  -l | --location)
+    location=$2
+    shift 2
+    ;;
   -h | --help)
-    sed -n '2,12p' "$0"
+    sed -n '2,14p' "$0"
     exit 0
     ;;
   *)
@@ -46,7 +53,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 # Guard on a tty so an interactive call with no arguments errors instead of hanging.
-[ -n "$text" ] || [ -t 0 ] || text=$(cat)
+[ -n "$text" ] || [ -n "$location" ] || [ -t 0 ] || text=$(cat)
 
 die() {
   echo "telegram-send: $1" >&2
@@ -73,7 +80,14 @@ plain | rich) set -- ;;
 *) die "unknown --mode $mode" ;;
 esac
 
-if [ "$mode" = rich ]; then
+if [ -n "$location" ]; then
+  lat=${location%%,*}
+  lon=${location#*,}
+  num='^-?[0-9]+([.][0-9]+)?$'
+  [[ $lat =~ $num && $lon =~ $num ]] || die "bad --location (want LAT,LON): $location"
+  method=sendLocation
+  set -- -d "chat_id=$chat" -d "latitude=$lat" -d "longitude=$lon"
+elif [ "$mode" = rich ]; then
   [ -n "$text" ] || die "empty message body"
   method=sendRichMessage
   set -- -F "chat_id=$chat"

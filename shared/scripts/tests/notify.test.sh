@@ -121,6 +121,14 @@ has "photo posts sendPhoto" "/sendPhoto"
 has "photo attached" "photo=@$tmp/pic.jpg"
 has "text becomes the caption" "caption=a caption"
 
+bash "$send" --location 48.8566,-2.3522 >/dev/null </dev/null
+has "location posts sendLocation" "/sendLocation"
+has "location latitude" "latitude=48.8566"
+has "location longitude" "longitude=-2.3522"
+before=$(count)
+bash "$send" --location "x,y" >/dev/null 2>&1 </dev/null
+eq "a malformed location never dials out" "$before" "$(count)"
+
 case "$(bash "$send" "hi")" in
 *'"message_id":4242'*) ok "prints the API response" ;;
 *) bad "prints the API response" "got: $(bash "$send" "hi")" ;;
