@@ -174,11 +174,12 @@ hl.window_rule({ match = { title = "^(Picture-in-Picture)$" }, float = true, pin
 hl.window_rule({ match = { class = "^(wineboot.exe)$" }, workspace = "3", no_initial_focus = true })
 
 -- Workspace rules
+-- By ID, like the binds and window rules: "name:6" is a different workspace.
 for i = 1, 5 do
-    hl.workspace_rule({ workspace = "name:" .. i, monitor = lg })
+    hl.workspace_rule({ workspace = tostring(i), monitor = lg })
 end
 for i = 6, 7 do
-    hl.workspace_rule({ workspace = "name:" .. i, monitor = acer, layout_opts = { orientation = "top" } })
+    hl.workspace_rule({ workspace = tostring(i), monitor = acer, layout_opts = { orientation = "top" } })
 end
 
 -- Programs
