@@ -14,4 +14,4 @@
 ## Environment
 - NixOS with Hyprland
 - Hyprland kb_options: `ctrl:nocaps`
-- See `hosts/beast/dotfiles/hypr/hyprland.conf` for keybindings and window rules
+- See `hosts/beast/dotfiles/hypr/hyprland.lua` for keybindings and window rules
