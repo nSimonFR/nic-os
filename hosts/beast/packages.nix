@@ -72,6 +72,8 @@ in
     (discord.override {
       withOpenASAR = true;
       withVencord = true;
+      # Its GPU process wedged the NVIDIA GSP (Xid 175) on 2026-12-06.
+      commandLineArgs = "--disable-gpu";
     })
 
     (pkgs.lutris.override {
