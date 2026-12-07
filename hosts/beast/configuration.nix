@@ -286,18 +286,12 @@ in
 
   environment.systemPackages = with pkgs; [
     cage
+    chatgpt
     ddcutil
     ethtool # verify WoL: ethtool eno1 | grep Wake
     dmenu
     rofi # app launcher (SUPER+Space) for alfie — same one nsimon gets via home-manager
     inputs.zen-browser.packages.${pkgs.stdenv.hostPlatform.system}.twilight # zen browser for alfie (nsimon's comes from home-manager)
-    (makeDesktopItem {
-      name = "chatgpt-web";
-      desktopName = "ChatGPT";
-      exec = "${lib.getExe chromium} --app=https://chatgpt.com/";
-      icon = "web-browser";
-      categories = [ "Network" ];
-    })
     feh
     gamescope
     regreet
