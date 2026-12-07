@@ -233,7 +233,7 @@ in
       "(immich|ffmpeg)"
       # Protect critical infrastructure from being the first killed.
       "--avoid"
-      "(postgres|redis-server|blocky|nginx|tailscaled|sshd|journald)"
+      "(postgres|redis-server|blocky|nginx|tailscaled|sshd|journald|hass)"
     ];
   };
 
@@ -466,7 +466,14 @@ in
   # Daily, not weekly: the Pi deploys several times a day, so a weekly run with a
   # 7-day window kept up to 14 days (~110) of generations alive.
   nix.gc.options = "--delete-older-than 3d";
-  nix.gc.dates = lib.mkForce "daily";
+  # 05:15, after the 03:00-04:30 backups: the midnight run stalled memory for
+  # 9.5 min on 2026-12-08 and psi-oom killed Home Assistant in it.
+  nix.gc.dates = lib.mkForce "05:15";
+  systemd.services.nix-gc.serviceConfig = {
+    Nice = 19;
+    IOSchedulingClass = "idle";
+    CPUSchedulingPolicy = "idle";
+  };
 
   # Tailscale Serve + Funnel are now managed declaratively via TS_SERVE_CONFIG.
   # See tailscale-serve.nix.
