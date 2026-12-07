@@ -163,7 +163,6 @@ views:
         entities:
         - input_select.apartment_mode_override
         - input_select.apartment_mode
-        - input_boolean.apartment_heating_control
       - type: entities
         entities:
         - select.program
