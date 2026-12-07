@@ -3,9 +3,9 @@
 # and only between Home and Away. Sleeping, Vacation, Airbnb and Cleaning are manual.
 # Presence = person.nico (his iPhone via Find My) + person.alfie (her KEYS tag via Find My:
 # keys left at home read as "home"; that errs towards heating, never towards Away).
-# Away needs BOTH persons away from home (not_home or another zone) for 30 min, each with a
+# Away needs BOTH persons away from home (not_home or another zone) for 15 min, each with a
 # tracker report under 12 h old; an arrival means Home at once; unknown/unavailable means Home.
-# A restart drops a pending 30-min wait: the mode stays Home until the next presence change.
+# A restart drops a pending 15-min wait: the mode stays Home until the next presence change.
 # automations/apartment-heating.yaml turns the mode into Voltalis presets.
 
 - id: apartment_mode_auto
@@ -20,7 +20,7 @@
       id: left
       entity_id: [person.nico, person.alfie]
       not_to: [home, unknown, unavailable]
-      for: "00:30:00"
+      for: "00:15:00"
     - trigger: state
       id: tracker_fault
       entity_id: [person.nico, person.alfie]
@@ -33,7 +33,7 @@
     target: >-
       {%- set override = states('input_select.apartment_mode_override') -%}
       {%- set away = expand('person.nico', 'person.alfie') | rejectattr('state', 'in', ['home', 'unknown', 'unavailable']) | list -%}
-      {%- set settled = away | selectattr('last_changed', 'lt', now() - timedelta(minutes=30)) | list -%}
+      {%- set settled = away | selectattr('last_changed', 'lt', now() - timedelta(minutes=15)) | list -%}
       {%- set fresh = expand(away | map(attribute='attributes.source') | list) | selectattr('last_reported', 'gt', now() - timedelta(hours=12)) | list -%}
       {%- if override not in ['unknown', 'unavailable', 'Auto'] -%}{{ override }}
       {%- elif away | count == 2 and ((settled + fresh) | count == 4 or is_state('input_select.apartment_mode', 'Away')) -%}Away
