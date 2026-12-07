@@ -20,14 +20,11 @@
       entity_id: input_datetime.sdb_next_wake
     - trigger: homeassistant
       event: start
-  conditions:
-    - condition: template
-      value_template: >-
-        {%- set wake = state_attr('input_datetime.sdb_next_wake', 'timestamp') -%}
-        {{ wake is number and wake - 300 <= now().timestamp() < wake
-           and (state_attr('input_datetime.morning_brief_sent_for', 'timestamp') | int(0)) != (wake | int) }}
   variables:
     wake: "{{ state_attr('input_datetime.sdb_next_wake', 'timestamp') }}"
+  conditions: >-
+    {{ wake is number and wake - 300 <= now().timestamp() < wake
+       and state_attr('input_datetime.morning_brief_sent_for', 'timestamp') | int(0) != wake | int }}
   actions:
     # At most once: spent before anything can fail.
     - action: input_datetime.set_datetime
@@ -54,10 +51,7 @@
             {%- set wind = hours | map(attribute='wind_speed') | map('float', 0) | max -%}
             {%- set ns.l = ns.l + ['Next 12 h: ' ~ (temps | min | round(0) | int) ~ ' to ' ~ (temps | max | round(0) | int) ~ ' °C'] -%}
             {%- if rain >= 1 or wet >= 2 -%}
-              {%- set ns.l = ns.l + ['Rain expected, about ' ~ (rain | round(1)) ~ ' mm'] -%}
-            {%- endif -%}
-            {%- if rain >= 1 or wet >= 2 -%}
-              {%- set ns.l = ns.l + ['Cycling: wet roads'] -%}
+              {%- set ns.l = ns.l + ['Rain expected, about ' ~ (rain | round(1)) ~ ' mm', 'Cycling: wet roads'] -%}
             {%- elif temps | min <= 1 -%}
               {%- set ns.l = ns.l + ['Cycling: possible ice'] -%}
             {%- elif wind >= 30 -%}

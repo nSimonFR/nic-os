@@ -2,8 +2,9 @@
 # is on (off by default: review the setpoints first, see the PR).
 # Presets only, no temperatures: HA exposes no indoor temperature (current_temperature is null)
 # and the presets' setpoints are not readable from HA.
-# Away and Vacation: rooms on the Voltalis programme (select preset "auto") go to the "away" preset.
-# Every other mode: rooms still on "away" go back to the programme.
+# Entering Away/Vacation: rooms on the Voltalis programme (select preset "auto") go to "away".
+# Leaving them: rooms still on "away" go back to the programme. Moves between other modes
+# (Home, Sleeping, Airbnb, Cleaning) touch nothing, nor does turning the gate on mid-Away.
 # Rooms on a manual preset or temperature, or off, are left alone, and so is
 # climate.bathroom_sdb (towel warmer schedule, automations/towel-warmer.yaml).
 
@@ -13,15 +14,14 @@
   triggers:
     - trigger: state
       entity_id: input_select.apartment_mode
+      not_from: [unknown, unavailable]
+      not_to: [unknown, unavailable]
   conditions:
     - condition: state
       entity_id: input_boolean.apartment_heating_control
       state: "on"
-    - condition: template
-      value_template: >-
-        {{ trigger.from_state is not none
-           and trigger.from_state.state not in ['unknown', 'unavailable']
-           and trigger.to_state.state not in ['unknown', 'unavailable'] }}
+    # Only when crossing between the away modes and the others.
+    - "{{ going_away != (trigger.from_state.state in ['Away', 'Vacation']) }}"
   variables:
     going_away: "{{ trigger.to_state.state in ['Away', 'Vacation'] }}"
     rooms:

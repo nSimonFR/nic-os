@@ -233,7 +233,7 @@ in
     fi
 
     ln -fns ${./helpers} /var/lib/hass/helpers-nic-os
-    if [ -e "$cfg" ] && ! grep -q 'nic-os-managed: helpers' "$cfg"; then
+    if [ -e "$cfg" ] && ! grep -q 'nic-os-managed: helpers$' "$cfg"; then
       if grep -Eq '^input_datetime:' "$cfg"; then
         echo "hass: existing 'input_datetime:' key in configuration.yaml; skipping managed helpers block" >&2
       else
@@ -288,11 +288,13 @@ in
   # RPi5 that wastes ~64 MB of virtual address space.  Cap at 2 arenas.
   systemd.services.home-assistant = {
     environment.MALLOC_ARENA_MAX = "2";
-    # HA reads configuration.yaml only at start; the activation script appends
-    # the auth_oidc block, so restart when it changes.
+    # HA reads configuration.yaml, and the YAML automations and helpers it
+    # includes, only at start; the activation script appends the managed blocks.
     restartTriggers = [
       oidcInclude
       helpersApartmentInclude
+      ./automations
+      ./helpers
     ];
     # Intratone opens the door with a SIP MESSAGE inside the ring's call, and it
     # hangs that call up when its audio bridge can't spawn `ffmpeg` (libopus out,

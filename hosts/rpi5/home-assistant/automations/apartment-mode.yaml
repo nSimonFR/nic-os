@@ -3,8 +3,9 @@
 # and only between Home and Away. Sleeping, Vacation, Airbnb and Cleaning are manual.
 # Presence = person.nico (his iPhone via Find My) + person.alfie (her KEYS tag via Find My:
 # keys left at home read as "home"; that errs towards heating, never towards Away).
-# Away needs BOTH persons not_home for 30 min with a tracker report under 12 h old;
-# a person arriving means Home at once; a tracker unknown/unavailable for 10 min means Home.
+# Away needs BOTH persons away from home (not_home or another zone) for 30 min, each with a
+# tracker report under 12 h old; an arrival means Home at once; unknown/unavailable means Home.
+# A restart drops a pending 30-min wait: the mode stays Home until the next presence change.
 # automations/apartment-heating.yaml turns the mode into Voltalis presets.
 
 - id: apartment_mode_auto
@@ -18,7 +19,7 @@
     - trigger: state
       id: left
       entity_id: [person.nico, person.alfie]
-      to: not_home
+      not_to: [home, unknown, unavailable]
       for: "00:30:00"
     - trigger: state
       id: tracker_fault
@@ -29,30 +30,15 @@
       id: override
       entity_id: input_select.apartment_mode_override
   variables:
-    settle_min: 30
-    stale_h: 12
     target: >-
-      {%- set ns = namespace(home=false, away=0, settled=true) -%}
-      {%- for p in states.person if p.entity_id in ['person.nico', 'person.alfie'] -%}
-        {%- if p.state == 'home' -%}
-          {%- set ns.home = true -%}
-        {%- elif p.state == 'not_home' -%}
-          {%- set ns.away = ns.away + 1 -%}
-          {%- set t = expand(p.attributes.source | default('')) | first | default(none) -%}
-          {%- if t is none or (now() - t.last_reported).total_seconds() > stale_h * 3600
-                or (now() - p.last_changed).total_seconds() < settle_min * 60 -%}
-            {%- set ns.settled = false -%}
-          {%- endif -%}
-        {%- endif -%}
-      {%- endfor -%}
       {%- set override = states('input_select.apartment_mode_override') -%}
+      {%- set away = expand('person.nico', 'person.alfie') | rejectattr('state', 'in', ['home', 'unknown', 'unavailable']) | list -%}
+      {%- set settled = away | selectattr('last_changed', 'lt', now() - timedelta(minutes=30)) | list -%}
+      {%- set fresh = expand(away | map(attribute='attributes.source') | list) | selectattr('last_reported', 'gt', now() - timedelta(hours=12)) | list -%}
       {%- if override not in ['unknown', 'unavailable', 'Auto'] -%}{{ override }}
-      {%- elif ns.home -%}Home
-      {%- elif ns.away == 2 and (ns.settled or is_state('input_select.apartment_mode', 'Away')) -%}Away
+      {%- elif away | count == 2 and ((settled + fresh) | count == 4 or is_state('input_select.apartment_mode', 'Away')) -%}Away
       {%- else -%}Home{%- endif -%}
-  conditions:
-    - condition: template
-      value_template: "{{ target != states('input_select.apartment_mode') }}"
+  conditions: "{{ target != states('input_select.apartment_mode') }}"
   actions:
     - action: input_select.select_option
       target:
