@@ -7,7 +7,8 @@
 #   - the ring is under 60 s old (Intratone opens inside the ring's call, which ends soon after);
 #   - that ring was not approved before (input_datetime.doorbell_approved_ring).
 # Needs the group among the allowed chats of HA's telegram_bot entry (UI-only, already set).
-# While the /door auto-open window is open, door.yaml opens and reports on its own: no button then.
+# While a /door window would auto-open this ring (door.yaml's test: armed, not yet used),
+# door.yaml opens and reports on its own: no button then.
 
 - id: doorbell_ask_group
   alias: Doorbell approval request
@@ -25,12 +26,12 @@
     - condition: template
       value_template: >-
         {%- set until = states('sensor.door_auto_open_until') | as_datetime(none) -%}
-        {{ until is none or now() >= until }}
+        {%- set lock = states.lock.intratone_door -%}
+        {{ not (until is not none and now() < until
+           and (lock is none or lock.last_changed <= states.sensor.door_auto_open_until.last_updated)) }}
   variables:
     ring: "{{ as_timestamp(trigger.to_state.state, 0) | int(0) }}"
   actions:
-    - condition: template
-      value_template: "{{ ring > 0 }}"
     - action: telegram_bot.send_message
       data:
         chat_id: -1003356011841
@@ -66,50 +67,45 @@
     user: "{{ trigger.event.data.user_id | int(0) }}"
     ring: "{{ (trigger.event.data.args | default([0], true) | first) | int(0) }}"
     latest_ring: "{{ as_timestamp(states('event.intratone_doorbell'), 0) | int(0) }}"
-    approved_ring: "{{ state_attr('input_datetime.doorbell_approved_ring', 'timestamp') | int(0) }}"
-    allowed: >-
-      {{ chat == -1003356011841 and user in [82389391, 8627259779]
-         and ring > 0 and ring == latest_ring
-         and now().timestamp() - ring <= expiry_s
-         and ring > approved_ring }}
   actions:
-    - choose:
-        - conditions:
-            - condition: template
-              value_template: "{{ allowed }}"
-          sequence:
-            # Spent before the unlock, so a failure below cannot leave the button reusable.
-            - action: input_datetime.set_datetime
-              target:
-                entity_id: input_datetime.doorbell_approved_ring
-              data:
-                timestamp: "{{ ring }}"
-            - action: telegram_bot.answer_callback_query
-              data:
-                callback_query_id: "{{ trigger.event.data.id }}"
-                message: Opening…
-              continue_on_error: true
-            # A failed open raises; the lock only shows "unlocked" (for 3 s) on success.
-            - action: lock.unlock
-              target:
-                entity_id: lock.intratone_door
-              continue_on_error: true
-            - action: telegram_bot.edit_replymarkup
-              data:
-                chat_id: -1003356011841
-                message_id: "{{ trigger.event.data.message.message_id }}"
-                inline_keyboard: []
-              continue_on_error: true
-            - action: telegram_bot.send_message
-              data:
-                chat_id: -1003356011841
-                message: >-
-                  {%- if is_state('lock.intratone_door', 'unlocked') -%}
-                  <b>HA:</b> 🚪 Door opened by {{ trigger.event.data.from_first }}.
-                  {%- else -%}
-                  <b>HA:</b> ❌ The door did NOT open (Intratone unlock failed, the call may have ended). Open it by hand.
-                  {%- endif -%}
-      default:
+    - if: >-
+        {{ chat == -1003356011841 and user in [82389391, 8627259779]
+           and ring > 0 and ring == latest_ring
+           and now().timestamp() - ring <= expiry_s
+           and ring > state_attr('input_datetime.doorbell_approved_ring', 'timestamp') | int(0) }}
+      then:
+        # Spent before the unlock, so a failure below cannot leave the button reusable.
+        - action: input_datetime.set_datetime
+          target:
+            entity_id: input_datetime.doorbell_approved_ring
+          data:
+            timestamp: "{{ ring }}"
+        - action: telegram_bot.answer_callback_query
+          data:
+            callback_query_id: "{{ trigger.event.data.id }}"
+            message: Opening…
+          continue_on_error: true
+        # A failed open raises; the lock only shows "unlocked" (for 3 s) on success.
+        - action: lock.unlock
+          target:
+            entity_id: lock.intratone_door
+          continue_on_error: true
+        - action: telegram_bot.edit_replymarkup
+          data:
+            chat_id: -1003356011841
+            message_id: "{{ trigger.event.data.message.message_id }}"
+            inline_keyboard: []
+          continue_on_error: true
+        - action: telegram_bot.send_message
+          data:
+            chat_id: -1003356011841
+            message: >-
+              {%- if is_state('lock.intratone_door', 'unlocked') -%}
+              <b>HA:</b> 🚪 Door opened by {{ trigger.event.data.from_first }}.
+              {%- else -%}
+              <b>HA:</b> ❌ The door did NOT open (Intratone unlock failed, the call may have ended). Open it by hand.
+              {%- endif -%}
+      else:
         - action: telegram_bot.answer_callback_query
           data:
             callback_query_id: "{{ trigger.event.data.id }}"
