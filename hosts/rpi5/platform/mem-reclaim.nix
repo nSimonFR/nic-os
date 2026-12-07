@@ -43,6 +43,7 @@ in
       "postgresql.service"
       "nginx.service"
       "vaultwarden.service"
+      "home-assistant.service" # a ring is answered within seconds
       "sshd.service"
       "systemd-journald.service"
       # the memory guards themselves, and nix-daemon (psi-oom freezes it)

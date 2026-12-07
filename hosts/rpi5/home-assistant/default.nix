@@ -317,8 +317,17 @@ in
     # hangs that call up when its audio bridge can't spawn `ffmpeg` (libopus out,
     # libx264 for video): without it on PATH no ring ever opens the door.
     path = [ pkgs.ffmpeg-headless ];
-    # Enforced since platform/memory.nix: ~408 MiB RAM+swap measured 2026-12-02.
-    serviceConfig.MemoryMax = "512M";
+    serviceConfig = {
+      # Enforced since platform/memory.nix: ~408 MiB RAM+swap measured 2026-12-02.
+      MemoryMax = "512M";
+      # psi-oom and earlyoom spare adj < 0. HA was SIGKILLed 28 times in 7 days
+      # (2026-12-08): a cold start takes ~3.5 min, and rings, /door and the
+      # REST-set door window are lost meanwhile.
+      OOMScoreAdjust = -500;
+      # Reclaim takes everyone else's pages first; HA sat at 90 MiB RAM and
+      # 320 MiB swap, so every ring waited on swap-in.
+      MemoryLow = "300M";
+    };
   };
 
   # ── ha-linky: native systemd service ──────────────────────────────────
