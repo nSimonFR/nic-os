@@ -760,7 +760,16 @@ in
   services.dbus = {
     enable = true;
     implementation = "broker";
-    packages = [ pkgs.dbus ];
+    packages = [
+      pkgs.dbus
+      # KWallet only activates org.kde.secretservicecompat; Electron apps (the T3 desktop
+      # app's saved environments) ask for org.freedesktop.secrets, so activate ksecretd for it.
+      (pkgs.writeTextDir "share/dbus-1/services/org.freedesktop.secrets.service" ''
+        [D-BUS Service]
+        Name=org.freedesktop.secrets
+        Exec=${pkgs.kdePackages.kwallet}/bin/ksecretd
+      '')
+    ];
   };
 
   hardware.uinput.enable = true;
