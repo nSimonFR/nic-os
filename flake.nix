@@ -478,6 +478,15 @@
                 pytest -q -p no:cacheprovider
                 touch $out
               '';
+          # The Hermes /door plugin (state file and HA resync).
+          door-plugin =
+            pkgs.runCommand "door-plugin-tests"
+              { nativeBuildInputs = [ (pkgs.python3.withPackages (ps: [ ps.pytest ])) ]; }
+              ''
+                cp ${./hosts/rpi5/agents/hermes/plugins/door}/__init__.py ${./hosts/rpi5/agents/hermes/plugins/door}/test_door.py .
+                pytest -q -p no:cacheprovider
+                touch $out
+              '';
           # Hermes cron workspaces that ship a unittest suite.
           hermes-workspaces =
             pkgs.runCommand "hermes-workspace-tests" { nativeBuildInputs = [ pkgs.python3 ]; }

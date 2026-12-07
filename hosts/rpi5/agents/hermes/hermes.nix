@@ -451,7 +451,7 @@ let
     # The retired candidatures-relay plugin (Alfie's group now has its own profile).
     ${pkgs.coreutils}/bin/rm -rf ${hermesHome}/plugins/candidatures-relay
     ${pkgs.coreutils}/bin/mkdir -p ${hermesHome}/plugins/door
-    ${pkgs.rsync}/bin/rsync -aL --checksum --delete --chmod=Du+rwx,Dgo+rx,Fu+rw,Fgo+r \
+    ${pkgs.rsync}/bin/rsync -aL --checksum --delete --exclude=test_door.py --chmod=Du+rwx,Dgo+rx,Fu+rw,Fgo+r \
       "${./plugins/door}/" "${hermesHome}/plugins/door/"
     ${pkgs.coreutils}/bin/rm -rf ${hermesHome}/plugins/calendar-guard
     ${pkgs.coreutils}/bin/mkdir -p ${hermesHome}/plugins/send-guard
