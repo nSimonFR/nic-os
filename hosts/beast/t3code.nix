@@ -115,7 +115,8 @@ in
     '')
   ];
   # Unlock the wallet at the greeter login (was set on lightdm, which beast doesn't use).
-  security.pam.services.greetd.kwallet.enable = true;
+  # greetd's PAM is only `substack login`, so the module goes on login.
+  security.pam.services.login.kwallet.enable = true;
 
   # `t3 pair`, `t3 connect status`, `t3 project …` talk to the running server.
   environment.systemPackages = [
