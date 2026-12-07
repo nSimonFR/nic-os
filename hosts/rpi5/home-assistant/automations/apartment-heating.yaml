@@ -1,59 +1,52 @@
-# Voltalis follows input_select.apartment_mode, only while input_boolean.apartment_heating_control
-# is on (off by default: review the setpoints first, see the PR).
-# Presets only, no temperatures: HA exposes no indoor temperature (current_temperature is null)
-# and the presets' setpoints are not readable from HA.
-# Entering Away/Vacation: rooms on the Voltalis programme (select preset "auto") go to "away".
-# Leaving them: rooms still on "away" go back to the programme. Moves between other modes
-# (Home, Sleeping, Airbnb, Cleaning) touch nothing, nor does turning the gate on mid-Away.
-# Rooms on a manual preset or temperature, or off, are left alone, and so is
+# Voltalis in manual mode, never the programme or presets: a cozy setpoint while someone
+# lives here, a low one while the apartment is Away or Vacation. Edit cozy/low below.
+# Fires only when the mode crosses between the two groups, so a setpoint changed by hand
+# stays until the next crossing. Rooms that are off are left off, and so is
 # climate.bathroom_sdb (towel warmer schedule, automations/towel-warmer.yaml).
 
 - id: apartment_heating
   alias: Apartment heating follows the mode
-  description: Applies the Voltalis away preset while nobody lives in the apartment. Versioned in nic-os.
+  description: Manual cozy or low Voltalis setpoints from the apartment mode. Versioned in nic-os.
   triggers:
     - trigger: state
       entity_id: input_select.apartment_mode
       not_from: [unknown, unavailable]
       not_to: [unknown, unavailable]
   conditions:
-    - condition: state
-      entity_id: input_boolean.apartment_heating_control
-      state: "on"
-    # Only when crossing between the away modes and the others.
-    - "{{ going_away != (trigger.from_state.state in ['Away', 'Vacation']) }}"
+    - "{{ going_low != (trigger.from_state.state in ['Away', 'Vacation']) }}"
   variables:
-    going_away: "{{ trigger.to_state.state in ['Away', 'Vacation'] }}"
+    cozy: 20
+    low: 16
+    going_low: "{{ trigger.to_state.state in ['Away', 'Vacation'] }}"
+    target: "{{ low if going_low else cozy }}"
     rooms:
-      - {name: Salon, climate: climate.living_room_salon, preset: select.living_room_salon_preset}
-      - {name: Cuisine, climate: climate.kitchen_cuisine, preset: select.kitchen_cuisine_preset}
-      - {name: Chambre, climate: climate.bedroom_chambre, preset: select.bedroom_chambre_preset}
-    from_preset: "{{ 'auto' if going_away else 'away' }}"
-    todo: >-
-      {%- set ns = namespace(l=[]) -%}
-      {%- for r in rooms -%}
-        {%- if states(r.preset) == from_preset and states(r.climate) in ['heat', 'auto'] -%}
-          {%- set ns.l = ns.l + [r] -%}
-        {%- endif -%}
-      {%- endfor -%}
-      {{ ns.l }}
+      - {name: Salon, climate: climate.living_room_salon}
+      - {name: Cuisine, climate: climate.kitchen_cuisine}
+      - {name: Chambre, climate: climate.bedroom_chambre}
+    todo: "{{ rooms | rejectattr('climate', 'is_state', 'off') | list }}"
   actions:
     - condition: template
       value_template: "{{ todo | length > 0 }}"
     - repeat:
         for_each: "{{ todo }}"
         sequence:
-          - action: select.select_option
+          - if: "{{ not is_state(repeat.item.climate, 'heat') }}"
+            then:
+              - action: climate.set_hvac_mode
+                target:
+                  entity_id: "{{ repeat.item.climate }}"
+                data:
+                  hvac_mode: heat
+          - action: climate.set_temperature
             target:
-              entity_id: "{{ repeat.item.preset }}"
+              entity_id: "{{ repeat.item.climate }}"
             data:
-              option: "{{ 'away' if going_away else 'auto' }}"
+              temperature: "{{ target }}"
     - action: telegram_bot.send_message
       data:
         chat_id: 82389391
         message: >-
           <b>HA:</b> {{ trigger.to_state.state }}: Voltalis
-          {{ todo | map(attribute='name') | join(', ') }}
-          {{ 'set to the away preset' if going_away else 'back on the programme' }}.
+          {{ todo | map(attribute='name') | join(', ') }} set to {{ target }} °C.
   mode: queued
   max: 5
