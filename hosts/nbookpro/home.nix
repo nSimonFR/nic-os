@@ -17,6 +17,7 @@
     ./rex.nix
     ./beszel-agent.nix
     ./wifivault.nix
+    ./symbolic-hotkeys.nix
   ];
 
   home = {

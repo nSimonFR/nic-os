@@ -4,12 +4,9 @@ let
     inherit (pkgs.stdenv.hostPlatform) system;
     config.allowUnfree = true;
   };
-  # macOS 27 changed Dock internals used by the scripting addition (#2822), and
-  # upstream's payload still refuses macOS 27. AhsanFazal's fork (a small,
-  # SA-focused diff; macOS 27.2 offsets and space moves) is the one cited as
-  # working in that issue; the bassepeder fork pinned before is gone (404).
-  # Back to the plain package once upstream's SA accepts macOS 27.
-  # https://github.com/asmvik/yabai/issues/2822
+  # Pinned to AhsanFazal's fork for its macOS 27 scripting-addition fixes
+  # (https://github.com/asmvik/yabai/issues/2822). The addition is off now, so the
+  # plain package may do: switch once it is checked on macOS 27.
   package = unstablePkgs.yabai.overrideAttrs {
     src = unstablePkgs.fetchFromGitHub {
       owner = "AhsanFazal";
@@ -23,7 +20,8 @@ in
 {
   enable = true;
   inherit package;
-  enableScriptingAddition = true;
+  # Off: it needs SIP partly disabled, which the work Mac keeps on.
+  enableScriptingAddition = false;
   config = {
     layout = "stack";
     window_border = "on";
@@ -37,7 +35,6 @@ in
     #window_placement = "second_child";
     #window_opacity = "off";
     #window_topmost = "on";
-    window_shadow = "float";
     #window_origin_display = "focused";
     #active_window_opacity = "1.0";
     #normal_window_opacity = "1.0";
@@ -53,13 +50,5 @@ in
     #window_gap = 10;
     #external_bar = "all:0:0";
   };
-  # The scripting addition lives inside Dock and dies with it, and a rebuild
-  # restarts Dock (dock defaults) after the yabai-sa daemon has loaded it.
-  # Reload it when yabai starts and on every Dock restart; the full store path
-  # matches the module's NOPASSWD sudoers rule.
-  extraConfig = ''
-    yabai -m signal --add event=dock_did_restart action="sudo ${package}/bin/yabai --load-sa"
-    sudo ${package}/bin/yabai --load-sa
-  ''
-  + builtins.readFile ../dotfiles/yabairc;
+  extraConfig = builtins.readFile ../dotfiles/yabairc;
 }
