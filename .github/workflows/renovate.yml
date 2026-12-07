@@ -30,12 +30,12 @@ jobs:
     steps:
       - uses: DeterminateSystems/nix-installer-action@v23
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
 
       - id: app
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@v3
         with:
           app-id: ${{ secrets.RENOVATE_APP_ID }}
           private-key: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
@@ -52,7 +52,7 @@ jobs:
       - name: Run Renovate
         env:
           # renovate: datasource=npm depName=renovate
-          RENOVATE_VERSION: 44.264.1
+          RENOVATE_VERSION: 45.17.1
           RENOVATE_TOKEN: ${{ steps.app.outputs.token }}
           RENOVATE_PLATFORM: github
           RENOVATE_REPOSITORIES: ${{ github.repository }}

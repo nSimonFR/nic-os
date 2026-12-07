@@ -39,7 +39,7 @@ permissions:
 jobs:
   eval:
     name: eval ${{ matrix.host }}
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-26.04-arm
     strategy:
       # One broken host should still report on the other two — the usual reason
       # a config breaks is a shared module, and knowing whether it took all
@@ -69,7 +69,7 @@ jobs:
     # Pi only ever downloads. PRs only: on main, deploy-rpi5 builds and pushes the
     # whole system. Fails only if a build fails or outruns the timeout.
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-26.04-arm
     # The 6h job cap minus headroom. nodejs/V8 is the known worst case.
     timeout-minutes: 345
     # Job-level so the push step's `if` can see it; empty on fork PRs.
@@ -82,7 +82,7 @@ jobs:
       - uses: DeterminateSystems/nix-installer-action@v23
       # Adds nsimon-nicos as a substituter, so paths already pushed read as
       # fetched below and are not rebuilt. Pushing is the explicit step at the end.
-      - uses: cachix/cachix-action@v17
+      - uses: cachix/cachix-action@v18
         with:
           name: nsimon-nicos
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
