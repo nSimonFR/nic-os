@@ -6,17 +6,23 @@ future and reports a failed unlock; the window closes itself once the door has o
 (the lock changed after the arming); ``door_auto_open_shutdown`` warns when an HA
 restart closes an open window (a REST-set state is not restored). Both are in
 hosts/rpi5/home-assistant/automations/door.yaml.
+The window is also kept in a file here: HA is killed by psi-oom now and then, and a
+thread re-pushes it once HA is back (resync_loop). A ring while HA is down still fails.
 Nico's DM and the group with Alfie only; « Alfie Postule ! » (her job-search group) stays out.
 """
 
 from __future__ import annotations
 
+import fcntl
 import json
 import logging
 import os
 import re
+import threading
+import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 logger = logging.getLogger("hermes_plugins.door")
 
@@ -151,6 +157,82 @@ def _window_open(opener, until: datetime, now: datetime) -> bool:
         return until > now
 
 
+STATE = (
+    Path(os.environ.get("HERMES_HOME", Path.home() / ".hermes")) / "door-window.json"
+)
+LOCK = STATE.with_suffix(".lock")
+RESYNC_SEC = 30
+
+
+def _save_window(until: datetime, chat_id: str) -> None:
+    STATE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = STATE.with_suffix(".tmp")
+    tmp.write_text(json.dumps({"until": until.isoformat(), "chat_id": chat_id}))
+    tmp.replace(STATE)
+
+
+def _clear_window() -> None:
+    STATE.unlink(missing_ok=True)
+
+
+def _load_window() -> tuple[datetime, str] | None:
+    try:
+        data = json.loads(STATE.read_text())
+        return datetime.fromisoformat(data["until"]), str(data.get("chat_id", ""))
+    except (OSError, ValueError, KeyError):
+        return None
+
+
+def _sensor_missing(opener) -> bool:
+    """True when HA has no window: 404 (restarted) or "unknown". Other errors raise."""
+    try:
+        state = _ha("GET", f"/api/states/{SENSOR}", opener=opener)["state"]
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return True
+        raise
+    return state in ("unknown", "unavailable")
+
+
+def resync(opener=urllib.request.urlopen, now: datetime | None = None) -> str:
+    """Re-arm HA from the file when its sensor is gone (HA restarted).
+
+    Returns what it did: "", "expired", "used" (the door opened: window closed) or "pushed".
+    """
+    now = now or datetime.now(timezone.utc)
+    saved = _load_window()
+    if saved is None:
+        return ""
+    until, chat_id = saved
+    if until <= now:
+        _clear_window()
+        return "expired"
+    if _sensor_missing(opener):
+        _set_until(until, opener, chat_id)
+        return "pushed"
+    if not _window_open(opener, until, now):
+        _clear_window()
+        return "used"
+    return ""
+
+
+def resync_loop(opener=urllib.request.urlopen) -> None:
+    """Every RESYNC_SEC; the flock lets only one Hermes process work per tick."""
+    stop = threading.Event()
+    while not stop.wait(RESYNC_SEC):
+        try:
+            with open(LOCK, "w") as lock:
+                try:
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except OSError:
+                    continue
+                done = resync(opener)
+                if done == "pushed":
+                    logger.warning("door: HA lost the window, pushed it again")
+        except Exception:  # noqa: BLE001 — HA is down or starved: try again next tick
+            logger.debug("door: resync failed", exc_info=True)
+
+
 def _health_warning(opener) -> str:
     """ "" when healthy; otherwise one ⚠️ line per problem, prefixed by a newline."""
     try:
@@ -196,6 +278,7 @@ def handle(raw_args: str, source=None, now=None, opener=urllib.request.urlopen) 
             )
             return f"🔒 Auto-open is off{closed}.{_health_warning(opener)}"
         if arg in ("off", "stop", "cancel", "close"):
+            _clear_window()
             _set_until(None, opener)
             return "🔒 Auto-open off."
         if arg == "on" or arg.startswith("on "):
@@ -205,6 +288,7 @@ def handle(raw_args: str, source=None, now=None, opener=urllib.request.urlopen) 
             return "Usage: /door [on] [30m|2h|1h30m|off|status] — default 30m."
         dur = min(dur, MAX)
         until = now + dur
+        _save_window(until, str(source.chat_id))
         _set_until(until, opener, str(source.chat_id))
         return (
             f"🚪 Auto-open ON until {_hhmm(until)}: the next ring opens the hall door, then the window closes. /door off to cancel."
@@ -216,6 +300,7 @@ def handle(raw_args: str, source=None, now=None, opener=urllib.request.urlopen) 
 
 
 def register(ctx):
+    threading.Thread(target=resync_loop, name="door-resync", daemon=True).start()
     ctx.register_command(
         "door",
         handle,

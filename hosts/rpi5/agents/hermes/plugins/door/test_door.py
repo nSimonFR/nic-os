@@ -1,0 +1,111 @@
+import importlib.util
+import io
+import json
+import urllib.error
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import pytest
+
+spec = importlib.util.spec_from_file_location(
+    "door", Path(__file__).parent / "__init__.py"
+)
+door = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(door)
+
+NOW = datetime(2026, 12, 8, 0, 0, tzinfo=timezone.utc)
+
+
+class Resp(io.BytesIO):
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+class FakeHA:
+    """sensor: None = 404, else its state; template: answer of the WINDOW_OPEN template."""
+
+    def __init__(self, sensor=None, template="true", fail=None):
+        self.sensor, self.template, self.fail, self.posts = sensor, template, fail, []
+
+    def __call__(self, req, timeout=0):
+        if self.fail:
+            raise self.fail
+        url = req.full_url
+        if url.endswith("/api/template"):
+            return Resp(self.template.encode())
+        if req.method == "POST":
+            self.posts.append(json.loads(req.data))
+            self.sensor = self.posts[-1]["state"]
+            return Resp(b"{}")
+        if self.sensor is None:
+            raise urllib.error.HTTPError(url, 404, "nf", {}, None)
+        return Resp(json.dumps({"state": self.sensor}).encode())
+
+
+@pytest.fixture(autouse=True)
+def state_file(tmp_path, monkeypatch):
+    monkeypatch.setattr(door, "STATE", tmp_path / "door-window.json")
+
+
+def test_arm_writes_file_and_sensor():
+    ha = FakeHA()
+    src = type("S", (), {"chat_id": "82389391"})()
+    door.handle("30m", src, now=NOW, opener=ha)
+    until, chat = door._load_window()
+    assert until == NOW + timedelta(minutes=30) and chat == "82389391"
+    assert ha.posts[0]["attributes"]["chat_id"] == "82389391"
+
+
+def test_off_clears_file():
+    door._save_window(NOW + timedelta(minutes=5), "1")
+    src = type("S", (), {"chat_id": "82389391"})()
+    door.handle("off", src, now=NOW, opener=FakeHA(sensor="x"))
+    assert door._load_window() is None
+
+
+def test_resync_pushes_when_ha_lost_the_sensor():
+    door._save_window(NOW + timedelta(minutes=20), "-100")
+    ha = FakeHA(sensor=None)
+    assert door.resync(ha, NOW) == "pushed"
+    assert ha.posts[0]["state"] == (NOW + timedelta(minutes=20)).isoformat()
+    assert ha.posts[0]["attributes"]["chat_id"] == "-100"
+
+
+def test_resync_leaves_a_live_window_alone():
+    until = NOW + timedelta(minutes=20)
+    door._save_window(until, "1")
+    ha = FakeHA(sensor=until.isoformat(), template="true")
+    assert door.resync(ha, NOW) == ""
+    assert ha.posts == [] and door._load_window() is not None
+
+
+def test_resync_forgets_a_window_the_door_used():
+    until = NOW + timedelta(minutes=20)
+    door._save_window(until, "1")
+    ha = FakeHA(sensor=until.isoformat(), template="false")
+    assert door.resync(ha, NOW) == "used"
+    assert door._load_window() is None
+
+
+def test_resync_forgets_an_expired_window():
+    door._save_window(NOW - timedelta(minutes=1), "1")
+    assert door.resync(FakeHA(), NOW) == "expired"
+    assert door._load_window() is None
+
+
+def test_resync_does_not_rearm_when_ha_is_only_slow():
+    # A timeout on the GET must not look like a missing sensor: re-pushing would
+    # reopen a window the door already used.
+    door._save_window(NOW + timedelta(minutes=20), "1")
+    ha = FakeHA(fail=TimeoutError("timed out"))
+    with pytest.raises(TimeoutError):
+        door.resync(ha, NOW)
+    assert ha.posts == []
+
+
+def test_resync_without_file_does_nothing():
+    ha = FakeHA()
+    assert door.resync(ha, NOW) == "" and ha.posts == []
