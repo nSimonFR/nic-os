@@ -69,7 +69,6 @@ in
     ./beszel-agent.nix
     ./immich-ml.nix # native GPU-accelerated Immich machine-learning (CLIP) for the rpi5
     ./t3code.nix # T3 Connect node (stock upstream t3, linux-x64)
-    ./open-webui.nix # ChatGPT-style chat UI over ollama + the gate, tailnet HTTPS
   ];
 
   boot = {
@@ -292,6 +291,13 @@ in
     dmenu
     rofi # app launcher (SUPER+Space) for alfie — same one nsimon gets via home-manager
     inputs.zen-browser.packages.${pkgs.stdenv.hostPlatform.system}.twilight # zen browser for alfie (nsimon's comes from home-manager)
+    (makeDesktopItem {
+      name = "chatgpt-web";
+      desktopName = "ChatGPT";
+      exec = "${lib.getExe chromium} --app=https://chatgpt.com/";
+      icon = "web-browser";
+      categories = [ "Network" ];
+    })
     feh
     gamescope
     regreet
