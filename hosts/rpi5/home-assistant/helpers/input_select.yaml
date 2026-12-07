@@ -1,0 +1,11 @@
+# Manual choice; Auto lets automations/apartment-mode.yaml decide from presence.
+apartment_mode_override:
+  name: Apartment mode override
+  icon: mdi:home-switch
+  options: [Auto, Home, Away, Sleeping, Vacation, Airbnb, Cleaning]
+
+# The effective mode. Written only by automations/apartment-mode.yaml.
+apartment_mode:
+  name: Apartment mode
+  icon: mdi:home-heart
+  options: [Home, Away, Sleeping, Vacation, Airbnb, Cleaning]

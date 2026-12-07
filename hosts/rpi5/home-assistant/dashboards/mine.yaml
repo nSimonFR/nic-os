@@ -159,6 +159,12 @@ views:
         - entity: input_datetime.sdb_next_wake
           name: Next alarm
       - type: entities
+        title: Apartment
+        entities:
+        - input_select.apartment_mode_override
+        - input_select.apartment_mode
+        - input_boolean.apartment_heating_control
+      - type: entities
         entities:
         - select.program
       - type: entities

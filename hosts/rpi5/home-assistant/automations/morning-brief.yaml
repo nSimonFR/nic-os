@@ -1,0 +1,82 @@
+# Morning brief to Nico's Telegram, 5 min before input_datetime.sdb_next_wake (the iPhone
+# alarm, set by the Shortcut described in helpers/input_datetime.yaml).
+# Once per wake time: input_datetime.morning_brief_sent_for holds the wake it was sent for.
+# A wake moved to another time is a new wake time and gets its own brief once it is within
+# 5 min (the state trigger re-checks on every change). Everything compares epoch
+# timestamps, so the date and midnight need no special case. The start trigger covers a
+# restart inside the window.
+# No indoor temperature exists in HA: the bathroom line gives the heater state and setpoint only.
+# No calendar entity exists in HA, so no calendar line. Keys/backpack: NSI-127, not here.
+
+- id: morning_brief
+  alias: Morning brief
+  description: Sends the short morning brief 5 minutes before the next alarm. Versioned in nic-os.
+  triggers:
+    - trigger: template
+      value_template: >-
+        {%- set wake = state_attr('input_datetime.sdb_next_wake', 'timestamp') -%}
+        {{ wake is number and wake - 300 <= now().timestamp() < wake }}
+    - trigger: state
+      entity_id: input_datetime.sdb_next_wake
+    - trigger: homeassistant
+      event: start
+  conditions:
+    - condition: template
+      value_template: >-
+        {%- set wake = state_attr('input_datetime.sdb_next_wake', 'timestamp') -%}
+        {{ wake is number and wake - 300 <= now().timestamp() < wake
+           and (state_attr('input_datetime.morning_brief_sent_for', 'timestamp') | int(0)) != (wake | int) }}
+  variables:
+    wake: "{{ state_attr('input_datetime.sdb_next_wake', 'timestamp') }}"
+  actions:
+    # At most once: spent before anything can fail.
+    - action: input_datetime.set_datetime
+      target:
+        entity_id: input_datetime.morning_brief_sent_for
+      data:
+        timestamp: "{{ wake | int }}"
+    - action: weather.get_forecasts
+      target:
+        entity_id: weather.forecast_home
+      data:
+        type: hourly
+      response_variable: fc
+      continue_on_error: true
+    - variables:
+        hours: "{{ ((fc['weather.forecast_home'].forecast if fc is defined else none) or [])[:12] }}"
+        battery: "{{ states('sensor.nphone_battery_level') | int(100) }}"
+        lines: >-
+          {%- set ns = namespace(l=[]) -%}
+          {%- if hours | length > 0 -%}
+            {%- set temps = hours | map(attribute='temperature') | list -%}
+            {%- set rain = hours | map(attribute='precipitation') | map('float', 0) | sum -%}
+            {%- set wet = hours | map(attribute='precipitation') | map('float', 0) | select('ge', 0.2) | list | length -%}
+            {%- set wind = hours | map(attribute='wind_speed') | map('float', 0) | max -%}
+            {%- set ns.l = ns.l + ['Next 12 h: ' ~ (temps | min | round(0) | int) ~ ' to ' ~ (temps | max | round(0) | int) ~ ' °C'] -%}
+            {%- if rain >= 1 or wet >= 2 -%}
+              {%- set ns.l = ns.l + ['Rain expected, about ' ~ (rain | round(1)) ~ ' mm'] -%}
+            {%- endif -%}
+            {%- if rain >= 1 or wet >= 2 -%}
+              {%- set ns.l = ns.l + ['Cycling: wet roads'] -%}
+            {%- elif temps | min <= 1 -%}
+              {%- set ns.l = ns.l + ['Cycling: possible ice'] -%}
+            {%- elif wind >= 30 -%}
+              {%- set ns.l = ns.l + ['Cycling: strong wind'] -%}
+            {%- endif -%}
+          {%- endif -%}
+          {%- if is_state('climate.bathroom_sdb', 'heat') -%}
+            {%- set ns.l = ns.l + ['Bathroom heater on, setpoint ' ~ (state_attr('climate.bathroom_sdb', 'temperature') | round(0) | int) ~ ' °C'] -%}
+          {%- elif is_state('climate.bathroom_sdb', 'off') -%}
+            {%- set ns.l = ns.l + ['Bathroom heater is off'] -%}
+          {%- endif -%}
+          {%- if battery < 20 and not is_state('sensor.nphone_battery_state', 'Charging') -%}
+            {%- set ns.l = ns.l + ['Phone battery ' ~ battery ~ ' %'] -%}
+          {%- endif -%}
+          {{ ns.l }}
+    - condition: template
+      value_template: "{{ lines | length > 0 }}"
+    - action: telegram_bot.send_message
+      data:
+        chat_id: 82389391
+        message: "<b>HA:</b> ☀️ Good morning\n{{ lines | join('\n') }}"
+  mode: single

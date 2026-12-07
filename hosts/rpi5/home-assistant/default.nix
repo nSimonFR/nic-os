@@ -60,6 +60,16 @@ let
     input_datetime: !include helpers-nic-os/input_datetime.yaml
   '';
 
+  # Second helpers block, kept apart so the already-deployed `helpers` marker above
+  # stays valid: apartment mode, heating gate and the health alert's memory.
+  helpersApartmentInclude = pkgs.writeText "nic-os-helpers-apartment.yaml" ''
+
+    # nic-os-managed: helpers-apartment
+    input_select: !include helpers-nic-os/input_select.yaml
+    input_boolean: !include helpers-nic-os/input_boolean.yaml
+    input_text: !include helpers-nic-os/input_text.yaml
+  '';
+
   # Drops the migrated `http:` mapping: its indented settings go, top-level
   # comments (e.g. the next block's marker) are kept, and the skip ends at the
   # next top-level key.
@@ -232,6 +242,15 @@ in
       fi
     fi
 
+    if [ -e "$cfg" ] && ! grep -q 'nic-os-managed: helpers-apartment' "$cfg"; then
+      if grep -Eq '^(input_select|input_boolean|input_text):' "$cfg"; then
+        echo "hass: existing input_select/input_boolean/input_text key in configuration.yaml; skipping managed helpers-apartment block" >&2
+      else
+        cat ${helpersApartmentInclude} >> "$cfg"
+        chown hass:hass "$cfg"
+      fi
+    fi
+
     # HA migrated the YAML `http:` block (loopback bind, X-Forwarded-For from
     # 127.0.0.1) into its UI storage and ignores it; it stops loading in 2027.2.
     # Drop the block, up to the next top-level key.
@@ -271,7 +290,10 @@ in
     environment.MALLOC_ARENA_MAX = "2";
     # HA reads configuration.yaml only at start; the activation script appends
     # the auth_oidc block, so restart when it changes.
-    restartTriggers = [ oidcInclude ];
+    restartTriggers = [
+      oidcInclude
+      helpersApartmentInclude
+    ];
     # Intratone opens the door with a SIP MESSAGE inside the ring's call, and it
     # hangs that call up when its audio bridge can't spawn `ffmpeg` (libopus out,
     # libx264 for video): without it on PATH no ring ever opens the door.

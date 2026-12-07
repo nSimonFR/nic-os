@@ -1,0 +1,65 @@
+# One grouped Telegram alert (Nico's DM) for Intratone and Voltalis problems, polled every 5 min.
+# A problem counts once it has lasted 15 min (Voltalis connection_status shows "unknown"
+# for a few seconds several times a day: unknown is ignored, only nok/comm_error/unavailable count).
+# input_text.health_alert_state holds the set already reported: a message goes out only when
+# the set changes and the last one is over 30 min old; an empty set after a non-empty one sends
+# one recovery summary. Confirmed = the device says so; unverified = the entity went unavailable,
+# so the state of the device is not known.
+# Backups are NOT checked here: backup-freshness.service (backup-freshness.sh, 26 h) and
+# systemd-failed-alert already page Nico's Telegram from the host.
+
+- id: health_alerts
+  alias: Intratone and Voltalis health
+  description: Grouped, debounced alert on Intratone and Voltalis problems, with one recovery summary. Versioned in nic-os.
+  triggers:
+    - trigger: time_pattern
+      minutes: "/5"
+  variables:
+    min_age: 900
+    cooldown: 1800
+    problems: >-
+      {%- set ns = namespace(l=[]) -%}
+      {%- set ip = states.binary_sensor.intratone_push_channel_connected -%}
+      {%- if ip is not none and (now() - ip.last_changed).total_seconds() >= min_age -%}
+        {%- if ip.state == 'off' -%}
+          {%- set ns.l = ns.l + ['Intratone: push channel disconnected, rings are not delivered'] -%}
+        {%- elif ip.state == 'unavailable' -%}
+          {%- set ns.l = ns.l + ['Intratone: push channel status unverified (unavailable)'] -%}
+        {%- endif -%}
+      {%- endif -%}
+      {%- set lk = states.lock.intratone_door -%}
+      {%- if lk is not none and lk.state == 'unavailable' and (now() - lk.last_changed).total_seconds() >= min_age -%}
+        {%- set ns.l = ns.l + ['Intratone: door lock unverified (unavailable)'] -%}
+      {%- endif -%}
+      {%- for s in states.sensor if s.entity_id.endswith('_connection_status') and (now() - s.last_changed).total_seconds() >= min_age -%}
+        {%- if s.state in ['nok', 'comm_error'] -%}
+          {%- set ns.l = ns.l + ['Voltalis: ' ~ s.name ~ ' not connected (' ~ s.state ~ ')'] -%}
+        {%- elif s.state == 'unavailable' -%}
+          {%- set ns.l = ns.l + ['Voltalis: ' ~ s.name ~ ' status unverified (unavailable)'] -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {{ ns.l | sort }}
+    signature: "{{ (problems | join(' | '))[:255] }}"
+    previous: "{{ states('input_text.health_alert_state') | replace('unknown', '') }}"
+  conditions:
+    - condition: template
+      value_template: >-
+        {{ signature != previous
+           and (now() - states.input_text.health_alert_state.last_changed).total_seconds() >= cooldown }}
+  actions:
+    - action: telegram_bot.send_message
+      data:
+        chat_id: 82389391
+        message: >-
+          {%- if problems | length == 0 -%}
+          <b>HA:</b> ✅ Recovered: {{ previous }}
+          {%- else -%}
+          <b>HA:</b> ⚠️ Health
+          {{ problems | join('\n') }}
+          {%- endif -%}
+    - action: input_text.set_value
+      target:
+        entity_id: input_text.health_alert_state
+      data:
+        value: "{{ signature }}"
+  mode: single
