@@ -1,6 +1,8 @@
 # Bathroom (SDB) towel warmer, Voltalis climate.bathroom_sdb. Heats from 30 min
 # before input_datetime.sdb_next_wake (the next iPhone alarm) to 1 h 45 after it.
 # Workdays with no alarm synced for today keep the old 07:00 → 09:15 window.
+# Skipped while input_select.apartment_mode is Away or Vacation; going Away or Vacation
+# during a warmup cuts it short. A return to Home does not restart a missed warmup.
 # Ids match the former UI automations, so entity_ids and their on/off state carry over.
 
 - id: automation.sdb_towel_warmup_start
@@ -19,6 +21,11 @@
       at: "07:00:00"
       weekday: [mon, tue, wed, thu, fri]
   conditions:
+    - condition: not
+      conditions:
+        - condition: state
+          entity_id: input_select.apartment_mode
+          state: [Away, Vacation]
     - condition: template
       value_template: >-
         {%- set wake = state_attr('input_datetime.sdb_next_wake', 'timestamp') -%}
@@ -59,6 +66,10 @@
       id: fallback
       at: "09:15:00"
       weekday: [mon, tue, wed, thu, fri]
+    - trigger: state
+      id: away
+      entity_id: input_select.apartment_mode
+      to: [Away, Vacation]
   conditions:
     - condition: state
       entity_id: climate.bathroom_sdb
@@ -66,7 +77,7 @@
     - condition: template
       value_template: >-
         {%- set wake = state_attr('input_datetime.sdb_next_wake', 'timestamp') -%}
-        {{ trigger.id == 'alarm' or wake is not number
+        {{ trigger.id in ['alarm', 'away'] or wake is not number
            or wake | timestamp_custom('%Y-%m-%d') != now().strftime('%Y-%m-%d') }}
   actions:
     - action: climate.set_hvac_mode
@@ -76,5 +87,7 @@
         hvac_mode: "off"
     - action: telegram_bot.send_message
       data:
-        message: <b>HA:</b> SDB towel warmup stopped
+        message: >-
+          <b>HA:</b> SDB towel warmup stopped
+          {%- if trigger.id == 'away' %} ({{ trigger.to_state.state }}){% endif %}
   mode: single
