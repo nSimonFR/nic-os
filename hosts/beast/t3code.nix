@@ -1,8 +1,8 @@
 # hosts/beast/t3code.nix
 #
 # T3 Code server on beast, a second T3 Connect node beside the rpi5's
-# (hosts/rpi5/agents/t3code.nix): a cloudflared tunnel to 127.0.0.1:3773, nothing
-# exposed on the tailnet. Stock upstream `t3` (pkgs/agents/t3code.nix, linux-x64),
+# (hosts/rpi5/agents/t3code.nix): a cloudflared tunnel to 127.0.0.1:3773, plus
+# https://beast.<tailnet>, which the rpi5's link tries before the relay. Stock upstream `t3` (pkgs/agents/t3code.nix, linux-x64),
 # without the nSimonFR-ai fork's changes.
 #
 # beast is off unless woken: `beast-wake` from the rpi5 (ADR 0012). Its
@@ -99,6 +99,9 @@ in
     });
   '';
 
+  # T3's own `tailscale serve` (T3CODE_TAILSCALE_SERVE) needs an operator.
+  services.tailscale.extraSetFlags = [ "--operator=${username}" ];
+
   systemd.services.t3code = {
     description = "T3 Code server (T3 Connect host)";
     after = [ "network-online.target" ];
@@ -146,6 +149,7 @@ in
 
       Environment = [
         "HOME=${homeDir}"
+        "T3CODE_TAILSCALE_SERVE=1"
         "SHELL=${pkgs.zsh}/bin/zsh"
         # Otherwise T3 Connect downloads its own cloudflared into ~/.t3.
         "T3CODE_CLOUDFLARED_PATH=${cloudflared}/bin/cloudflared"
