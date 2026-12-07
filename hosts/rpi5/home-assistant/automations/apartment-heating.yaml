@@ -1,32 +1,40 @@
-# Voltalis in manual mode, never the programme or presets: a cozy setpoint while someone
-# lives here, a low one while the apartment is Away or Vacation. Edit cozy/low below.
-# Fires only when the mode crosses between the two groups, so a setpoint changed by hand
-# stays until the next crossing. Rooms that are off are left off, and so is
+# Voltalis in manual mode, never the programme or presets: input_number.apartment_temp_home
+# while someone lives here, input_number.apartment_temp_away while the apartment is Away or
+# Vacation. Editing a setpoint applies it at once if its group is the current one.
+# Otherwise it fires only when the mode crosses between the two groups, so a setpoint changed
+# by hand stays until then. Rooms that are off stay off, and so is
 # climate.bathroom_sdb (towel warmer schedule, automations/towel-warmer.yaml).
 
 - id: apartment_heating
   alias: Apartment heating follows the mode
-  description: Manual cozy or low Voltalis setpoints from the apartment mode. Versioned in nic-os.
+  description: Manual Home/Away Voltalis setpoints from the apartment mode. Versioned in nic-os.
   triggers:
     - trigger: state
+      id: mode
       entity_id: input_select.apartment_mode
       not_from: [unknown, unavailable]
       not_to: [unknown, unavailable]
-  conditions:
-    - "{{ going_low != (trigger.from_state.state in ['Away', 'Vacation']) }}"
+    - trigger: state
+      id: setpoint
+      entity_id: [input_number.apartment_temp_home, input_number.apartment_temp_away]
+      not_from: [unknown, unavailable]
+      not_to: [unknown, unavailable]
   variables:
-    cozy: 20
-    low: 16
-    going_low: "{{ trigger.to_state.state in ['Away', 'Vacation'] }}"
-    target: "{{ low if going_low else cozy }}"
+    mode: "{{ states('input_select.apartment_mode') }}"
+    going_low: "{{ mode in ['Away', 'Vacation'] }}"
+    target: "{{ states('input_number.apartment_temp_away' if going_low else 'input_number.apartment_temp_home') | float(none) }}"
     rooms:
       - {name: Salon, climate: climate.living_room_salon}
       - {name: Cuisine, climate: climate.kitchen_cuisine}
       - {name: Chambre, climate: climate.bedroom_chambre}
     todo: "{{ rooms | rejectattr('climate', 'is_state', 'off') | list }}"
+  conditions:
+    - "{{ target is not none and mode not in ['unknown', 'unavailable'] }}"
+    # A mode move inside one group changes nothing; a setpoint edit only counts for the current group.
+    - "{{ trigger.id == 'setpoint' and (trigger.entity_id == 'input_number.apartment_temp_away') == going_low
+          or trigger.id == 'mode' and going_low != (trigger.from_state.state in ['Away', 'Vacation']) }}"
+    - "{{ todo | length > 0 }}"
   actions:
-    - condition: template
-      value_template: "{{ todo | length > 0 }}"
     - repeat:
         for_each: "{{ todo }}"
         sequence:
@@ -46,7 +54,7 @@
       data:
         chat_id: 82389391
         message: >-
-          <b>HA:</b> {{ trigger.to_state.state }}: Voltalis
+          <b>HA:</b> {{ mode }}: Voltalis
           {{ todo | map(attribute='name') | join(', ') }} set to {{ target }} °C.
   mode: queued
   max: 5

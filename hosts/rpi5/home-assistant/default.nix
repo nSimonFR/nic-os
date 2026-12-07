@@ -70,6 +70,13 @@ let
     input_text: !include helpers-nic-os/input_text.yaml
   '';
 
+  # Third helpers block (same reason): the Voltalis setpoints of apartment-heating.yaml.
+  helpersTemperatureInclude = pkgs.writeText "nic-os-helpers-temperature.yaml" ''
+
+    # nic-os-managed: helpers-temperature
+    input_number: !include helpers-nic-os/input_number.yaml
+  '';
+
   # Drops the migrated `http:` mapping: its indented settings go, top-level
   # comments (e.g. the next block's marker) are kept, and the skip ends at the
   # next top-level key.
@@ -251,6 +258,15 @@ in
       fi
     fi
 
+    if [ -e "$cfg" ] && ! grep -q 'nic-os-managed: helpers-temperature' "$cfg"; then
+      if grep -Eq '^input_number:' "$cfg"; then
+        echo "hass: existing 'input_number:' key in configuration.yaml; skipping managed helpers-temperature block" >&2
+      else
+        cat ${helpersTemperatureInclude} >> "$cfg"
+        chown hass:hass "$cfg"
+      fi
+    fi
+
     # HA migrated the YAML `http:` block (loopback bind, X-Forwarded-For from
     # 127.0.0.1) into its UI storage and ignores it; it stops loading in 2027.2.
     # Drop the block, up to the next top-level key.
@@ -293,6 +309,7 @@ in
     restartTriggers = [
       oidcInclude
       helpersApartmentInclude
+      helpersTemperatureInclude
       ./automations
       ./helpers
     ];
