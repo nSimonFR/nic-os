@@ -109,8 +109,13 @@ jobs:
           OUT: ${{ steps.eval.outputs.out }}
         run: cachix push nsimon-nicos "$OUT"
 
+      # A Pi reboot mid-activation leaves the agent's result unreported and the
+      # step would wait for the 180 min job timeout, with every later deploy queued
+      # behind it. Failing here writes no marker, so the next run activates again.
+      # The Pi downloads the closure from Cachix inside this step, hence the margin.
       - name: Activate
         if: steps.plan.outputs.activate == 'true'
+        timeout-minutes: 45
         env:
           CACHIX_ACTIVATE_TOKEN: ${{ secrets.CACHIX_ACTIVATE_TOKEN }}
           OUT: ${{ steps.eval.outputs.out }}
