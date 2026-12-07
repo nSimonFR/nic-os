@@ -15,6 +15,16 @@
 #   sudo systemctl restart t3code
 # Agent CLIs (claude, codex) need their own login on beast too.
 #
+# One server per machine: this unit. The desktop app (t3code-desktop, launcher
+# "T3 Code") is only a client of it. Its own embedded server would be a second
+# "BeAsT" with its own threads, and it can't share ~/.t3 with this one (one server
+# per T3 home), so the app keeps its UI state in ~/.t3-gui with its local
+# environment turned off, and connects to this server like the Mac does. Pair it
+# once by hand, in the graphical session (the app saves the link in KWallet):
+#   xdg-open "$(t3 pair --label 'beast desktop app' | sed -n 's/^App link: //p')"
+# then Confirm in the app. Revoking one of the app's sessions (`t3 auth session
+# revoke`) revokes all of them: pair again after.
+#
 # Like the rpi5's server, it runs behind the Pi's Agent Vault: keys saved in T3
 # (Linear: `__linear_key__`) and the ones sessions use are placeholders, swapped
 # for the real value on the Pi. The env is fetched over ssh at each start
@@ -78,6 +88,35 @@ let
   };
 in
 {
+  home-manager.users.${username} =
+    { lib, ... }:
+    {
+      home.packages = [ pkgs.t3code-desktop ];
+      # The app reads this at startup and keeps unknown keys when it saves window
+      # bounds; same switch as Settings > Environments > Local environment.
+      home.activation.t3codeDesktopRemoteOnly = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+        f="$HOME/.t3-gui/userdata/desktop-settings.json"
+        run mkdir -p "$(dirname "$f")"
+        [ -s "$f" ] || echo '{}' > "$f"
+        tmp="$(mktemp)"
+        ${pkgs.jq}/bin/jq '.localEnvironmentEnabled = false' "$f" > "$tmp" && run mv "$tmp" "$f"
+      '';
+    };
+
+  # The app's saved environments need Electron safeStorage, i.e. a Secret Service
+  # (the package passes --password-store=gnome-libsecret: on Hyprland Electron
+  # would fall back to plain text and refuse to save). KWallet's ksecretd provides
+  # one, but its D-Bus activation is only under org.kde.secretservicecompat.
+  services.dbus.packages = [
+    (pkgs.writeTextDir "share/dbus-1/services/org.freedesktop.secrets.service" ''
+      [D-BUS Service]
+      Name=org.freedesktop.secrets
+      Exec=${pkgs.kdePackages.kwallet}/bin/ksecretd
+    '')
+  ];
+  # Unlock the wallet at the greeter login (was set on lightdm, which beast doesn't use).
+  security.pam.services.greetd.kwallet.enable = true;
+
   # `t3 pair`, `t3 connect status`, `t3 project …` talk to the running server.
   environment.systemPackages = [
     t3code

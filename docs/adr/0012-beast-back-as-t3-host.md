@@ -18,6 +18,9 @@ It had been left on around the clock to keep that server reachable.
 - A live T3 thread counts as "in use" for the auto-poweroff guard and
   `beast-idle-alert` (`t3-live-threads`), so a running thread is never powered
   off. If the thread state can't be read, BeAsT counts as in use.
+- One T3 server on BeAsT: the `t3code` unit. The desktop app there is only a
+  client of it (local environment off, paired once), so BeAsT appears once in
+  every T3 app, with the same threads at the desk and from the Mac.
 
 ## Consequences
 
