@@ -1,0 +1,19 @@
+# Setpoints for automations/apartment-heating.yaml. No `initial`: HA restores the last value
+# across restarts (a fresh helper starts at `min`, so set both after the first deploy).
+apartment_temp_home:
+  name: Home temperature
+  icon: mdi:home-thermometer
+  min: 15
+  max: 25
+  step: 0.5
+  unit_of_measurement: "°C"
+  mode: box
+
+apartment_temp_away:
+  name: Away temperature
+  icon: mdi:home-thermometer-outline
+  min: 7
+  max: 20
+  step: 0.5
+  unit_of_measurement: "°C"
+  mode: box

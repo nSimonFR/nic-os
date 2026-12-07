@@ -163,6 +163,8 @@ views:
         entities:
         - input_select.apartment_mode_override
         - input_select.apartment_mode
+        - input_number.apartment_temp_home
+        - input_number.apartment_temp_away
       - type: entities
         entities:
         - select.program
