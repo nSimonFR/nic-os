@@ -132,6 +132,12 @@ in
 
       Environment = [
         "HOME=${homeDir}"
+        # Advertise the tailnet address (the :4120 serve below), so apps and
+        # linked servers reach the Pi directly instead of through T3 Connect's relay.
+        # Same route either way: if T3 may edit serve it re-adds it at start and drops
+        # it at stop, when there is nothing behind it anyway.
+        "T3CODE_TAILSCALE_SERVE=1"
+        "T3CODE_TAILSCALE_SERVE_PORT=${toString t3McpPort}"
         # Providers (claude, codex) and the tools their sessions call.
         "PATH=/etc/profiles/per-user/${username}/bin:/run/wrappers/bin:/run/current-system/sw/bin"
         "SHELL=/etc/profiles/per-user/${username}/bin/zsh"
