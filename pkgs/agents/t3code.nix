@@ -43,15 +43,15 @@ let
   sources = {
     linux-arm64 = {
       url = "https://github.com/nSimonFR-ai/t3code/releases/download/v${version}-issues.1/t3-${version}-issues-linux-arm64.tar.gz";
-      hash = "sha256-i9BdScD80Oq48ADDJEkidXlq7XZPLeaGe8Pq/+P5wN4=";
+      hash = "sha256-9tVkab9/QCTh8z260EGdA6BU9U/1Ed6bbn/uKUhnFK4=";
     };
     linux-x64 = {
       url = "https://github.com/pingdotgg/t3code/releases/download/v${version}/t3-${version}-linux-x64.tar.gz";
-      hash = "sha256-ZOD4RG0/YYsVfU5aCmgIqzyL8aGz5E6rMQDlVL4F5dc=";
+      hash = "sha256-+n2sgfxD/iOg/Kmv8d+7067hw03oCBpcMFUkYVPO0NI=";
     };
     darwin-arm64 = {
       url = "https://github.com/pingdotgg/t3code/releases/download/v${version}/t3-${version}-darwin-arm64.tar.gz";
-      hash = "sha256-2DsuHvlVfhLzQKcplkYgPNzdXuCvMnLmkiwmQQz+85Y=";
+      hash = "sha256-PIGoP/Qwq1lQl9Vzt4retLIQa5gbug6h+NE4r3xyYKs=";
     };
   };
 in
