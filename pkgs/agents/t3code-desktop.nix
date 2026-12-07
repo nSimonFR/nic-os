@@ -91,10 +91,13 @@ let
       extraInstallCommands = ''
         # The app writes its own t3code:// handler entry; without this it points at
         # the extracted binary, which only runs inside the FHS wrapper.
+        # --password-store: Electron falls back to plain text (safeStorage
+        # unavailable, so no saved environments) on desktops it doesn't know, e.g. Hyprland.
         wrapProgram $out/bin/${pname} \
           --set T3CODE_DESKTOP_LAUNCHER_PATH $out/bin/${pname} \
           --run 'export T3CODE_HOME="''${T3CODE_HOME:-$HOME/.t3-gui}"' \
-          --add-flags --ozone-platform-hint=auto
+          --add-flags --ozone-platform-hint=auto \
+          --add-flags --password-store=gnome-libsecret
 
         install -Dm444 ${extracted}/t3code.desktop $out/share/applications/${pname}.desktop
         substituteInPlace $out/share/applications/${pname}.desktop \
