@@ -323,9 +323,6 @@ in
 
   programs.kdeconnect.enable = true; # Enables KWallet D-Bus service
 
-  # Enable PAM integration for KDE Wallet to auto-unlock on login
-  security.pam.services.lightdm.enableKwallet = true;
-
   services.printing.enable = true;
 
   services.flatpak.enable = true;
@@ -759,16 +756,7 @@ in
   services.dbus = {
     enable = true;
     implementation = "broker";
-    packages = [
-      pkgs.dbus
-      # KWallet only activates org.kde.secretservicecompat; Electron apps (the T3 desktop
-      # app's saved environments) ask for org.freedesktop.secrets, so activate ksecretd for it.
-      (pkgs.writeTextDir "share/dbus-1/services/org.freedesktop.secrets.service" ''
-        [D-BUS Service]
-        Name=org.freedesktop.secrets
-        Exec=${pkgs.kdePackages.kwallet}/bin/ksecretd
-      '')
-    ];
+    packages = [ pkgs.dbus ];
   };
 
   hardware.uinput.enable = true;
