@@ -1,0 +1,59 @@
+# Voltalis follows input_select.apartment_mode, only while input_boolean.apartment_heating_control
+# is on (off by default: review the setpoints first, see the PR).
+# Presets only, no temperatures: HA exposes no indoor temperature (current_temperature is null)
+# and the presets' setpoints are not readable from HA.
+# Away and Vacation: rooms on the Voltalis programme (select preset "auto") go to the "away" preset.
+# Every other mode: rooms still on "away" go back to the programme.
+# Rooms on a manual preset or temperature, or off, are left alone, and so is
+# climate.bathroom_sdb (towel warmer schedule, automations/towel-warmer.yaml).
+
+- id: apartment_heating
+  alias: Apartment heating follows the mode
+  description: Applies the Voltalis away preset while nobody lives in the apartment. Versioned in nic-os.
+  triggers:
+    - trigger: state
+      entity_id: input_select.apartment_mode
+  conditions:
+    - condition: state
+      entity_id: input_boolean.apartment_heating_control
+      state: "on"
+    - condition: template
+      value_template: >-
+        {{ trigger.from_state is not none
+           and trigger.from_state.state not in ['unknown', 'unavailable']
+           and trigger.to_state.state not in ['unknown', 'unavailable'] }}
+  variables:
+    going_away: "{{ trigger.to_state.state in ['Away', 'Vacation'] }}"
+    rooms:
+      - {name: Salon, climate: climate.living_room_salon, preset: select.living_room_salon_preset}
+      - {name: Cuisine, climate: climate.kitchen_cuisine, preset: select.kitchen_cuisine_preset}
+      - {name: Chambre, climate: climate.bedroom_chambre, preset: select.bedroom_chambre_preset}
+    from_preset: "{{ 'auto' if going_away else 'away' }}"
+    todo: >-
+      {%- set ns = namespace(l=[]) -%}
+      {%- for r in rooms -%}
+        {%- if states(r.preset) == from_preset and states(r.climate) in ['heat', 'auto'] -%}
+          {%- set ns.l = ns.l + [r] -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {{ ns.l }}
+  actions:
+    - condition: template
+      value_template: "{{ todo | length > 0 }}"
+    - repeat:
+        for_each: "{{ todo }}"
+        sequence:
+          - action: select.select_option
+            target:
+              entity_id: "{{ repeat.item.preset }}"
+            data:
+              option: "{{ 'away' if going_away else 'auto' }}"
+    - action: telegram_bot.send_message
+      data:
+        chat_id: 82389391
+        message: >-
+          <b>HA:</b> {{ trigger.to_state.state }}: Voltalis
+          {{ todo | map(attribute='name') | join(', ') }}
+          {{ 'set to the away preset' if going_away else 'back on the programme' }}.
+  mode: queued
+  max: 5

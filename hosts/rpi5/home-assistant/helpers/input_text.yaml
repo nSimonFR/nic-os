@@ -1,0 +1,5 @@
+# Written by automations/health-alerts.yaml: the set of problems already reported.
+health_alert_state:
+  name: Health alert state
+  max: 255
+  icon: mdi:heart-pulse

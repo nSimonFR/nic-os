@@ -5,3 +5,17 @@ sdb_next_wake:
   has_date: true
   has_time: true
   icon: mdi:alarm
+
+# Written by automations/doorbell-approval.yaml: the ring whose button was used.
+doorbell_approved_ring:
+  name: Doorbell approved ring
+  has_date: true
+  has_time: true
+  icon: mdi:door-open
+
+# Written by automations/morning-brief.yaml: the wake time the brief was sent for.
+morning_brief_sent_for:
+  name: Morning brief sent for
+  has_date: true
+  has_time: true
+  icon: mdi:weather-sunset-up
