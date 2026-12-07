@@ -8,6 +8,8 @@
 # Mac: KDE's release app (pkgs/desktop/kdeconnect-mac.nix), started at login by a LaunchAgent.
 # beast: the daemon as a user service in the Hyprland session.
 # Deck: SteamOS ships KDE Connect and starts it in Desktop Mode only; Game Mode has none.
+# An image copied on another machine arrives as a file: the receiving clipboard holds only its
+# file:// URL (text), which Electron apps paste as a path. `imagePaste` turns it back into an image.
 {
   config,
   lib,
@@ -47,6 +49,30 @@ let
     done
     wait $app_pid
   '';
+  # `wl-paste --watch` hands the clipboard's text/uri-list on stdin. The received file lives in a
+  # temp dir the daemon may delete, so it is copied out before becoming image data.
+  imagePaste = pkgs.writeShellApplication {
+    name = "kdeconnect-image-paste";
+    runtimeInputs = with pkgs; [
+      wl-clipboard
+      file
+      coreutils
+      gnused
+    ];
+    text = ''
+      read -r uri || exit 0
+      case $uri in file:///tmp/kdeconnect.daemon-*) ;; *) exit 0 ;; esac
+      src=$(printf '%b' "$(printf '%s' "''${uri#file://}" | sed 's/%/\\x/g')")
+      mime=$(file -b --mime-type "$src")
+      case $mime in image/*) ;; *) exit 0 ;; esac
+      dir="''${XDG_CACHE_HOME:-$HOME/.cache}/kdeconnect-images"
+      mkdir -p "$dir"
+      dest="$dir/$(date +%s%N).''${src##*.}"
+      cp -- "$src" "$dest"
+      wl-copy --type "$mime" <"$dest"
+      find "$dir" -type f -printf '%T@ %p\n' | sort -rn | tail -n +21 | cut -d' ' -f2- | xargs -r rm --
+    '';
+  };
   configFile =
     if isDarwin then
       "${config.home.homeDirectory}/Library/Preferences/kdeconnect/config"
@@ -62,6 +88,7 @@ in
       type = lib.types.enum (lib.attrNames hosts);
       description = "This machine, left out of its own peer list.";
     };
+    imagePaste = lib.mkEnableOption "pasting images received from another machine as images (Wayland)";
     daemon = lib.mkOption {
       type = lib.types.bool;
       default = true;
@@ -107,6 +134,22 @@ in
       })
       (lib.mkIf (!isDarwin && cfg.daemon) {
         services.kdeconnect.enable = true;
+      })
+      (lib.mkIf (!isDarwin && cfg.imagePaste) {
+        systemd.user.services.kdeconnect-image-paste = {
+          Unit = {
+            Description = "Paste images received over KDE Connect as images";
+            After = [ "graphical-session.target" ];
+            PartOf = [ "graphical-session.target" ];
+          };
+          Service = {
+            Environment = [ "WAYLAND_DISPLAY=wayland-1" ];
+            ExecStart = "${lib.getExe' pkgs.wl-clipboard "wl-paste"} --type text/uri-list --watch ${lib.getExe imagePaste}";
+            Restart = "on-failure";
+            RestartSec = 5;
+          };
+          Install.WantedBy = [ "graphical-session.target" ];
+        };
       })
     ]
   );
