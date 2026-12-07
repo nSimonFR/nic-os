@@ -40,6 +40,37 @@ done
 sha=$(gh pr view "$pr" -R "$repo" --json mergeCommit --jq .mergeCommit.oid)
 say "merged as $sha"
 
+# Run a command on rpi5: locally there, over ssh from anywhere else.
+on_pi() {
+  if [ "$(hostname -s)" = rpi5 ]; then
+    bash -c "$1"
+  else
+    ssh -o BatchMode=yes -o ConnectTimeout=10 "$pi" "$1"
+  fi
+}
+# A Pi reboot mid-activation leaves the agent's result unreported: the run waits
+# in Activate until the job timeout, and every later rpi5 deploy queues behind it
+# (concurrency group). Activate running since before the Pi booted is that hang:
+# cancel it, and re-run it when it is this PR's (the next run activates anyway).
+unstick_pi_deploy() {
+  local run id started
+  run=$(gh run list -R "$repo" --workflow deploy-rpi5.yml --status in_progress -L 1 \
+    --json databaseId,headSha,url --jq '.[0] // empty')
+  [ -n "$run" ] || return 0
+  id=$(jq -r .databaseId <<<"$run")
+  started=$(gh run view "$id" -R "$repo" --json jobs --jq '[.jobs[].steps[]
+    | select(.name == "Activate" and .status == "in_progress") | .startedAt][0] // empty')
+  [ -n "$started" ] || return 0
+  on_pi "[ \$(date -d '$started' +%s) -lt \$((\$(date +%s) - \$(cut -d. -f1 /proc/uptime))) ]" 2>/dev/null || return 0
+  say "rpi5 rebooted during Activate, the run can't finish: cancelling $(jq -r .url <<<"$run")" >&2
+  gh run cancel "$id" -R "$repo" >&2
+  until [ "$(gh run view "$id" -R "$repo" --json status --jq .status)" = completed ]; do sleep 10; done
+  if [ "$(jq -r .headSha <<<"$run")" = "$sha" ]; then
+    gh run rerun "$id" -R "$repo" >&2
+    sleep 30
+  fi
+}
+
 # wait_run <workflow file> <label>: wait for the workflow's run on $sha; print
 # the store path from its "System:" log line. A job no runner ever picked up
 # (macOS runners run out: "not acquired by Runner") is re-run once.
@@ -62,6 +93,7 @@ wait_run() {
       say "$label $(jq -r .conclusion <<<"$run"): $(jq -r .url <<<"$run")" >&2
       return 1
     fi
+    [ "$wf" = deploy-rpi5.yml ] && unstick_pi_deploy
     tick "$label for $sha ${run:+is $(jq -r .status <<<"$run")}${run:-has not started}" >&2
   done
   say "$label succeeded: $(jq -r .url <<<"$run")" >&2
@@ -77,14 +109,6 @@ if [ -z "$want" ]; then
   say "no 'System:' line in the rpi5 run log: check /run/current-system by hand"
   exit 1
 fi
-# Run a command on rpi5: locally there, over ssh from anywhere else.
-on_pi() {
-  if [ "$(hostname -s)" = rpi5 ]; then
-    bash -c "$1"
-  else
-    ssh -o BatchMode=yes -o ConnectTimeout=10 "$pi" "$1"
-  fi
-}
 # A later merge may already have replaced it; any system generation counts.
 # Not /run/current-system: nix-darwin has one too, and the Mac would wait for an
 # rpi5 generation that never lands there.
