@@ -1,5 +1,3 @@
-# Off until the Voltalis setpoints were reviewed: while off, mode changes are
-# tracked but automations/apartment-heating.yaml touches no heater.
-apartment_heating_control:
-  name: Apartment heating control
-  icon: mdi:radiator
+# No YAML input_boolean for now. The file stays: the append-once helpers-apartment
+# block in configuration.yaml (default.nix) still includes it.
+{}

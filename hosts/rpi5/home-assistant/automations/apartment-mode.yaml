@@ -6,7 +6,7 @@
 # Away needs BOTH persons away from home (not_home or another zone) for 30 min, each with a
 # tracker report under 12 h old; an arrival means Home at once; unknown/unavailable means Home.
 # A restart drops a pending 30-min wait: the mode stays Home until the next presence change.
-# automations/apartment-heating.yaml turns the mode into Voltalis presets.
+# Heating stays manual in HA: no automation turns the mode into Voltalis presets.
 
 - id: apartment_mode_auto
   alias: Apartment mode
