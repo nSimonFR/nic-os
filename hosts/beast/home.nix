@@ -271,5 +271,6 @@
   nic.kdeconnect = {
     enable = true;
     host = "beast";
+    imagePaste = true;
   };
 }
