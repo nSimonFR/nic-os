@@ -121,6 +121,7 @@ in
             Restart = "on-failure";
             ExecStart = "${pkgs.wl-clipboard}/bin/wl-paste --type text/uri-list --watch ${pkgs.writeShellScript "kdeconnect-image-paste" ''
               read -r uri
+              uri=''${uri%$'\r'}
               case $uri in
                 file:///tmp/kdeconnect.daemon-*.PNG) ${pkgs.wl-clipboard}/bin/wl-copy --type image/png <"''${uri#file://}" ;;
               esac
