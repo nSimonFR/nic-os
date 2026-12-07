@@ -8,7 +8,7 @@
 # Arming /door (sensor.door_auto_open_until, Hermes plugin) after both left means someone is
 # about to arrive: Home for up to 3 h, until the trackers catch up. /door off drops it.
 # A 15-min tick re-evaluates, so a restart only delays Away.
-# The mode drives no radiator: Voltalis stays manual.
+# automations/apartment-heating.yaml turns the mode into Voltalis setpoints.
 
 - id: apartment_mode_auto
   alias: Apartment mode
