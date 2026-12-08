@@ -48,12 +48,10 @@ inputs: final: _prev: {
   # `nix build .#freereps`.
   freereps = final.callPackage ./services/freereps.nix { };
 
-  # Hermes Agent, `messaging` variant. hermesPkgs is the nixpkgs-unstable set the
-  # hermes-agent input follows. Consumers: hosts/rpi5/agents/hermes/hermes.nix and
-  # `nix build .#hermes-messaging`.
+  # Hermes Agent, `messaging` variant. Consumers: hosts/rpi5/agents/hermes/hermes.nix
+  # and `nix build .#hermes-messaging`.
   hermes-messaging = final.callPackage ./agents/hermes-messaging.nix {
     inherit (inputs) hermes-agent;
-    hermesPkgs = inputs.nixpkgs-unstable.legacyPackages.${final.stdenv.hostPlatform.system};
   };
 
   # nicos-scripts — this repo's own Python: one package holding the shared
