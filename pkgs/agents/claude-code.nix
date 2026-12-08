@@ -22,22 +22,22 @@
 claude-code.override {
   manifest = {
     # renovate: datasource=npm depName=@anthropic-ai/claude-code
-    version = "2.1.339";
+    version = "2.1.340";
     platforms = {
       # aarch64-darwin — nBookPro
       "darwin-arm64" = {
         binary = "claude.zst";
-        checksum = "8014b7c6727e5f731044ec685dc51a879eefd7ba95139ce4e8f0fcab327b9fe7";
+        checksum = "5791bb4ab3fe5d8bd8486022f77ce49a16b4bc34c94679356e503e28e1a5c30a";
       };
       # aarch64-linux — rpi5
       "linux-arm64" = {
         binary = "claude.zst";
-        checksum = "cf15d7338a7f72cd14c02076dbfab5562c3b2db109b884bcacdfc6672c7ac335";
+        checksum = "cf3150727faccd1895feb9a4b9c837de8f44091155f8f50f1dc4e131dadbd283";
       };
       # x86_64-linux — BeAsT
       "linux-x64" = {
         binary = "claude.zst";
-        checksum = "dd8fc5f1c05fbd91905b4c47252ecdff25f50f5b58b9de01b77264f5b24caed8";
+        checksum = "fee29812894f5a2f84cf4dc3b8885558d595d810eb0b9cc23fab16494fcf1083";
       };
     };
   };
