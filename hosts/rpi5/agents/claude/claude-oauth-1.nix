@@ -1,17 +1,10 @@
 # Account 1's OAuth keep-warm: refresh timer + extract to /run/claude-oauth/token,
 # read by the gate/Aperture Anthropic pool.
 #
-# ~/.claude-rc owns the tokens (ADR 0007): `claude` replaces credentials.json on
-# refresh, so the two dirs diverge and the extractor picks the live one.
+# ~/.claude owns the tokens (ADR 0007, update 2026-12-08): the interactive
+# sessions refresh it daily, and the old ~/.claude-rc store has been blank since
+# 2026-12-03.
 { pkgs, username, ... }:
-let
-  configDir = "/home/${username}/.claude-rc";
-  keepWarm = import ./claude-oauth-keepwarm.nix { inherit pkgs username; } {
-    inherit configDir;
-    credentialsFiles = [
-      "${configDir}/.credentials.json"
-      "/home/${username}/.claude/.credentials.json"
-    ];
-  };
-in
-keepWarm.nixosConfig
+(import ./claude-oauth-keepwarm.nix { inherit pkgs username; } {
+  credentialsFiles = [ "/home/${username}/.claude/.credentials.json" ];
+}).nixosConfig

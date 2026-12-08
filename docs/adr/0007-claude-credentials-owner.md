@@ -62,3 +62,13 @@ stays on disk as account 1's credential owner: the keep-warm moved to
 `hosts/rpi5/agents/claude/claude-oauth-1.nix` with the same candidate list, and
 `claude-window-anchor` still runs with `CLAUDE_CONFIG_DIR=~/.claude-rc`. Nothing
 re-seeds that dir any more; a `/login` in it renews the tokens.
+
+## Update — 2026-12-08
+
+With the bridge gone, nothing refreshed `~/.claude-rc`: its store went blank on
+2026-12-03 (`accessToken` "", `expiresAt` 0), and from 2026-12-06
+`claude-token-refresh` (`loggedIn: false`, every 30 min) and
+`claude-window-anchor` (ping exit 1) failed on it, while the extractor already
+resolved to the live `~/.claude` copy. `~/.claude` now owns account 1's tokens:
+the refresh timer and the anchor run without `CLAUDE_CONFIG_DIR`, and the
+extractor reads that one store. `~/.claude-rc` is unused.
