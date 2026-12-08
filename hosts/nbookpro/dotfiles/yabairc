@@ -15,4 +15,6 @@ yabai -m rule --add label="VirtualBox" app="^VirtualBox$" manage=off
 yabai -m rule --add label="Unclutter" app="^Unclutter$" manage=off
 yabai -m rule --add label="iStat" app=".*iStat.*" manage=off
 yabai -m rule --add label="Gramps" app="^Gramps$" manage=off
+# Zen/Firefox Picture-in-Picture is a standard window: never tile it (stack layout fullscreens it); keep it floating on every space
+yabai -m rule --add label="Zen PiP" app="^Zen$" title="^Picture-in-Picture$" manage=off sticky=on
 # yabai -m rule --add label="IINA" app="^IINA$" manage=off
