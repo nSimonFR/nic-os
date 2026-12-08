@@ -30,7 +30,7 @@
 }:
 let
   # renovate: datasource=github-releases depName=pingdotgg/t3code extractVersion=^v(?<version>.+)$
-  version = "0.1.14";
+  version = "0.1.15";
   platform =
     if stdenv.hostPlatform.isDarwin then
       "darwin-arm64"
