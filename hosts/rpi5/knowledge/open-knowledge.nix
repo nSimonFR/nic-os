@@ -111,6 +111,7 @@ in
   systemd.services.open-knowledge-nc-scan = {
     description = "Index the notes folder into Nextcloud";
     after = [ "phpfpm-nextcloud.service" ];
+    unitConfig.ConditionMemoryPressure = "10%/1min";
     serviceConfig = {
       Type = "oneshot";
       User = "root";
@@ -121,7 +122,8 @@ in
     wantedBy = [ "timers.target" ];
     timerConfig = {
       OnBootSec = "5min";
-      OnUnitActiveSec = "15min";
+      # Each run boots PHP (~100 MiB).
+      OnUnitActiveSec = "30min";
     };
   };
 

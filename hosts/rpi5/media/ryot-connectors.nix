@@ -2,7 +2,7 @@
 #
 # Pull connectors feeding Ryot V2 (hosts/rpi5/media/ryot.nix) through its REST API:
 #
-#   * spotify-to-ryot — recently-played → music completes at Spotify's played_at. Hourly.
+#   * spotify-to-ryot — recently-played → music completes at Spotify's played_at. Every 2 h.
 #   * steam-to-ryot   — one game complete per play session (presence + playtime growth). Every 5 min.
 #   * plex-to-ryot    — Plex views since the last run → movie / episode / anime completes. Hourly.
 #   * games-to-ryot   — non-Steam games (Steam shortcuts), sessions rebuilt from each Steam
@@ -147,8 +147,10 @@ in
       };
     };
 
-  # Spotify exposes only the last 50 plays, so hourly keeps well inside the window.
-  systemd.timers.spotify-to-ryot = timer "Hourly Spotify → Ryot" "*-*-* *:17:00";
+  # Spotify exposes only the last 50 plays (~3 h of music), so 2 h stays inside
+  # the window. A run with new plays wakes Ryot, whose wake read ~10 GiB from
+  # Postgres (seq scans of automation_run, 2026-12-08).
+  systemd.timers.spotify-to-ryot = timer "Spotify → Ryot every 2 h" "*-*-* 0/2:17:00";
   # A session is seen through presence, so its end is known to within 5 min.
   systemd.timers.steam-to-ryot = timer "Steam sessions → Ryot" "*:0/5";
   # Half-hourly: a machine that is off is skipped and caught up later from its log.

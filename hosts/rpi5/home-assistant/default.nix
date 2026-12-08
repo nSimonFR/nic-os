@@ -318,8 +318,9 @@ in
     # libx264 for video): without it on PATH no ring ever opens the door.
     path = [ pkgs.ffmpeg-headless ];
     serviceConfig = {
-      # Enforced since platform/memory.nix: ~408 MiB RAM+swap measured 2026-12-02.
-      MemoryMax = "512M";
+      # ~430 MiB of anon at start: 512M was hit 257 times (2026-12-05..08), each
+      # time pushing HA into swap while it loaded its integrations.
+      MemoryMax = "768M";
       # psi-oom and earlyoom spare adj < 0. HA was SIGKILLed 28 times in 7 days
       # (2026-12-08): a cold start takes ~3.5 min, and rings, /door and the
       # REST-set door window are lost meanwhile.

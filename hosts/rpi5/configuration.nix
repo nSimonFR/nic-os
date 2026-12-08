@@ -170,8 +170,10 @@ in
   ];
 
   # Hardware watchdog: if the system freezes (e.g. IO wait from USB disk hang),
-  # the BCM2835 watchdog will reboot automatically after 30s of silence.
-  systemd.watchdog.runtimeTime = "30s";
+  # the BCM2835 watchdog reboots after 60s of silence. The hardware maximum is
+  # ~16 s; above it the kernel pings the chip itself (watchdog_dev.c). At 30s a
+  # memory stall reset the Pi before psi-oom finished (5 resets 2026-12-06..08).
+  systemd.watchdog.runtimeTime = "60s";
 
   # ── VM / memory pressure tuning ────────────────────────────────────────────
   # RPi5 has 4 GiB RAM and runs many services; these settings prevent hang-
@@ -192,6 +194,10 @@ in
     # overcommit=0 (heuristic) is safe for our small Redis instances.
     "vm.overcommit_memory" = lib.mkForce 0;
     "vm.watermark_scale_factor" = 50;
+    # Boosted reclaim (default 15000) evicts file cache only, and with MGLRU's
+    # min_ttl it raised `kswapd0 invoked oom-killer` with ~500 MiB free (17 kills
+    # 2026-12-08, mm/vmscan.c lru_gen_age_node). Compaction failed anyway.
+    "vm.watermark_boost_factor" = 0;
     "vm.vfs_cache_pressure" = 50;
     # nixpkgs sets 33 because its `isYes "ARM64_16K_PAGES"` check returns
     # false against the nixos-raspberrypi kernel (its config isn't exposed
@@ -206,36 +212,14 @@ in
   };
 
   # ── OOM management ────────────────────────────────────────────────────────
-  # earlyoom predates the memory cgroup (the firmware's cgroup_disable=memory,
-  # overridden in platform/memory.nix): it only needs /proc/meminfo and
-  # proactively sends SIGTERM to the highest-RSS process before free memory
-  # hits zero and the system freezes waiting for the hardware watchdog.
-  # earlyoom misses thrash: MemAvailable read ~35% at 130 MB/s zram swap-in and
-  # load 19, and 8 watchdog resets (2026-11-01..04) had no earlyoom trigger.
-  # min_ttl_ms=1000 never fired (oldest generation ~28 s old at load 12, 5 more
-  # resets 2026-11-05/06); platform/psi-oom.nix acts on the stall instead.
-  systemd.tmpfiles.settings.mglru-min-ttl."/sys/kernel/mm/lru_gen/min_ttl_ms".w.argument = "1000";
-
-  services.earlyoom = {
-    enable = true;
-    # Gate on memory alone (swap = 100 is always met): the 7.9G zram swap never
-    # got under 20% free before the box froze, so the mem-AND-swap gate never
-    # fired — 7 watchdog resets 2026-09-20..22.
-    # 15/8 sat at the idle floor: 26 kills on 2026-10-02, mostly Immich cold
-    # starts killed ~1s after boot.
-    freeMemThreshold = 10;
-    freeMemKillThreshold = 5;
-    freeSwapThreshold = 100;
-    freeSwapKillThreshold = 100;
-    extraArgs = [
-      # Prefer expendable heavy processes: immich transcoding/API and ffmpeg.
-      "--prefer"
-      "(immich|ffmpeg)"
-      # Protect critical infrastructure from being the first killed.
-      "--avoid"
-      "(postgres|redis-server|blocky|nginx|tailscaled|sshd|journald|hass)"
-    ];
-  };
+  # One killer: platform/psi-oom.nix acts on the PSI stall itself. earlyoom
+  # (MemAvailable never showed thrash) and systemd-oomd (no monitored cgroup)
+  # are off. MGLRU min_ttl_ms is 0 (the kernel default; written so a switch
+  # resets the old 1000 without a reboot): at 1000 kswapd called the OOM killer
+  # with RAM free (see vm.watermark_boost_factor).
+  systemd.tmpfiles.settings.mglru-min-ttl."/sys/kernel/mm/lru_gen/min_ttl_ms".w.argument = "0";
+  services.earlyoom.enable = false;
+  systemd.oomd.enable = false;
 
   # Headless server — blacklist vc4 GPU driver to prevent silent CPU stall
   # when accessing uninitialized HDMI registers (firmware doesn't init HSM clock
@@ -466,6 +450,9 @@ in
   # Daily, not weekly: the Pi deploys several times a day, so a weekly run with a
   # 7-day window kept up to 14 days (~110) of generations alive.
   nix.gc.options = "--delete-older-than 3d";
+  # A GC during a memory stall got Home Assistant SIGKILLed (2026-12-08):
+  # skip the run while PSI full is above 10 % over the last minute.
+  systemd.services.nix-gc.unitConfig.ConditionMemoryPressure = "10%/1min";
   # 05:15, after the 03:00-04:30 backups: the midnight run stalled memory for
   # 9.5 min on 2026-12-08 and psi-oom killed Home Assistant in it.
   nix.gc.dates = lib.mkForce "05:15";

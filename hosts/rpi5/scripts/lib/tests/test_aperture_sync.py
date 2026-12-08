@@ -106,6 +106,34 @@ def test_no_put_when_aperture_already_matches(tmp_path):
     assert fake.puts == []
 
 
+def test_shrunk_model_list_alone_does_not_push(tmp_path):
+    cfg = cfg_for(tmp_path)
+    held = ap.desired(BASE, ap.gate_ids(GATE) | {"qwen3:8b"}, cfg)
+    fake = Aperture(held=held)
+    assert ap.run(cfg, opener=fake) == 0
+    assert fake.puts == []
+
+
+def test_grown_model_list_still_pushes(tmp_path):
+    cfg = cfg_for(tmp_path)
+    held = ap.desired(BASE, {"gemma4:e4b"}, cfg)
+    fake = Aperture(held=held)
+    assert ap.run(cfg, opener=fake, sleep=lambda s: None) == 0
+    assert len(fake.puts) == 1
+
+
+def test_shrunk_list_with_another_change_pushes_the_short_list(tmp_path):
+    cfg = cfg_for(tmp_path)
+    held = ap.desired(BASE, ap.gate_ids(GATE) | {"qwen3:8b"}, cfg)
+    held["exporters"]["s3"]["access_key_id"] = "OLD"
+    fake = Aperture(held=held)
+    assert ap.run(cfg, opener=fake, sleep=lambda s: None) == 0
+    (put,) = fake.puts
+    assert (
+        "qwen3:8b" not in json.loads(put["config"])["providers"]["rpi5-gate"]["models"]
+    )
+
+
 def test_gate_down_leaves_aperture_alone(tmp_path):
     fake = Aperture(held={"old": True}, gate=OSError("refused"))
     assert ap.run(cfg_for(tmp_path), opener=fake) == 0

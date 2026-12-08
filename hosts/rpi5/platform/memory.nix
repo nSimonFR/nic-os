@@ -165,14 +165,25 @@ in
     };
   };
 
-  # ── KSM ───────────────────────────────────────────────────────────────────
-  # Merges identical anonymous pages of processes that opted in (MemoryKSM=yes
-  # on their unit, e.g. t3code: several Claude sessions and their Code Mode
-  # servers run the same Node bundles). Nothing else is scanned. 200 ms between
-  # scans of 100 pages is ~8 MB/s of scanning. Measure with
-  # /sys/kernel/mm/ksm/general_profit and drop it if that stays near 0.
-  hardware.ksm = {
-    enable = true;
-    sleep = 200;
+  # KSM was on for t3code's sessions: general_profit 0.9 MiB on 2026-12-08, for
+  # ksmd scanning at ~8 MB/s. Off; written so a switch stops ksmd without a reboot.
+  systemd.tmpfiles.settings.ksm-off."/sys/kernel/mm/ksm/run".w.argument = "0";
+
+  # ── Core protection ─────────────────────────────────────────────────────────
+  # Reclaim takes everyone else's pages before these. MemoryMin is never
+  # reclaimed, MemoryLow only when nothing unprotected is left. A child's
+  # protection is capped by its parent's, and system.slice had none, so
+  # home-assistant's MemoryLow (300M) was void until this slice carried it.
+  # Sized at ~1.5x each unit's working set (PSS, 2026-12-08).
+  systemd.slices.system.sliceConfig = {
+    MemoryMin = "48M";
+    MemoryLow = "600M";
   };
+  systemd.services.sshd.serviceConfig.MemoryMin = "8M";
+  systemd.services.systemd-journald.serviceConfig.MemoryMin = "24M";
+  systemd.services.psi-oom.serviceConfig.MemoryMin = "16M";
+  systemd.services.tailscaled.serviceConfig.MemoryLow = "80M";
+  systemd.services.blocky.serviceConfig.MemoryLow = "64M";
+  systemd.services.postgresql.serviceConfig.MemoryLow = "64M";
+  systemd.services.nginx.serviceConfig.MemoryLow = "16M";
 }

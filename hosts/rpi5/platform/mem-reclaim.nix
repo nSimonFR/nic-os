@@ -48,7 +48,6 @@ in
       "systemd-journald.service"
       # the memory guards themselves, and nix-daemon (psi-oom freezes it)
       "psi-oom.service"
-      "earlyoom.service"
       "mem-reclaim.service"
       "nix-daemon.service"
     ];

@@ -573,6 +573,8 @@ in
       RestartSec = 5;
       # Python runtime plus a headless Chromium (~500-700MB) when browsing.
       MemoryMax = "2G";
+      # 7 glibc thread arenas held 132 MiB next to a 182 MiB main heap (2026-12-08).
+      Environment = [ "MALLOC_ARENA_MAX=2" ];
       # An OOM kill of Chromium must not stop the gateway (the user manager's
       # default OOMPolicy is stop; platform/memory.nix sets the system one).
       OOMPolicy = "continue";

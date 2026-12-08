@@ -281,7 +281,7 @@ in
   # drop-zone. Processed messages tracked by Message-ID (mailbox never mutated).
   # Runs as root: reads the hydroxide-group bridge password + writes the
   # papra-owned ingestion dir. File a bill into the Proton "Papra" folder and it
-  # lands in Papra within a few minutes.
+  # lands in Papra within half an hour.
   systemd.services.papra-proton-poll = {
     description = "Feed Proton 'Papra' folder attachments into Papra ingestion";
     after = [
@@ -289,6 +289,8 @@ in
       "network-online.target"
     ];
     wants = [ "network-online.target" ];
+    # Skipped while memory stalls (PSI full > 10 % over 1 min).
+    unitConfig.ConditionMemoryPressure = "10%/1min";
     environment.PAPRA_PROTON_DEST = "${ingestionDir}/${personalOrg}";
     serviceConfig = {
       Type = "oneshot";
@@ -302,7 +304,8 @@ in
     wantedBy = [ "timers.target" ];
     timerConfig = {
       OnBootSec = "4min";
-      OnUnitActiveSec = "5min";
+      # Each run peaks at ~277 MiB and keeps hydroxide awake; bills can wait.
+      OnUnitActiveSec = "30min";
       Persistent = true;
     };
   };
