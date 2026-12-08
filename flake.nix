@@ -19,7 +19,7 @@
 
     # Ollama only: newer models need a newer ollama than nixpkgs-unstable, and
     # bumping the shared pin would also move the rpi5 and beast's immich-ml.
-    nixpkgs-ollama.url = "github:NixOS/nixpkgs/b7b1175dc3ef5ce9057e4e6ba5fc43dc08b5cdc4";
+    nixpkgs-ollama.url = "github:NixOS/nixpkgs/1c076b3720b7ca036098766d54cd0ca075d88e87";
 
     # Home Assistant only. HA migrates its .storage in place and cannot read it
     # back with an older release (2026-08-23: six days of crash loop after the
