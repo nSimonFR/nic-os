@@ -101,7 +101,7 @@
     #   Renovate bumps the tag (renovate.json, stable tags only); a nodejs_*
     #   missing from nixpkgs-unstable fails `eval rpi5` on its PR, not main.
     hermes-agent = {
-      url = "github:NousResearch/hermes-agent/v0.22.5";
+      url = "github:NousResearch/hermes-agent/v0.23.6";
       inputs.nixpkgs.follows = "nixpkgs-unstable";
     };
 
