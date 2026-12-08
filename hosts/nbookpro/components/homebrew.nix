@@ -15,8 +15,10 @@ in
     caskArgs.language = "en-GB";
 
     onActivation = {
-      autoUpdate = true;
-      upgrade = true;
+      # Off: a pkg cask's installer needs sudo, which a deploy cannot answer.
+      # The brew-upgrade agent below runs in the desktop session instead.
+      # autoUpdate = true;
+      # upgrade = true;
       # Homebrew 7 removed `brew bundle --cleanup`, which nix-darwin 25.11 still passes
       # (fixed on master, 2026-06). The zap runs below instead.
       cleanup = "none";
@@ -103,6 +105,25 @@ in
       Amphetamine = 937984704;
       TheUnarchiver = 425424353;
     };
+  };
+
+  # In the user's session, so a cask's sudo can raise Touch ID. Away from the Mac
+  # the prompt times out and that cask waits for the next run.
+  launchd.user.agents.brew-upgrade.serviceConfig = {
+    ProgramArguments = [
+      "/bin/sh"
+      "-c"
+      "${cfg.prefix}/bin/brew update; ${cfg.prefix}/bin/brew upgrade --formula; ${cfg.prefix}/bin/brew upgrade --cask"
+    ];
+    StartCalendarInterval = [
+      {
+        Hour = 11;
+        Minute = 0;
+      }
+    ];
+    ProcessType = "Background";
+    StandardOutPath = "/tmp/brew-upgrade.log";
+    StandardErrorPath = "/tmp/brew-upgrade.log";
   };
 
   # Replaces onActivation.cleanup = "zap"; same content as nix-darwin's Brewfile,
