@@ -38,6 +38,37 @@ let
   # socket-activated backend awake for good; `send_caller_identity` turns that off
   # (measured: 0 connections in 60 s, against ~10/min for a polled one).
   publicUrl = name: config.nic.services.${name}.public.publicUrl;
+  # Sleepy connectors reached through mcp-front (mcp-front.nix), by the unit whose
+  # command line and environment make the cache revision: Aperture's hourly
+  # re-list is then answered from cache instead of booting the backend. t3 stays
+  # direct: T3 never sleeps.
+  fronted = {
+    sure = "sure-web";
+    airtrail = "airtrail";
+    trains = "train-prices-mcp";
+    freereps = "freereps";
+    rxresume = "reactive-resume";
+    dawarich = "dawarich-web";
+    forgejo = "forgejo-mcp";
+    searxng = "searxng-mcp";
+    mail = "mail-mcp";
+    mtg = "mtg-mcp";
+    karakeep = "karakeep-mcp";
+    immich = "immich-mcp";
+    messaging = "messaging-mcp";
+    beszel = "beszel-mcp";
+  };
+  revisionOf =
+    unit:
+    let
+      s = config.systemd.services.${unit};
+    in
+    builtins.hashString "sha256" (
+      builtins.toJSON [
+        (s.serviceConfig.ExecStart or "")
+        s.environment
+      ]
+    );
   sleepy = {
     send_caller_identity = true;
   };
@@ -47,7 +78,7 @@ let
       secret = "env:${var}";
     };
   };
-  connectors = lib.mapAttrs (_: c: { protocol = "mcp"; } // c) {
+  direct = lib.mapAttrs (_: c: { protocol = "mcp"; } // c) {
     notes.url = "${publicUrl "open-knowledge"}/mcp";
     wealthfolio = {
       url = "${publicUrl "wealthfolio"}/mcp";
@@ -169,6 +200,13 @@ let
       auth.type = "oauth2_dcr";
     };
   };
+  connectors = lib.mapAttrs (
+    id: c:
+    if fronted ? ${id} then
+      c // { url = "${config.nic.services.mcp-front.public.publicUrl}/${id}/mcp"; }
+    else
+      c
+  ) direct;
   # Tools granted per connector (default: all). A grant also filters tools/list, which
   # is what every client pays for in context: Cal.com alone serves 74 tools / 229 KB,
   # Linear 60 / 98 KB per workspace.
@@ -486,6 +524,11 @@ let
   isEnabled = apertureUrl != "http://127.0.0.1:4001";
 in
 {
+  nic.mcpFront.connectors = lib.mapAttrs (id: unit: {
+    upstream = direct.${id}.url;
+    revision = revisionOf unit;
+  }) fronted;
+
   systemd.services.aperture-config-sync = lib.mkIf isEnabled {
     description = "Sync Aperture config with tiny-llm-gate's model list";
     after = [

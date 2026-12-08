@@ -11,6 +11,7 @@
     ./forgejo-mcp.nix
     ./searxng-mcp.nix
     ./mcp-bridges.nix
+    ./mcp-front.nix
     ./aperture-codemode.nix
     ./claude/claude-oauth-1.nix
     ./claude/claude-account-healthcheck.nix

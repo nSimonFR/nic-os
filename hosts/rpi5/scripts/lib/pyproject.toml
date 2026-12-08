@@ -98,6 +98,8 @@ train-prices-mcp-http = "nicos_scripts.trains.mcp:main_http"
 messaging-mcp = "nicos_scripts.messaging.mcp:main"
 # A stdio MCP server behind Streamable HTTP + bearer, for Aperture (agents/mcp-bridges.nix).
 mcp-stdio-bridge = "nicos_scripts.mcpbridge:main"
+# Always-on: answers Aperture's MCP listings from cache, wakes backends only for calls (agents/mcp-front.nix).
+mcp-front = "nicos_scripts.mcpfront:main"
 # Oneshot before karakeep-mcp: mints its Karakeep API key (agents/mcp-bridges.nix).
 karakeep-mcp-key = "nicos_scripts.connectors.karakeep_key:main"
 # Not no_agent: the pre-run script of the airbnb-pricing agent job.
