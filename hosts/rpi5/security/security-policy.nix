@@ -9,13 +9,16 @@ let
   ssh = config.services.openssh.settings;
 
   # What the LAN may reach. 22 = sshd (keys only, below), 53 = blocky,
-  # 41641/udp = tailscale NAT traversal.
+  # 41641/udp = tailscale NAT traversal, 5353/udp = mDNS and 5540/udp = Matter
+  # (home-assistant/matter-thread.nix: device discovery and Matter traffic).
   lanTcp = [
     22
     53
   ];
   lanUdp = [
     53
+    5353
+    5540
     41641
   ];
 

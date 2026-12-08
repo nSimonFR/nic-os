@@ -122,6 +122,8 @@ let
   '';
 in
 {
+  imports = [ ./matter-thread.nix ];
+
   # ── Native Home Assistant service ─────────────────────────────────────
   # Replaces the previous ghcr.io/home-assistant/home-assistant Docker container.
   # configDir defaults to /var/lib/hass — matches the existing Docker volume.
