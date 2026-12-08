@@ -32,14 +32,17 @@ let
     APERTURE_MCP_URL = "${apertureUrl}/v1/mcp";
     CODEMODE_EXCLUDE = lib.concatStringsSep "," (import ../../../shared/aperture-send-tools.nix);
     CODEMODE_HTTP_HOST = "127.0.0.1";
-    # Readable by the agents (nsimon) when debugging a run.
+    # Readable by the agents (nsimon, in the group) when debugging a run.
     CODEMODE_LOG = "/var/lib/aperture-codemode/calls.jsonl";
+    CODEMODE_LOG_MODE = "640";
   };
   serviceConfig = {
     ExecStart = lib.getExe pkgs.aperture-codemode;
-    User = username;
+    # Not the agents' user: the connector secrets (aperture-sync.nix) stay out of their reach.
+    User = "aperture-codemode";
+    Group = "aperture-codemode";
     StateDirectory = "aperture-codemode";
-    StateDirectoryMode = "0700";
+    StateDirectoryMode = "0750";
     Restart = "on-failure";
     RestartSec = "10s";
     NoNewPrivileges = true;
@@ -49,6 +52,12 @@ let
   };
 in
 {
+  users.users.aperture-codemode = {
+    isSystemUser = true;
+    group = "aperture-codemode";
+  };
+  users.groups.aperture-codemode.members = [ username ];
+
   systemd.services.aperture-codemode = {
     description = "Code Mode MCP server over Aperture, shared by the Pi's agents";
     after = [ "network-online.target" ];
@@ -73,7 +82,7 @@ in
 
   nic.services.aperture-codemode = {
     backup = [ "none" ];
-    backupNote = "stateless — calls.jsonl is a rotating debug log";
+    backupNote = "stateless — a rotating debug log and the direct connectors' tool lists (re-fetched)";
   };
 
   systemd.services.aperture-codemode-chatgpt = {
