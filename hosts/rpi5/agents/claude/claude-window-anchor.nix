@@ -21,9 +21,8 @@
       Environment = [
         "HOME=/home/${username}"
         "PATH=/etc/profiles/per-user/${username}/bin:/run/current-system/sw/bin:/usr/bin:/bin"
-        # Same store as claude-token-refresh, so a ping that refreshes the token
-        # rotates the owning credentials.json.
-        "CLAUDE_CONFIG_DIR=/home/${username}/.claude-rc"
+        # No CLAUDE_CONFIG_DIR: ~/.claude owns acct1's tokens (ADR 0007), like
+        # claude-token-refresh. `--setting-sources ""` keeps its settings out.
         "ANCHOR_DAY_START=07:00"
         "ANCHOR_DAY_END=20:00"
         "ANCHOR_DRY_RUN=0"
