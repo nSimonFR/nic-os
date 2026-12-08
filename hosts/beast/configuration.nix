@@ -386,17 +386,11 @@ in
 
   hardware.nvidia = {
     open = false; # Proprietary modules: open modules have Vulkan pipeline compilation timeout bug (Xid 109)
-    # 595.112.07 pinned (26.05's production): GPU stable on it with GSP on (2026-12-02).
-    # 26.11's production is 620.x. Flatpak games need the matching
+    # 595.112.07 hung the GSP under PEAK (Xid 175/154, 2026-12-06); 620 fixes a
+    # 595 Vulkan device-lost regression. Rollback: the mkDriver 595.112.07 pin
+    # in git history. Flatpak games need the matching
     # org.freedesktop.Platform.GL.nvidia-<version> runtime after a bump.
-    package = config.boot.kernelPackages.nvidiaPackages.mkDriver {
-      version = "595.112.07";
-      sha256_64bit = "sha256-Gjjs1Tii2mIypzMBhAY69Z6fyUbJCMylVb0HkJhIufA=";
-      sha256_aarch64 = "sha256-7qQuOKX9xS/wpKa+bEOqsS2euJjJu182vl+6UU6bxR0=";
-      openSha256 = "sha256-nQnXGCcvo4i7eGaVft3Xc9dRUPPH0v9Zi87cfI4i/Ys=";
-      settingsSha256 = "sha256-2bWSou/9J3EojhSRXBol/+yGGu2XZ6EuCptb5qXHM14=";
-      persistencedSha256 = "sha256-cGMEUXN7WPu822zZDLTSu6Owj8VXG4PNmhe9oKqMMKI=";
-    };
+    package = config.boot.kernelPackages.nvidiaPackages.production;
 
     modesetting.enable = true;
     nvidiaSettings = true;
