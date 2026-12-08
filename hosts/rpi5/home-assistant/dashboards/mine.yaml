@@ -94,14 +94,13 @@ views:
           chart_type: line
           stat_types:
           - mean
-          - min
           - max
         - chart_type: bar
           period: day
           type: statistics-graph
           title: Linky Energy (kWh)
           stat_types:
-          - state
+          - change
           entities:
           - linky:07233719170885
           grid_options:
