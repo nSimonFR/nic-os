@@ -15,10 +15,8 @@ in
     caskArgs.language = "en-GB";
 
     onActivation = {
-      # Off: upgrading in activation hung deploy #155 (mas, docker-desktop's sudo
-      # prompt). The brew-upgrade agent below does it out of band.
-      # autoUpdate = true;
-      # upgrade = true;
+      autoUpdate = true;
+      upgrade = true;
       # Homebrew 7 removed `brew bundle --cleanup`, which nix-darwin 25.11 still passes
       # (fixed on master, 2026-06). The zap runs below instead.
       cleanup = "none";
@@ -42,7 +40,8 @@ in
     ];
 
     brews = [
-      "auth0"
+      # Full name: bare `auth0` resolves to homebrew/core and aborts the upgrade.
+      "auth0/auth0-cli/auth0"
       "cookcli"
       "helm"
       "omlx"
@@ -101,24 +100,6 @@ in
       Amphetamine = 937984704;
       TheUnarchiver = 425424353;
     };
-  };
-
-  # Daily, outside activation so a slow or failing cask never blocks a deploy.
-  launchd.user.agents.brew-upgrade.serviceConfig = {
-    ProgramArguments = [
-      "/bin/sh"
-      "-c"
-      "${cfg.prefix}/bin/brew update; ${cfg.prefix}/bin/brew upgrade --formula; ${cfg.prefix}/bin/brew upgrade --cask"
-    ];
-    StartCalendarInterval = [
-      {
-        Hour = 4;
-        Minute = 30;
-      }
-    ];
-    ProcessType = "Background";
-    StandardOutPath = "/tmp/brew-upgrade.log";
-    StandardErrorPath = "/tmp/brew-upgrade.log";
   };
 
   # Replaces onActivation.cleanup = "zap"; same content as nix-darwin's Brewfile,

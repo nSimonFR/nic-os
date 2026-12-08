@@ -209,6 +209,13 @@
   # `darwin-rebuild` `brew bundle` step fails on them. Disable the requirement
   # system-wide via Homebrew's env file — read from /etc (which is set up before the
   # bundle runs) on every brew invocation, independent of HOME/XDG.
-  environment.etc."homebrew/brew.env".text = "HOMEBREW_NO_REQUIRE_TAP_TRUST=1\n";
+  # Also skips Mac App Store apps in `brew bundle`: its `mas upgrade` hangs the
+  # deploy; macOS updates them itself.
+  environment.etc."homebrew/brew.env".text = ''
+    HOMEBREW_NO_REQUIRE_TAP_TRUST=1
+    HOMEBREW_BUNDLE_MAS_SKIP=${
+      lib.concatMapStringsSep " " toString (lib.attrValues config.homebrew.masApps)
+    }
+  '';
 
 }
