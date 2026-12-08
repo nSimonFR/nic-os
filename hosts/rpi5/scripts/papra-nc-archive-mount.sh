@@ -9,6 +9,15 @@ find_mount() {
 
 "$OCC" app:enable files_external >/dev/null
 
+# Drop mounts of the archive under an older name (it was "/Papra").
+"$OCC" files_external:list --output=json 2>/dev/null |
+  jq -r --arg mp "/$ARCHIVE_MOUNT" --arg dir "$ARCHIVE_DIR" \
+    '.[] | select(.configuration.datadir == $dir and .mount_point != $mp) | .mount_id' |
+  while read -r stale; do
+    "$OCC" files_external:delete --yes "$stale" >/dev/null
+    echo "removed stale archive mount $stale"
+  done
+
 mount_id=$(find_mount)
 if [ -z "$mount_id" ]; then
   "$OCC" files_external:create "/$ARCHIVE_MOUNT" local null::null -c "datadir=$ARCHIVE_DIR" >/dev/null
