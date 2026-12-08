@@ -101,24 +101,6 @@ in
     };
   };
 
-  # Activation upgrades only on a deploy; this covers the days between.
-  launchd.user.agents.brew-upgrade.serviceConfig = {
-    ProgramArguments = [
-      "/bin/sh"
-      "-c"
-      "${cfg.prefix}/bin/brew update && ${cfg.prefix}/bin/brew upgrade"
-    ];
-    StartCalendarInterval = [
-      {
-        Hour = 4;
-        Minute = 30;
-      }
-    ];
-    ProcessType = "Background";
-    StandardOutPath = "/tmp/brew-upgrade.log";
-    StandardErrorPath = "/tmp/brew-upgrade.log";
-  };
-
   # Replaces onActivation.cleanup = "zap"; same content as nix-darwin's Brewfile,
   # so the same store path. Non-fatal: cleanup errors on a keg whose tap dropped
   # its formula (dbt-postgres), and `set -e` then aborted the whole deploy.
