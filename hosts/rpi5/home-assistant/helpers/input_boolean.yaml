@@ -1,2 +1,5 @@
-# No booleans for now.
-{}
+# Arrival auto-open (automations/door-arrival.yaml). Off until /door auto on:
+# no `initial`, so HA restores the last choice across restarts.
+door_arrival_auto:
+  name: Door arrival auto-open
+  icon: mdi:door-open
