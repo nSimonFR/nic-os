@@ -1,4 +1,5 @@
-# One grouped Telegram alert (Nico's DM) for Intratone and Voltalis problems, polled every 5 min.
+# One grouped Telegram alert (Nico's DM) for Intratone and Voltalis problems (connection, heating
+# setpoint drift), polled every 5 min.
 # Nothing is sent while any watched entity changed in the last 15 min (Voltalis
 # connection_status blips to "unknown" several times a day; unknown itself is never a problem).
 # input_text.health_alert_state holds the set already reported: a message goes out only when
@@ -28,6 +29,16 @@
           {%- set ns.l = ns.l + [who ~ ' status unverified (unavailable)'] -%}
         {%- endif -%}
       {%- endfor -%}
+      {#- Heating drift: a room must be in manual heat at the setpoint the mode asks for
+          (apartment-heating.yaml). Its temperature is the command Voltalis stores, not a
+          measurement. Off rooms are on purpose; counts after 10 min unchanged. -#}
+      {%- set want = states('input_number.apartment_temp_' ~ ('away' if is_state('input_select.apartment_mode', ['Away', 'Vacation']) else 'home')) | float(none) -%}
+      {%- for c in expand('climate.living_room_salon', 'climate.kitchen_cuisine', 'climate.bedroom_chambre') -%}
+        {%- if want is not none and c.state not in ['off', 'unavailable', 'unknown'] and now() - c.last_updated > timedelta(minutes=10)
+              and (c.state != 'heat' or (c.attributes.temperature | float(0) - want) | abs > 0.25) -%}
+          {%- set ns.l = ns.l + ['Voltalis: ' ~ c.name ~ ' is ' ~ c.state ~ ' at ' ~ c.attributes.temperature ~ ' °C, expected manual ' ~ want ~ ' °C'] -%}
+        {%- endif -%}
+      {%- endfor -%}
       {{ none if ns.settling else ns.l | sort }}
     signature: "{{ (problems or []) | join(' | ') | truncate(255, true, '') }}"
     previous: "{{ states('input_text.health_alert_state') if has_value('input_text.health_alert_state') else '' }}"
@@ -50,4 +61,29 @@
         entity_id: input_text.health_alert_state
       data:
         value: "{{ signature }}"
+  mode: single
+
+# Radiators set to heat, cold outside, yet Voltalis draws almost nothing for 3 h: the command
+# was not applied or the box is down. Total consumption only (per-room sensors always read 0),
+# so one dead room goes unseen. The sensor blips to unknown every ~15 min: float(0) counts a
+# blip as low instead of restarting the 3 h. Not re-armed by an HA restart while already low.
+- id: heating_not_drawing
+  alias: Heating set but not drawing
+  description: Alerts when rooms are set to heat in the cold but Voltalis draws under 50 W for 3 h. Versioned in nic-os.
+  triggers:
+    - trigger: template
+      value_template: >-
+        {{ states('sensor.essentielle_verte_6_kva_base_live_consumption') | float(0) < 50
+           and state_attr('weather.forecast_home', 'temperature') | float(99) < 10
+           and expand('climate.living_room_salon', 'climate.kitchen_cuisine', 'climate.bedroom_chambre')
+               | selectattr('state', 'eq', 'heat') | map(attribute='attributes.temperature')
+               | map('float', 0) | select('ge', 17) | list | count > 0 }}
+      for: "03:00:00"
+  actions:
+    - action: telegram_bot.send_message
+      data:
+        chat_id: 82389391
+        message: >-
+          <b>HA:</b> ⚠️ Heating set but Voltalis drew under 50 W for 3 h
+          ({{ state_attr('weather.forecast_home', 'temperature') }} °C outside). Check the radiators.
   mode: single
