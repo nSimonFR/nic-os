@@ -431,7 +431,7 @@ in
 
   # Use Hyprland instead of cage for greeter — enables hypridle DPMS (power saving after WOL)
   services.greetd.settings.default_session.command =
-    lib.mkForce "${pkgs.dbus}/bin/dbus-run-session ${pkgs.hyprland}/bin/Hyprland --config ${greeterHyprlandConfig}";
+    lib.mkForce "${pkgs.dbus}/bin/dbus-run-session ${pkgs.hyprland}/bin/start-hyprland -- --config ${greeterHyprlandConfig}";
 
   users.users.greeter = {
     isSystemUser = true;
