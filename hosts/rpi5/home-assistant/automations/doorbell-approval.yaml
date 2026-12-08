@@ -27,8 +27,12 @@
       value_template: >-
         {%- set until = states('sensor.door_auto_open_until') | as_datetime(none) -%}
         {%- set lock = states.lock.intratone_door -%}
-        {{ not (until is not none and now() < until
-           and (lock is none or lock.last_changed <= states.sensor.door_auto_open_until.last_updated)) }}
+        {%- set arr = states.input_datetime.door_arrival_until -%}
+        {%- set manual = until is not none and now() < until
+            and (lock is none or lock.last_changed <= states.sensor.door_auto_open_until.last_updated) -%}
+        {%- set arrival = arr is not none and arr.attributes.timestamp | float(0) > now().timestamp()
+            and (lock is none or lock.last_changed <= arr.last_updated) -%}
+        {{ not (manual or arrival) }}
   variables:
     ring: "{{ as_timestamp(trigger.to_state.state, 0) | int(0) }}"
   actions:

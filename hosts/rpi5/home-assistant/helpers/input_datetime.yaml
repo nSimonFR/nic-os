@@ -19,3 +19,17 @@ morning_brief_sent_for:
   has_date: true
   has_time: true
   icon: mdi:weather-sunset-up
+
+# Written by automations/door-arrival.yaml: end of the arrival window (a past value = closed)
+# and when Nico last left the approach ring (Dawarich "leave" event).
+door_arrival_until:
+  name: Door arrival window until
+  has_date: true
+  has_time: true
+  icon: mdi:door-open
+
+door_nico_left_at:
+  name: Nico left the approach ring at
+  has_date: true
+  has_time: true
+  icon: mdi:exit-run

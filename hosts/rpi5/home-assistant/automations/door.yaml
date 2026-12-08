@@ -2,6 +2,7 @@
 # arming chat to sensor.door_auto_open_until; these open the door and report back.
 # Replies go to that chat, which must be an allowed chat of HA's telegram_bot entry
 # (UI-only: Settings → Devices & services → Telegram bot → Add allowed chat).
+# automations/door-arrival.yaml opens a second, self-armed window on Nico's approach.
 # The plugin's health check reads automation.door_auto_open_window: keep the alias.
 
 - id: door_auto_open
@@ -22,12 +23,23 @@
            and trigger.to_state.attributes.event_type == 'ring' }}
     - condition: template
       value_template: >-
-        {# The window closes once the door has opened: the lock changed after the arming
-           (the plugin's POST updates the sensor). A failed unlock leaves it open. #}
+        {# Two windows, each closing once the door has opened (the lock changed after the
+           arming; a failed unlock leaves it open): the /door one (the plugin's POST updates
+           the sensor) and the arrival one (automations/door-arrival.yaml). Same test in
+           doorbell-approval.yaml. #}
         {%- set until = states('sensor.door_auto_open_until') | as_datetime(none) -%}
         {%- set lock = states.lock.intratone_door -%}
-        {{ until is not none and now() < until
-           and (lock is none or lock.last_changed <= states.sensor.door_auto_open_until.last_updated) }}
+        {%- set arr = states.input_datetime.door_arrival_until -%}
+        {%- set manual = until is not none and now() < until
+            and (lock is none or lock.last_changed <= states.sensor.door_auto_open_until.last_updated) -%}
+        {%- set arrival = arr is not none and arr.attributes.timestamp | float(0) > now().timestamp()
+            and (lock is none or lock.last_changed <= arr.last_updated) -%}
+        {{ manual or arrival }}
+  variables:
+    # An arrival-only window has no chat of its own: report to Nico's DM.
+    chat: >-
+      {%- set until = states('sensor.door_auto_open_until') | as_datetime(none) -%}
+      {{ (state_attr('sensor.door_auto_open_until', 'chat_id') if until is not none and now() < until else none) or 82389391 }}
   actions:
     # A failed open raises; the lock only shows "unlocked" (for 3 s) on success.
     - action: lock.unlock
@@ -41,14 +53,14 @@
       then:
         - action: telegram_bot.send_message
           data:
-            chat_id: "{{ state_attr('sensor.door_auto_open_until', 'chat_id') or 82389391 }}"
+            chat_id: "{{ chat }}"
             message: >-
               <b>HA:</b> 🚪 Door auto-opened on a ring ({{ trigger.to_state.attributes.door_name }}).
               Window closed: /door to arm it again.
       else:
         - action: telegram_bot.send_message
           data:
-            chat_id: "{{ state_attr('sensor.door_auto_open_until', 'chat_id') or 82389391 }}"
+            chat_id: "{{ chat }}"
             message: >-
               <b>HA:</b> ❌ Someone rang ({{ trigger.to_state.attributes.door_name }}) but the
               door did NOT open — Intratone unlock failed (see HA logs). Open it by hand.

@@ -1,0 +1,99 @@
+# Arrival auto-open: Dawarich's geofence webhook says Nico entered a 500 m ring around home
+# (the iPhone app posts a point every ~5 min while he moves; Dawarich evaluates the ring when
+# the point lands, so nothing polls). Entering opens a 15 min window in which a ring unlocks
+# the hall door once (door.yaml); leaving the ring, or person.nico reading home, closes it.
+#
+# The webhook id is a secret and this repo is public, so it is NOT here: a tiny UI automation
+# (automations.yaml, created once through the REST API, see the PR that added this file)
+# relays Dawarich's payload as the event `door_geofence`, which these automations consume.
+#
+# Guards on an "enter": switch on (input_boolean.door_arrival_auto, set with /door auto on|off);
+# the event under 10 min old with accuracy <= 150 m; a "leave" seen over an hour before (a phone
+# bouncing on the ring edge arms nothing); Find My does not already show Nico home; no other
+# window live. Nico only. Alfie's tracker is a key tag.
+
+- id: door_arrival_geofence
+  alias: Door arrival window
+  description: Arms or closes the arrival window from Dawarich's geofence events. Versioned in nic-os.
+  triggers:
+    - trigger: event
+      event_type: door_geofence
+  variables:
+    kind: "{{ trigger.event.data.payload.type | default('') }}"
+    at: "{{ as_timestamp(trigger.event.data.payload.occurred_at, 0) | int(0) }}"
+    accuracy: "{{ trigger.event.data.payload.location.accuracy_m | default(none) }}"
+    left_at: "{{ state_attr('input_datetime.door_nico_left_at', 'timestamp') | int(0) }}"
+    window_live: >-
+      {%- set until = states('sensor.door_auto_open_until') | as_datetime(none) -%}
+      {%- set lock = states.lock.intratone_door -%}
+      {%- set arr = states.input_datetime.door_arrival_until -%}
+      {{ (until is not none and now() < until
+          and (lock is none or lock.last_changed <= states.sensor.door_auto_open_until.last_updated))
+         or (arr is not none and arr.attributes.timestamp | float(0) > now().timestamp()
+          and (lock is none or lock.last_changed <= arr.last_updated)) }}
+  actions:
+    - choose:
+        - conditions: "{{ kind == 'leave' and at > 0 }}"
+          sequence:
+            - action: input_datetime.set_datetime
+              target:
+                entity_id: input_datetime.door_nico_left_at
+              data:
+                timestamp: "{{ at }}"
+            # Only the arrival window: a manual /door window keeps its own end.
+            - if: "{{ state_attr('input_datetime.door_arrival_until', 'timestamp') | float(0) > now().timestamp() }}"
+              then:
+                - action: input_datetime.set_datetime
+                  target:
+                    entity_id: input_datetime.door_arrival_until
+                  data:
+                    timestamp: 0
+                - action: telegram_bot.send_message
+                  data:
+                    chat_id: 82389391
+                    message: "<b>HA:</b> 🔒 You left the approach ring: arrival auto-open closed."
+        - conditions: >-
+            {{ kind == 'enter' and is_state('input_boolean.door_arrival_auto', 'on')
+               and now().timestamp() - at <= 600
+               and accuracy is not none and accuracy | float(9999) <= 150
+               and left_at > 946684800 and now().timestamp() - left_at >= 3600
+               and not is_state('person.nico', 'home')
+               and not window_live }}
+          sequence:
+            - action: input_datetime.set_datetime
+              target:
+                entity_id: input_datetime.door_arrival_until
+              data:
+                timestamp: "{{ now().timestamp() + 900 }}"
+            - action: telegram_bot.send_message
+              data:
+                chat_id: 82389391
+                message: >-
+                  <b>HA:</b> 🚪 Arrival detected: the next ring opens the hall door until
+                  {{ (now() + timedelta(minutes=15)).strftime('%H:%M') }}, then the window closes.
+                  /door off cancels it.
+                  {%- if not is_state('automation.door_auto_open_window', 'on') %}
+                  ⚠️ automation.door_auto_open_window is off: the door will NOT open.{% endif -%}
+                  {%- if states('lock.intratone_door') in ['unavailable', 'unknown'] %}
+                  ⚠️ lock.intratone_door is unavailable: the door will NOT open.{% endif %}
+  mode: queued
+  max: 5
+
+# Reaching home ends the need: Find My says home (or the lock-less hall door was used by key).
+- id: door_arrival_home
+  alias: Door arrival window closed at home
+  description: Closes the arrival window when person.nico reads home. Versioned in nic-os.
+  triggers:
+    - trigger: state
+      entity_id: person.nico
+      to: home
+  conditions:
+    - condition: template
+      value_template: "{{ state_attr('input_datetime.door_arrival_until', 'timestamp') | float(0) > now().timestamp() }}"
+  actions:
+    - action: input_datetime.set_datetime
+      target:
+        entity_id: input_datetime.door_arrival_until
+      data:
+        timestamp: 0
+  mode: single

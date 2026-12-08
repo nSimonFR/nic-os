@@ -29,6 +29,7 @@ class FakeHA:
 
     def __init__(self, sensor=None, template="true", fail=None):
         self.sensor, self.template, self.fail, self.posts = sensor, template, fail, []
+        self.services, self.switch, self.arrival_min = [], "off", 0
 
     def __call__(self, req, timeout=0):
         if self.fail:
@@ -36,6 +37,16 @@ class FakeHA:
         url = req.full_url
         if url.endswith("/api/template"):
             return Resp(self.template.encode())
+        if "/api/services/" in url:
+            self.services.append(
+                (url.rsplit("/api/services/", 1)[1], json.loads(req.data))
+            )
+            return Resp(b"[]")
+        if url.endswith(door.ARRIVAL_SWITCH):
+            return Resp(json.dumps({"state": self.switch}).encode())
+        if url.endswith(door.ARRIVAL_UNTIL):
+            ts = (NOW + timedelta(minutes=self.arrival_min)).timestamp()
+            return Resp(json.dumps({"attributes": {"timestamp": ts}}).encode())
         if req.method == "POST":
             self.posts.append(json.loads(req.data))
             self.sensor = self.posts[-1]["state"]
@@ -109,3 +120,34 @@ def test_resync_does_not_rearm_when_ha_is_only_slow():
 def test_resync_without_file_does_nothing():
     ha = FakeHA()
     assert door.resync(ha, NOW) == "" and ha.posts == []
+
+
+def src():
+    return type("S", (), {"chat_id": "82389391"})()
+
+
+def test_off_also_closes_the_arrival_window():
+    ha = FakeHA()
+    door.handle("off", src(), now=NOW, opener=ha)
+    assert (
+        "input_datetime/set_datetime",
+        {"entity_id": door.ARRIVAL_UNTIL, "timestamp": 0},
+    ) in ha.services
+
+
+def test_auto_switch_and_report():
+    ha = FakeHA()
+    out = door.handle("auto on", src(), now=NOW, opener=ha)
+    assert ("input_boolean/turn_on", {"entity_id": door.ARRIVAL_SWITCH}) in ha.services
+    assert "Arrival auto-open is OFF" in out  # the fake switch state did not move
+    ha.switch, ha.arrival_min = "on", 12
+    out = door.handle("auto", src(), now=NOW, opener=ha)
+    assert "ON" in out and "12 min left" in out
+
+
+def test_status_shows_an_arrival_window():
+    ha = FakeHA(sensor="unknown", template="[]")
+    ha.arrival_min = 7
+    assert "Arrival window open (7 min left)" in door.handle(
+        "status", src(), now=NOW, opener=ha
+    )

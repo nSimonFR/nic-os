@@ -8,6 +8,9 @@ restart closes an open window (a REST-set state is not restored). Both are in
 hosts/rpi5/home-assistant/automations/door.yaml.
 The window is also kept in a file here: HA is killed by psi-oom now and then, and a
 thread re-pushes it once HA is back (resync_loop). A ring while HA is down still fails.
+Arrival: automations/door-arrival.yaml opens a second 15 min window when Dawarich says Nico
+entered the approach ring; ``/door auto [on|off]`` is its switch (input_boolean.door_arrival_auto)
+and ``/door off`` closes it too.
 Nico's DM and the group with Alfie only; « Alfie Postule ! » (her job-search group) stays out.
 """
 
@@ -120,6 +123,27 @@ def _set_until(until: datetime | None, opener, chat_id: str = "") -> None:
         },
         opener,
     )
+
+
+ARRIVAL_UNTIL = "input_datetime.door_arrival_until"
+ARRIVAL_SWITCH = "input_boolean.door_arrival_auto"
+
+
+def _service(domain: str, service: str, data: dict, opener) -> None:
+    _ha("POST", f"/api/services/{domain}/{service}", data, opener)
+
+
+def _arrival_left(opener, now: datetime) -> int:
+    """Minutes left of the arrival window, 0 when closed or unknown."""
+    try:
+        ts = float(
+            _ha("GET", f"/api/states/{ARRIVAL_UNTIL}", opener=opener)["attributes"][
+                "timestamp"
+            ]
+        )
+    except Exception:  # noqa: BLE001 — helper missing before the first deploy
+        return 0
+    return max(0, int((ts - now.timestamp()) // 60))
 
 
 def _get_until(opener) -> datetime | None:
@@ -273,13 +297,47 @@ def handle(raw_args: str, source=None, now=None, opener=urllib.request.urlopen) 
             if until and until > now and _window_open(opener, until, now):
                 left = int((until - now).total_seconds() // 60)
                 return f"🚪 Auto-open ON until {_hhmm(until)} ({left} min left).{_health_warning(opener)}"
+            left = _arrival_left(opener, now)
+            if left:
+                return f"🚪 Arrival window open ({left} min left).{_health_warning(opener)}"
             closed = (
                 " (the door opened: window closed)" if until and until > now else ""
             )
             return f"🔒 Auto-open is off{closed}.{_health_warning(opener)}"
+        if arg == "auto" or arg.startswith("auto "):
+            mode = arg[4:].strip()
+            if mode in ("on", "off"):
+                _service(
+                    "input_boolean",
+                    f"turn_{mode}",
+                    {"entity_id": ARRIVAL_SWITCH},
+                    opener,
+                )
+            on = (
+                _ha("GET", f"/api/states/{ARRIVAL_SWITCH}", opener=opener)["state"]
+                == "on"
+            )
+            left = _arrival_left(opener, now)
+            return (
+                f"📍 Arrival auto-open is {'ON' if on else 'OFF'}: entering the 500 m ring around home "
+                "after over an hour away opens the door on the next ring for 15 min."
+                + (f"\nWindow open now: {left} min left." if left else "")
+                + "\n/door auto on|off."
+            )
         if arg in ("off", "stop", "cancel", "close"):
             _clear_window()
             _set_until(None, opener)
+            try:
+                _service(
+                    "input_datetime",
+                    "set_datetime",
+                    {"entity_id": ARRIVAL_UNTIL, "timestamp": 0},
+                    opener,
+                )
+            except Exception:  # noqa: BLE001 — the manual window is already off
+                logger.warning(
+                    "door: could not close the arrival window", exc_info=True
+                )
             return "🔒 Auto-open off."
         if arg == "on" or arg.startswith("on "):
             arg = arg[2:].strip()
@@ -305,5 +363,5 @@ def register(ctx):
         "door",
         handle,
         description="Auto-open the hall door on the next ring (default 30m)",
-        args_hint="[on] [30m|2h|off|status]",
+        args_hint="[on] [30m|2h|off|status|auto]",
     )
