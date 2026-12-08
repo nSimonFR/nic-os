@@ -55,7 +55,7 @@ in
       "bitwarden"
       "claude"
       "cmux"
-      "cursor"
+      "grok-build-app"
       "cyberduck"
       "disk-inventory-x"
       "docker-desktop"
