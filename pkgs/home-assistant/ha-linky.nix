@@ -7,24 +7,16 @@
 {
   lib,
   buildNpmPackage,
-  fetchFromGitHub,
   makeWrapper,
   nodejs,
 }:
 
-buildNpmPackage rec {
+let
+  pin = import ../pins.nix "ha-linky-src";
+in
+buildNpmPackage {
   pname = "ha-linky";
-  # renovate: datasource=github-releases depName=bokub/ha-linky
-  version = "1.9.0";
-  src = fetchFromGitHub {
-    # Version in the name so a stale `hash` fails loudly.
-    # See "Fixed-output names" in pkgs/README.md.
-    name = "${pname}-${version}-source";
-    owner = "bokub";
-    repo = "ha-linky";
-    rev = version;
-    hash = "sha256-i6RqhzlzUXWZ2kbVEgNf6KbxwyLQHC4qIP4PQo8RH1A=";
-  };
+  inherit (pin) version src;
   npmDepsHash = "sha256-ErFaImwJUCVJv2fIf/aUkIDpwy40UcOuGVNh80nrlaU=";
   # npm run build = tsc → dist/
   # Skip the default `npm install -g` install phase; we install manually.

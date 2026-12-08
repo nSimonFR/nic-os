@@ -10,16 +10,15 @@
 {
   lib,
   rustPlatform,
-  zoetrope-src,
 }:
+let
+  pin = import ../pins.nix "zoetrope-src";
+in
 rustPlatform.buildRustPackage {
   pname = "zoetrope";
-  # renovate: datasource=github-releases depName=furkankly/zoetrope extractVersion=^v(?<version>.+)$
-  version = "0.2.0"; # keep in sync with the zoetrope-src tag in flake.nix
+  inherit (pin) version src;
 
-  src = zoetrope-src;
-
-  cargoLock.lockFile = "${zoetrope-src}/Cargo.lock";
+  cargoLock.lockFile = "${pin.src}/Cargo.lock";
 
   # Upstream's suite renders frames against fixture transcripts; the binary is
   # what this package promises, so smoke-test that instead.

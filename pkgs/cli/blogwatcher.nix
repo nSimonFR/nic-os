@@ -1,23 +1,14 @@
 {
   lib,
   buildGoModule,
-  fetchFromGitHub,
 }:
 
+let
+  pin = import ../pins.nix "blogwatcher-src";
+in
 buildGoModule rec {
   pname = "blogwatcher";
-  # renovate: datasource=github-releases depName=Hyaxia/blogwatcher extractVersion=^v(?<version>.+)$
-  version = "0.0.4";
-
-  src = fetchFromGitHub {
-    # Version in the name so a stale `hash` fails loudly.
-    # See "Fixed-output names" in pkgs/README.md.
-    name = "${pname}-${version}-source";
-    owner = "Hyaxia";
-    repo = "blogwatcher";
-    rev = "v${version}";
-    hash = "sha256-Wng43S7B12HO1HIACpUqORL9bUtpxtS4qGa+0i87IXg=";
-  };
+  inherit (pin) version src;
 
   subPackages = [ "cmd/blogwatcher" ];
 

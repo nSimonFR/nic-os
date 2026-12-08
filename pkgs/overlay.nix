@@ -18,7 +18,7 @@
 inputs: final: _prev: {
   # RTK (Rust Token Killer) — built from the rtk-src flake input.
   # Consumers: hosts/rpi5/agents/cyrus.nix, home/, and `nix build .#rtk`.
-  rtk = final.callPackage ./agents/rtk.nix { inherit (inputs) rtk-src; };
+  rtk = final.callPackage ./agents/rtk.nix { };
 
   # T3 Code CLI/server. Consumers: hosts/rpi5/agents/t3code.nix (server) and
   # hosts/nbookpro/linear-t3-relay.nix (pairing codes on the Mac).

@@ -58,6 +58,23 @@
         "type": "github"
       }
     },
+    "blogwatcher-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1788200843,
+        "narHash": "sha256-Wng43S7B12HO1HIACpUqORL9bUtpxtS4qGa+0i87IXg=",
+        "owner": "Hyaxia",
+        "repo": "blogwatcher",
+        "rev": "58acfeb16258bd0e64d72f8f977ae8143cae5fa3",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Hyaxia",
+        "ref": "v0.0.4",
+        "repo": "blogwatcher",
+        "type": "github"
+      }
+    },
     "bun2nix": {
       "inputs": {
         "flake-parts": [
@@ -143,6 +160,23 @@
         "owner": "cachix",
         "ref": "latest",
         "repo": "cachix",
+        "type": "github"
+      }
+    },
+    "calino-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1795725548,
+        "narHash": "sha256-eSU57MOdgWCU1j94nX50owqi8W5egErWl8XsZxOGxas=",
+        "owner": "Ivan-Malinovski",
+        "repo": "calino",
+        "rev": "db366829661e6fa214734ad1883a5d5f73c6c848",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Ivan-Malinovski",
+        "ref": "v0.43.0",
+        "repo": "calino",
         "type": "github"
       }
     },
@@ -669,6 +703,23 @@
         "type": "github"
       }
     },
+    "freereps-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796131190,
+        "narHash": "sha256-vVFH6l+BzX/q0/SRYb0lcEkD8rUUAlnOSh5weSKl9pA=",
+        "owner": "meltforce",
+        "repo": "FreeReps",
+        "rev": "86461e01c5f9a86085ad2b916d7e2905dbb702bf",
+        "type": "github"
+      },
+      "original": {
+        "owner": "meltforce",
+        "ref": "2.4.0",
+        "repo": "FreeReps",
+        "type": "github"
+      }
+    },
     "ghostty": {
       "flake": false,
       "locked": {
@@ -771,6 +822,40 @@
         "owner": "nSimonFR",
         "repo": "gramps-web-nix",
         "rev": "e26eb767ed7925cfc2c9266899ba4151e5523f52",
+        "type": "github"
+      }
+    },
+    "ha-linky-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1791378670,
+        "narHash": "sha256-i6RqhzlzUXWZ2kbVEgNf6KbxwyLQHC4qIP4PQo8RH1A=",
+        "owner": "bokub",
+        "repo": "ha-linky",
+        "rev": "8142cc4f82adf7acaffbe9cd2d51f72c1ea633e5",
+        "type": "github"
+      },
+      "original": {
+        "owner": "bokub",
+        "ref": "1.9.0",
+        "repo": "ha-linky",
+        "type": "github"
+      }
+    },
+    "ha-voltalis-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1791207577,
+        "narHash": "sha256-RWFuuzUUc4Bj1e8FbRqkfCqxdg5qSlFwyEBJhYUOGe8=",
+        "owner": "ppaglier",
+        "repo": "voltalis-homeassistant",
+        "rev": "cc5a4437d86ee4a25e9b1fce508c2c7c24329d50",
+        "type": "github"
+      },
+      "original": {
+        "owner": "ppaglier",
+        "ref": "0.6.8",
+        "repo": "voltalis-homeassistant",
         "type": "github"
       }
     },
@@ -1553,12 +1638,17 @@
     "root": {
       "inputs": {
         "airtrail-nix": "airtrail-nix",
+        "blogwatcher-src": "blogwatcher-src",
         "cachix": "cachix",
+        "calino-src": "calino-src",
         "cyrus-src": "cyrus-src",
         "darwin": "darwin",
         "for-sure": "for-sure",
+        "freereps-src": "freereps-src",
         "goplaces-src": "goplaces-src",
         "gramps-web-nix": "gramps-web-nix",
+        "ha-linky-src": "ha-linky-src",
+        "ha-voltalis-src": "ha-voltalis-src",
         "hermes-agent": "hermes-agent",
         "home-manager": "home-manager_2",
         "immich-clip-filter": "immich-clip-filter",

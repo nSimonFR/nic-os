@@ -204,25 +204,47 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    # steipete's goplaces CLI: bump with
-    #   sudo nix flake lock --update-input goplaces-src
+    # ── Package sources pinned by tag ────────────────────────────────────────
+    # `flake = false` inputs read by pkgs/pins.nix: the tag in the URL is the
+    # package's version, flake.lock holds the hash. Renovate bumps the tag
+    # ("flake input tags" in renovate.json) and relocks in the same commit; by
+    # hand: edit the tag, then `nix flake lock`. Recipe: pkgs/README.md.
+    blogwatcher-src = {
+      url = "github:Hyaxia/blogwatcher/v0.0.4";
+      flake = false;
+    };
+    calino-src = {
+      url = "github:Ivan-Malinovski/calino/v0.43.0";
+      flake = false;
+    };
+    # Tags are bare (`2.2.1`). The iOS app 2.2 needs a 2.2 server: older builds
+    # 404 its /api/v1/sync-state and log its uploads as `hae_rest`.
+    freereps-src = {
+      url = "github:meltforce/FreeReps/2.4.0";
+      flake = false;
+    };
+    ha-linky-src = {
+      url = "github:bokub/ha-linky/1.9.0";
+      flake = false;
+    };
+    ha-voltalis-src = {
+      url = "github:ppaglier/voltalis-homeassistant/0.6.8";
+      flake = false;
+    };
+
+    # steipete's goplaces CLI (pkgs/cli/goplaces.nix).
     goplaces-src = {
       url = "github:steipete/goplaces/v0.4.3";
       flake = false;
     };
 
-    # RTK — Rust Token Killer (rtk-ai/rtk). Source-only input (`flake = false`);
-    # pkgs/agents/rtk.nix builds it with rustPlatform.buildRustPackage and it's exposed
-    # as `pkgs.rtk` via pkgs/overlay.nix. Bumping is a 2-step edit:
-    #   1. change the tag in the URL below
-    #   2. bump `version` in pkgs/agents/rtk.nix to match
-    # then `sudo nix flake lock --update-input rtk-src` + rebuild.
     # Cachix Deploy agent ≥ 1.13.0: 1.11.1/1.12.x run a deployment again each
     # time the server re-sends it (every agent re-register, ~32 s), which re-ran
     # the rpi5 deploy for hours (upstream 37d851cb). Prebuilt on
     # cachix.cachix.org; nixpkgs not followed so the hashes stay cache hits.
     cachix.url = "github:cachix/cachix/v1.13.0";
 
+    # RTK — Rust Token Killer (rtk-ai/rtk), built by pkgs/agents/rtk.nix.
     rtk-src = {
       url = "github:rtk-ai/rtk/v0.51.0";
       flake = false;
@@ -230,8 +252,7 @@
 
     # zoetrope — `zoe`, the TUI that draws a Claude Code / Codex session as a
     # flow graph with its SUBAGENTS nested. Not in nixpkgs, no upstream flake;
-    # built by pkgs/cli/zoetrope.nix. Bump: tag here + `version` there, then
-    # `nix flake lock --update-input zoetrope-src`.
+    # built by pkgs/cli/zoetrope.nix.
     zoetrope-src = {
       url = "github:furkankly/zoetrope/v0.2.0";
       flake = false;

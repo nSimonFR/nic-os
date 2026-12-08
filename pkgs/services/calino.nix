@@ -10,12 +10,9 @@
 # origin (SabreDAV has no CORS knob, and upstream's answer is a whole extra
 # CORS-proxy container).
 #
-# ⚠ TWO FOD HASHES. `src.hash` and `pnpmDeps.hash` are content hashes of fetched
-#   inputs, so both move on a version bump. Renovate can bump `version` but
-#   CANNOT recompute either one (see reference_renovate_nix_pins) — such a PR is
-#   a notification, not a buildable change. Set the changed one to lib.fakeHash,
-#   build once, paste the reported `got: sha256-…`. `src` fails first;
-#   `pnpmDeps` only surfaces once `src` is right.
+# Source and version: the `calino-src` flake input (pkgs/pins.nix). On a tag
+#   bump `pnpmDeps.hash` moves too; Renovate's postUpgradeTask recomputes it
+#   (scripts/nix-fix-hashes.py). By hand: lib.fakeHash, build, paste `got:`.
 #
 # ⚠ pnpm VERSION SKEW. package.json declares `packageManager: pnpm@10.30.3`;
 #   we build with pnpm_10 (10.34.x on 26.11, the newest 10.x; 26.05 needed
@@ -27,7 +24,6 @@
 {
   lib,
   stdenv,
-  fetchFromGitHub,
   nodejs_24,
   pnpm_10,
   # The public origin Calino is served at, baked into index.html at build time
@@ -37,23 +33,12 @@
   siteUrl ? "http://localhost",
 }:
 
+let
+  pin = import ../pins.nix "calino-src";
+in
 stdenv.mkDerivation (finalAttrs: {
   pname = "calino";
-  # renovate: datasource=github-releases depName=Ivan-Malinovski/calino extractVersion=^v(?<version>.+)$
-  version = "0.43.0";
-
-  src = fetchFromGitHub {
-    owner = "Ivan-Malinovski";
-    repo = "calino";
-    tag = "v${finalAttrs.version}";
-    # An FOD's store path is keyed on (outputHash, name) — NOT on what it
-    # fetched — and fetchFromGitHub defaults name="source". Without a
-    # version-bearing name, bumping `version` while forgetting the hash silently
-    # re-serves the OLD tree under the new version number. See
-    # known_issue_nix_fod_hash_desync; that trap shipped sure-0.7.3 as v0.7.2.
-    name = "calino-${finalAttrs.version}-source";
-    hash = "sha256-eSU57MOdgWCU1j94nX50owqi8W5egErWl8XsZxOGxas=";
-  };
+  inherit (pin) version src;
 
   pnpmDeps = pnpm_10.fetchDeps {
     inherit (finalAttrs) version src;

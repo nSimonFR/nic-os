@@ -74,6 +74,47 @@ src = fetchFromGitHub {
 Renovate rewrites `version`, then `scripts/nix-fix-hashes.py --write` recomputes
 the hashes in the same commit; the version in `name` is what makes a missed one fail.
 
+## Source from a tag: a flake input (preferred)
+
+A package built from a tagged GitHub source takes it from a `flake = false`
+input instead of a `fetchFromGitHub`, and its version from the tag:
+
+```nix
+# flake.nix, "Package sources pinned by tag"
+foo-src = {
+  url = "github:OWNER/REPO/v1.2.3";
+  flake = false;
+};
+```
+
+```nix
+# pkgs/<domain>/foo.nix
+let
+  pin = import ../pins.nix "foo-src";
+in
+buildGoModule {
+  pname = "foo";
+  inherit (pin) version src;   # "1.2.3", the locked tree
+  vendorHash = "sha256-…";     # dependency hashes stay here
+}
+```
+
+The tag is the only place the version is written, and `flake.lock` holds the
+source hash: no `src.hash`, no `# renovate:` marker, no mirrored `version` to
+forget (rtk was labelled 1.3.0 while its input still built v0.51.0). Renovate
+bumps the tag ("flake input tags" manager) and its postUpgradeTask
+(`scripts/nix-fix-hashes.py --write pkgs/pins.nix`) relocks that input and
+recomputes the package's dependency hashes in the same commit. By hand: edit the
+tag, then run that same command. `pins.nix` reads `flake.lock` rather than
+taking `inputs`, so the file stays `callPackage <file> { }`, which the script
+needs to build `goModules`, `npmDeps` or `pnpmDeps`. An npm sub-build (freereps'
+`frontend`) goes in `passthru` for the same reason.
+
+Not for release binaries (`fetchurl`), PyPI sdists or images: their hash is of
+an artifact no flake input fetches, so they keep the marker below. Converting a
+package changes its `src` store path, so it rebuilds once; check that the new
+lock entry's `narHash` equals the old `hash` to prove the tree is the same.
+
 ## Tracking a pin with Renovate
 
 Put a marker directly above the binding (any `*version`/`*Version`, or `rev`):
@@ -123,9 +164,9 @@ nix store prefetch-file --hash-type sha256 "<url>"
 
 ### Exceptions
 
-A source that comes from a `flake = false` input (`rtk`, `goplaces`,
-`showmycards`) needs none of this — `flake.lock` pins it by `narHash`, so there
-is no fetcher call and no hash for a bump to leave behind.
+A source that comes from a `flake = false` input (see "Source from a tag"
+above, and `showmycards` on a rev) needs none of this: `flake.lock` pins it by
+`narHash`, so there is no fetcher call and no hash for a bump to leave behind.
 
 An upstream that genuinely has no versions (a file tracked off `master`, like the
 Forgejo theme in `hosts/rpi5/platform/forgejo.nix`) cannot satisfy the rule. Say so in a

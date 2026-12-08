@@ -86,9 +86,11 @@ A skill is a **directory** — `SKILL.md` plus whatever it needs at runtime (`as
 
 ## Pinned dependencies
 
-A new `fetch*`/`pullImage` under `pkgs/` or `hosts/` needs a `# renovate:` marker
-or `# no-renovate: <reason>` — the `hashes` check fails otherwise. Recipe:
-`pkgs/README.md`, "Tracking a pin with Renovate".
+A tagged GitHub source is a `flake = false` input read through `pkgs/pins.nix`
+(version = tag, hash in `flake.lock`), not a `fetchFromGitHub`: `pkgs/README.md`,
+"Source from a tag". Any other new `fetch*`/`pullImage` under `pkgs/` or `hosts/`
+needs a `# renovate:` marker or `# no-renovate: <reason>` (the `hashes` check
+fails otherwise): "Tracking a pin with Renovate".
 
 Need a newer nixpkgs package? Move the pin, don't override: if `nixpkgs` (26.05) or
 `nixpkgs-unstable` has the version, bump that input (`nix flake update <input>`) and
