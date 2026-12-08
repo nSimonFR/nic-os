@@ -1,11 +1,16 @@
-# Arrival auto-open: Dawarich's geofence webhook says Nico entered a 500 m ring around home
-# (the iPhone app posts a point every ~5 min while he moves; Dawarich evaluates the ring when
-# the point lands, so nothing polls). Entering opens a 15 min window in which a ring unlocks
-# the hall door once (door.yaml); leaving the ring, or person.nico reading home, closes it.
+# Arrival auto-open: an event `door_geofence` says Nico entered or left a ring around home.
+# Entering opens a 15 min window in which a ring unlocks the hall door once (door.yaml);
+# leaving the ring, or person.nico reading home, closes it.
 #
-# The webhook id is a secret and this repo is public, so it is NOT here: a tiny UI automation
-# (automations.yaml, created once through the REST API, see the PR that added this file)
-# relays Dawarich's payload as the event `door_geofence`, which these automations consume.
+# Two sources fire it:
+# - iOS (main): Shortcuts personal automations "Arrive" / "Leave" on a ~500 m region around home,
+#   run immediately, with the Home Assistant app's "Fire Event" action: event `door_geofence`,
+#   data {type: enter|leave, source: ios}. iOS region monitoring wakes the phone, so it fires
+#   within a minute or two; the event carries Nico's HA user, checked below.
+# - Dawarich (spare): its geofence webhook, relayed as {payload: <Dawarich event>} by a UI
+#   automation that holds the secret webhook id (this repo is public). The iPhone app uploads
+#   points in batches of ~10, so its events are usually too late and get dropped by the 10 min
+#   rule; its webhook is switched off in Dawarich.
 #
 # Guards on an "enter": switch on (input_boolean.door_arrival_auto, set with /door auto on|off);
 # the event under 10 min old (and not from the future) with accuracy <= 150 m; a "leave" seen
@@ -16,14 +21,24 @@
 
 - id: door_arrival_geofence
   alias: Door arrival window
-  description: Arms or closes the arrival window from Dawarich's geofence events. Versioned in nic-os.
+  description: Arms or closes the arrival window from iOS (or Dawarich) geofence events. Versioned in nic-os.
   triggers:
     - trigger: event
       event_type: door_geofence
   variables:
-    kind: "{{ trigger.event.data.payload.type | default('') }}"
-    at: "{{ as_timestamp(trigger.event.data.payload.occurred_at, 0) | int(0) }}"
-    accuracy: "{{ trigger.event.data.payload.location.accuracy_m | default(none) }}"
+    ios: "{{ trigger.event.data.source | default('') == 'ios' }}"
+    # iOS: only Nico's own HA user (the app's token) counts. Dawarich: the relay automation.
+    trusted: >-
+      {{ not ios or (trigger.event.context.user_id is not none
+                     and trigger.event.context.user_id == state_attr('person.nico', 'user_id')) }}
+    kind: >-
+      {{ (trigger.event.data.type if ios else trigger.event.data.payload.type) | default('') }}
+    # iOS sends no fix time or accuracy: the region event is "now" and iOS's own.
+    at: >-
+      {{ now().timestamp() | int if ios
+         else as_timestamp(trigger.event.data.payload.occurred_at, 0) | int(0) }}
+    accuracy: >-
+      {{ 0 if ios else trigger.event.data.payload.location.accuracy_m | default(none) }}
     left_at: "{{ state_attr('input_datetime.door_nico_left_at', 'timestamp') | int(0) }}"
     entered_at: "{{ state_attr('input_datetime.door_arrival_last_enter', 'timestamp') | int(0) }}"
     window_live: >-
@@ -37,7 +52,7 @@
   actions:
     - choose:
         # A leave older than the one on record (out-of-order delivery) is ignored entirely.
-        - conditions: "{{ kind == 'leave' and at > left_at and at > entered_at and at <= now().timestamp() + 60 }}"
+        - conditions: "{{ trusted and kind == 'leave' and at > left_at and at > entered_at and at <= now().timestamp() + 60 }}"
           sequence:
             - action: input_datetime.set_datetime
               target:
@@ -57,7 +72,7 @@
                     chat_id: 82389391
                     message: "<b>HA:</b> 🔒 You left the approach ring: arrival auto-open closed."
         - conditions: >-
-            {{ kind == 'enter' and is_state('input_boolean.door_arrival_auto', 'on')
+            {{ trusted and kind == 'enter' and is_state('input_boolean.door_arrival_auto', 'on')
                and now().timestamp() - at <= 600 and at <= now().timestamp() + 60
                and accuracy is not none and accuracy | float(9999) <= 150
                and left_at > 946684800 and at - left_at >= 3600 and left_at > entered_at
