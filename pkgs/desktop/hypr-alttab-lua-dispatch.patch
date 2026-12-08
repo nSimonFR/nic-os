@@ -1,0 +1,22 @@
+--- a/hypr-alttab
++++ b/hypr-alttab
+@@ -480,8 +480,8 @@
+ 
+     def _focus(self, address):
+         try:
+-            self.hypr.dispatch(f"focuswindow address:{address}")
+-            self.hypr.dispatch("alterzorder top")
++            self.hypr.dispatch(f'hl.dsp.focus({{ window = "address:{address}" }})')
++            self.hypr.dispatch('hl.dsp.window.alter_zorder({ mode = "top" })')
+         except OSError as e:
+             log("focus failed:", e)
+         return False
+@@ -502,7 +502,7 @@
+             return
+         win = self.windows.pop(index)
+         try:
+-            self.hypr.dispatch(f"closewindow address:{win['address']}")
++            self.hypr.dispatch(f'hl.dsp.window.close({{ window = "address:{win["address"]}" }})')
+         except OSError as e:
+             log("close failed:", e)
+         if not self.windows:
