@@ -4,9 +4,11 @@
 #
 # Two sources fire it:
 # - iOS (main): Shortcuts personal automations "Arrive" / "Leave" on a ~500 m region around home,
-#   run immediately, with the Home Assistant app's "Fire Event" action: event `door_geofence`,
-#   data {type: enter|leave, source: ios}. iOS region monitoring wakes the phone, so it fires
-#   within a minute or two; the event carries Nico's HA user, checked below.
+#   run immediately. iOS region monitoring wakes the phone, so they fire within a minute or two.
+#   Either the Home Assistant app's "Fire Event" action (event `door_geofence`, data
+#   {type: enter|leave, source: ios}; the event carries Nico's HA user, checked below), or the
+#   signed shortcuts "Porte : je pars / j'arrive" that POST {"type": ...} to a secret webhook; a
+#   UI automation (door_ios_relay, holds the id) fires the same event with via: webhook.
 # - Dawarich (spare): its geofence webhook, relayed as {payload: <Dawarich event>} by a UI
 #   automation that holds the secret webhook id (this repo is public). The iPhone app uploads
 #   points in batches of ~10, so its events are usually too late and get dropped by the 10 min
@@ -27,10 +29,11 @@
       event_type: door_geofence
   variables:
     ios: "{{ trigger.event.data.source | default('') == 'ios' }}"
-    # iOS: only Nico's own HA user (the app's token) counts. Dawarich: the relay automation.
+    # iOS: Nico's own HA user (the app's token) or the secret-webhook relay. Dawarich: its relay.
     trusted: >-
-      {{ not ios or (trigger.event.context.user_id is not none
-                     and trigger.event.context.user_id == state_attr('person.nico', 'user_id')) }}
+      {{ not ios or trigger.event.data.via | default('') == 'webhook'
+         or (trigger.event.context.user_id is not none
+             and trigger.event.context.user_id == state_attr('person.nico', 'user_id')) }}
     kind: >-
       {{ (trigger.event.data.type if ios else trigger.event.data.payload.type) | default('') }}
     # iOS sends no fix time or accuracy: the region event is "now" and iOS's own.
@@ -52,7 +55,7 @@
   actions:
     - choose:
         # A leave older than the one on record (out-of-order delivery) is ignored entirely.
-        - conditions: "{{ trusted and kind == 'leave' and at > left_at and at > entered_at and at <= now().timestamp() + 60 }}"
+        - conditions: "{{ trusted and kind == 'leave' and at > left_at and at >= entered_at and at <= now().timestamp() + 60 }}"
           sequence:
             - action: input_datetime.set_datetime
               target:
