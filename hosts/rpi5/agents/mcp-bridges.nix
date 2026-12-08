@@ -263,6 +263,31 @@ let
         "nc_webdav_list_comments"
         "nc_webdav_list_favorites"
       ];
+      # create_event itself stays a send tool (aperture-send-tools.nix): invites go
+      # out as Nico. This copy writes only to PERSO and has no way to name an
+      # attendee, a recurrence or an email alarm.
+      aliases = [
+        {
+          name = "nc_calendar_add_personal_event";
+          tool = "nc_calendar_create_event";
+          description = "Add an event to Nico's own PERSO calendar. Invites nobody: no attendees, no recurrence, popup reminder only. Anything else needs nc_calendar_create_event, which asks for his approval.";
+          keep = [
+            "title"
+            "start_datetime"
+            "end_datetime"
+            "all_day"
+            "description"
+            "location"
+            "reminder_minutes"
+            "timezone"
+          ];
+          pin = {
+            calendar_name = "personal";
+            attendees = "";
+            reminder_email = false;
+          };
+        }
+      ];
       environment = {
         NEXTCLOUD_HOST = "https://${tailnetFqdn}/nextcloud";
         NEXTCLOUD_USERNAME = "nsimon";
@@ -368,6 +393,10 @@ let
                 "--include"
                 t
               ]) (b.include or [ ])
+              ++ lib.concatMap (a: [
+                "--alias"
+                (builtins.toJSON a)
+              ]) (b.aliases or [ ])
               ++ [ "--" ]
               ++ b.command
             );

@@ -1,10 +1,14 @@
 """mcp-stdio-bridge: serve a stdio MCP server over Streamable HTTP, for Aperture.
 
-    mcp-stdio-bridge [--exclude TOOL | --include TOOL]... -- COMMAND [ARG]...
+    mcp-stdio-bridge [--exclude TOOL | --include TOOL | --alias JSON]...
+        -- COMMAND [ARG]...
 
 One long-lived child, initialized by the bridge; requests are serialized to it.
 Excluded tools, and with any --include every tool not included, are neither
-listed nor callable. With a `token` credential
+listed nor callable. An --alias {"name","tool","description","keep","pin"}
+lists a narrowed copy of `tool` under `name`: only the `keep` parameters are
+shown and forwarded, `pin` values are always set, so the caller can neither see
+nor override them. With a `token` credential
 (LoadCredential=token:…), POST /mcp needs `Authorization: Bearer <token>`.
 Env: MCP_BRIDGE_HOST (127.0.0.1), MCP_BRIDGE_PORT.
 """
@@ -146,7 +150,42 @@ class Child:
             self.proc = None
 
 
-def dispatcher(child, exclude=frozenset(), include=None):
+def alias_tool(alias, tools):
+    """The aliased tool's listing entry, or None if the child lacks the tool."""
+    base = next((t for t in tools if t.get("name") == alias["tool"]), None)
+    if base is None:
+        return None
+    schema = base.get("inputSchema") or {}
+    keep = [k for k in alias["keep"] if k in (schema.get("properties") or {})]
+    return {
+        **{k: v for k, v in base.items() if k != "title"},
+        "name": alias["name"],
+        "description": alias["description"],
+        "inputSchema": {
+            **schema,
+            "properties": {k: schema["properties"][k] for k in keep},
+            "required": [r for r in schema.get("required", []) if r in keep],
+            "additionalProperties": False,
+        },
+    }
+
+
+def alias_call(alias, params):
+    args = params.get("arguments")
+    args = args if isinstance(args, dict) else {}
+    return {
+        **params,
+        "name": alias["tool"],
+        "arguments": {
+            **{k: v for k, v in args.items() if k in alias["keep"]},
+            **alias["pin"],
+        },
+    }
+
+
+def dispatcher(child, exclude=frozenset(), include=None, aliases=()):
+    by_name = {a["name"]: a for a in aliases}
+
     def allowed(name):
         return name not in exclude and (include is None or name in include)
 
@@ -162,7 +201,9 @@ def dispatcher(child, exclude=frozenset(), include=None):
                 return {"jsonrpc": "2.0", "id": rid, "result": {}}
             if method == "tools/call":
                 name = params.get("name") if isinstance(params, dict) else None
-                if not isinstance(name, str) or not allowed(name):
+                if isinstance(name, str) and name in by_name:
+                    params = alias_call(by_name[name], params)
+                elif not isinstance(name, str) or not allowed(name):
                     return mcpstdio._error(rid, -32602, f"unknown tool: {name}")
             reply = child.call(method, params)
         except (OSError, RuntimeError, TimeoutError) as e:
@@ -171,9 +212,11 @@ def dispatcher(child, exclude=frozenset(), include=None):
         reply = {**reply, "id": rid}
         if method == "tools/list" and "result" in reply:
             tools = reply["result"].get("tools") or []
+            extra = [alias_tool(a, tools) for a in aliases]
             reply["result"] = {
                 **reply["result"],
-                "tools": [t for t in tools if allowed(t.get("name"))],
+                "tools": [t for t in tools if allowed(t.get("name"))]
+                + [t for t in extra if t],
             }
         return reply
 
@@ -181,12 +224,21 @@ def dispatcher(child, exclude=frozenset(), include=None):
 
 
 USAGE = (
-    "usage: mcp-stdio-bridge [--exclude TOOL | --include TOOL]... -- COMMAND [ARG]..."
+    "usage: mcp-stdio-bridge [--exclude TOOL | --include TOOL | --alias JSON]..."
+    " -- COMMAND [ARG]..."
 )
+ALIAS_KEYS = {"name", "tool", "description", "keep", "pin"}
+
+
+def parse_alias(raw):
+    alias = json.loads(raw)
+    if not isinstance(alias, dict) or set(alias) != ALIAS_KEYS:
+        raise ValueError(f"--alias needs exactly {sorted(ALIAS_KEYS)}")
+    return alias
 
 
 def parse_args(argv):
-    """-> (exclude, include or None, command)."""
+    """-> (exclude, include or None, aliases, command)."""
     if "--" not in argv:
         raise ValueError(USAGE)
     split = argv.index("--")
@@ -195,19 +247,20 @@ def parse_args(argv):
     if (
         not command
         or len(opts) % 2
-        or any(o not in ("--exclude", "--include") for o in flags)
+        or any(o not in ("--exclude", "--include", "--alias") for o in flags)
     ):
         raise ValueError(USAGE)
     pairs = list(zip(flags, opts[1::2]))
     exclude = frozenset(v for f, v in pairs if f == "--exclude")
     include = frozenset(v for f, v in pairs if f == "--include") or None
-    return exclude, include, command
+    aliases = [parse_alias(v) for f, v in pairs if f == "--alias"]
+    return exclude, include, aliases, command
 
 
 def main(argv=None, env=None):
     argv = sys.argv[1:] if argv is None else argv
     try:
-        exclude, include, command = parse_args(argv)
+        exclude, include, aliases, command = parse_args(argv)
     except ValueError as e:
         log(str(e))
         return 2
@@ -218,7 +271,7 @@ def main(argv=None, env=None):
         return 2
     child = Child(command)
     mcpstdio.serve_dispatch(
-        dispatcher(child, exclude, include),
+        dispatcher(child, exclude, include, aliases),
         log,
         host,
         port,
