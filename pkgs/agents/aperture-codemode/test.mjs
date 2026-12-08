@@ -617,12 +617,13 @@ test("oauth: a down issuer is asked again only after a minute, cached keys keep 
 async function fakeApp() {
   const hits = { list: 0, call: 0, refused: 0 };
   let extra = false;
+  let version = "1";
   const http = createServer(async (req, res) => {
     if (req.headers.authorization !== "Bearer secret") {
       hits.refused++;
       return res.writeHead(401).end();
     }
-    const server = new McpServer({ name: "app", version: "0" });
+    const server = new McpServer({ name: "app", version });
     server.registerTool("get_accounts", { description: "List accounts", inputSchema: { page: z.number().optional() } },
       async (a) => {
         hits.call++;
@@ -644,7 +645,13 @@ async function fakeApp() {
     await transport.handleRequest(req, res, msg);
   });
   await new Promise((r) => http.listen(0, "127.0.0.1", r));
-  return { hits, url: `http://127.0.0.1:${http.address().port}/mcp`, http, addTool: () => (extra = true) };
+  return {
+    hits,
+    url: `http://127.0.0.1:${http.address().port}/mcp`,
+    http,
+    addTool: () => (extra = true),
+    upgrade: () => (version = "2"),
+  };
 }
 
 test("direct: the list is fetched once, then served from disk; a call reaches the app by its own name", async () => {
@@ -668,6 +675,8 @@ test("direct: the list is fetched once, then served from disk; a call reaches th
     assert.deepEqual(await second.call("sure_get_accounts", { page: 2 }), { accounts: [1], page: 2 });
     assert.equal(app.hits.call, 1);
     assert.equal(app.hits.list, 1);
+    // No session or stream is left open to keep the app awake.
+    assert.equal(second.connection, null);
     await assert.rejects(second.call("sure_nope", {}), /Unknown tool codemode\.sure_nope/);
 
     // A new revision (app or connector changed in Nix) lists again.
@@ -705,6 +714,35 @@ test("direct: a day-old list is refreshed after a call, while the app is awake",
   }
 });
 
+test("direct: an app reporting a new version is re-listed after the call", async () => {
+  const app = await fakeApp();
+  const file = join(mkdtempSync(join(tmpdir(), "codemode-")), "direct-sure.json");
+  const opts = { headers: { Authorization: "Bearer secret" }, revision: "r", file };
+  try {
+    await new Direct("sure", app.url, opts).tools();
+    app.upgrade();
+    app.addTool();
+    const d = new Direct("sure", app.url, opts);
+    await d.call("sure_get_accounts", {});
+    await d.refreshing;
+    assert.equal(app.hits.list, 2);
+    assert.ok((await d.tools()).has("sure_get_budget"));
+    assert.equal(JSON.parse(readFileSync(file, "utf8")).server.version, "2");
+    // Same version, fresh list: a call lists nothing.
+    await d.call("sure_get_accounts", {});
+    assert.equal(d.refreshing, null);
+    assert.equal(app.hits.list, 2);
+  } finally {
+    app.http.close();
+  }
+});
+
+test("direct: a down app with no saved list is not retried by every search", async () => {
+  const d = new Direct("sure", "http://127.0.0.1:1/mcp", {});
+  await assert.rejects(d.tools(), /fetch failed|ECONNREFUSED/);
+  await assert.rejects(d.tools(), /sure unavailable, retried later/);
+});
+
 test("direct: an unreachable app keeps its saved list", async () => {
   const file = join(mkdtempSync(join(tmpdir(), "codemode-")), "direct-sure.json");
   writeFileSync(file, JSON.stringify({ revision: "r", at: Date.now(), tools: [{ name: "get_accounts", inputSchema: { type: "object" } }] }));
@@ -724,12 +762,14 @@ test("hub: merges Aperture's tools with the direct ones and routes calls by conn
     },
   });
   const d = new Direct("sure", "http://unused", {});
-  d.cache = { at: Date.now(), tools: d.named([{ name: "get_accounts", inputSchema: { type: "object" } }]) };
+  d.cache = { at: Date.now(), server: { name: "app", version: "1" }, tools: d.named([{ name: "get_accounts", inputSchema: { type: "object" } }]) };
   stubClient(d, {
     callTool: async ({ name }) => {
       called.push(`direct:${name}`);
       return { content: [{ type: "text", text: "{}" }] };
     },
+    getServerVersion: () => ({ name: "app", version: "1" }),
+    close: async () => {},
   });
   const broken = new Direct("dawarich", "http://127.0.0.1:1/mcp", {});
   const hub = new Hub(up, [d, broken]);
@@ -743,13 +783,15 @@ test("hub: merges Aperture's tools with the direct ones and routes calls by conn
 test("direct connectors take Aperture's auth shapes, secrets from env or credentials", () => {
   const dir = mkdtempSync(join(tmpdir(), "creds-"));
   writeFileSync(join(dir, "RXRESUME_API_KEY"), "rx\n");
+  // An env file loaded whole as one credential: only the named line is used.
+  writeFileSync(join(dir, "env-0"), 'OTHER=x\nexport MCP_API_TOKEN="s"\n');
   const spec = {
     sure: { url: "http://a/mcp", auth: { type: "bearer_token", secret: "env:MCP_API_TOKEN" } },
     rxresume: { url: "http://b/mcp", auth: { type: "api_key", secret: "env:RXRESUME_API_KEY", name: "x-api-key", in: "header" } },
     freereps: { url: "http://c/mcp", tools: ["get_workouts"] },
     dawarich: { url: "http://d/mcp", auth: { type: "bearer_token", secret: "env:DAWARICH_API_KEY" } },
   };
-  const out = directConnectors(spec, { env: { MCP_API_TOKEN: "s", CREDENTIALS_DIRECTORY: dir } });
+  const out = directConnectors(spec, { env: { CREDENTIALS_DIRECTORY: dir } });
   assert.deepEqual(
     out.map((d) => [d.id, d.headers]),
     [
@@ -761,4 +803,8 @@ test("direct connectors take Aperture's auth shapes, secrets from env or credent
   const freereps = out[2];
   freereps.cache = { at: 0, tools: freereps.named([{ name: "get_workouts" }, { name: "delete_everything" }]) };
   assert.deepEqual([...freereps.cache.tools.keys()], ["freereps_get_workouts"]);
+  // The saved list is tied to the connector's own entry.
+  const again = directConnectors({ ...spec, freereps: { ...spec.freereps, tools: [] } }, { env: { CREDENTIALS_DIRECTORY: dir } });
+  assert.equal(again[0].revision, out[0].revision);
+  assert.notEqual(again[2].revision, out[2].revision);
 });

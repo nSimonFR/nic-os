@@ -186,40 +186,20 @@ let
     ]
     // lib.optionalAttrs (connectorTools ? ${id}) { tools = connectorTools.${id}; }
   ) (lib.filterAttrs (_: c: c.codemode or false) allConnectors);
-  # Code Mode lists these again when it changes: a direct connector, an MCP server or a
-  # socket-activated app (Code Mode's own units left out, their env holds this hash).
-  directRevision = builtins.hashString "sha256" (
-    builtins.toJSON [
-      codemodeConnectors
-      (lib.mapAttrsToList (_: s: [
-        (s.serviceConfig.ExecStart or "")
-        s.environment
-      ]) (lib.filterAttrs (n: _: builtins.elem n directUnits) config.systemd.services))
-    ]
-  );
-  directUnits =
-    lib.mapAttrsToList (_: sa: lib.removeSuffix ".service" sa.realUnit) (
-      lib.filterAttrs (
-        n: sa: sa.enable && !lib.hasPrefix "aperture-codemode" n
-      ) config.services.socketActivate
-    )
-    ++ builtins.filter (lib.hasSuffix "-mcp") (builtins.attrNames config.systemd.services);
+  # Secrets as credentials only: the env files whole (Code Mode reads just its `NAME=` lines)
+  # and the single-value ones its connectors name. Its own user keeps them from the agents.
   codemodeDirect = {
     after = [ "mcp-tokens.service" ];
     wants = [ "mcp-tokens.service" ];
-    environment = {
-      CODEMODE_DIRECT = builtins.toJSON codemodeConnectors;
-      CODEMODE_DIRECT_REVISION = directRevision;
-    };
-    serviceConfig = {
-      EnvironmentFile = connectorSecretFiles;
-      LoadCredential = lib.mapAttrsToList (name: path: "${name}:${path}") (
+    environment.CODEMODE_DIRECT = builtins.toJSON codemodeConnectors;
+    serviceConfig.LoadCredential =
+      lib.imap0 (i: path: "env-${toString i}:${path}") connectorSecretFiles
+      ++ lib.mapAttrsToList (name: path: "${name}:${path}") (
         lib.filterAttrs (
           name: _:
           lib.any (c: (c.auth.secret or "") == "env:${name}") (builtins.attrValues codemodeConnectors)
         ) connectorCredentials
       );
-    };
   };
 
   # Tools granted per connector (default: all). A grant also filters tools/list, which
