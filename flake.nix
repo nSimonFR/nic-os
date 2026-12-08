@@ -210,7 +210,7 @@
 
     # RTK — Rust Token Killer (rtk-ai/rtk), built by pkgs/agents/rtk.nix.
     rtk-src = {
-      url = "github:rtk-ai/rtk/v0.51.0";
+      url = "github:rtk-ai/rtk/v1.3.0";
       flake = false;
     };
 
