@@ -33,6 +33,9 @@ stdenv.mkDerivation rec {
     hash = "sha256-bjtsnTWYcYMjYcsxl449Diy66ECa2pIQ1sWYYQ+o0sI=";
   };
 
+  # Hyprland 0.57 with a Lua config rejects the legacy `focuswindow address:` syntax.
+  patches = [ ./hypr-alttab-lua-dispatch.patch ];
+
   nativeBuildInputs = [
     gobject-introspection
     pkg-config
