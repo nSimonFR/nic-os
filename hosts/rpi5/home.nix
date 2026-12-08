@@ -40,11 +40,11 @@ in
   # copy per session (home/mcp.nix): ~60 MiB saved per concurrent Claude session.
   # beast takes plain OpenSSH (Tailscale SSH is off there), authenticated by this
   # host's own key, which beast's authorized_keys lists.
-  programs.ssh.matchBlocks.beast = {
-    hostname = "beast";
-    user = "nsimon";
-    identityFile = "~/.ssh/id_ed25519";
-    identitiesOnly = true;
+  programs.ssh.settings.beast = {
+    HostName = "beast";
+    User = "nsimon";
+    IdentityFile = "~/.ssh/id_ed25519";
+    IdentitiesOnly = true;
   };
 
   programs.claude-code.mcpServers.aperture = lib.mkForce {
