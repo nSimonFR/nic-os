@@ -53,7 +53,8 @@ let
   # of mode. Nextcloud sees it through a files_external mount instead — it does
   # not traverse symlinks (PHOTOS -> immich has 0 oc_filecache rows).
   archiveDir = "/mnt/data/papra-archive";
-  archiveMount = "Papra";
+  # Not "Papra": macOS File Provider folds case, so it clashed with PAPRA above.
+  archiveMount = "PAPRA ARCHIVE";
 
   occ = "${config.services.nextcloud.occ}/bin/nextcloud-occ";
 
