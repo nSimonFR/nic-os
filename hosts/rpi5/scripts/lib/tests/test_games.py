@@ -280,3 +280,53 @@ def test_an_unreachable_host_is_skipped(tmp_path, monkeypatch):
 def test_a_steam_dir_with_shell_metacharacters_is_refused(tmp_path):
     host = {"name": "deck", "target": "deck@x", "steam_dir": "a; rm -rf /"}
     assert not games_fetch.fetch_host(host, str(tmp_path), "")
+
+
+NICO, ALFIE = 143164901, 1260533358
+LOGON_LINES = (
+    "[2026-12-01 09:00:00] [Logging On, 4, 1] [U:1:143164901] Logging on [U:1:143164901]\n"
+    "[2026-12-01 09:30:00] [Logging On, 4, 1] [U:1:143164901] Logging on [U:1:143164901]\n"
+    "[2026-12-01 11:30:00] [Logging On, 4, 2] [U:1:1260533358] Logging on [U:1:1260533358]\n"
+)
+
+
+def test_merge_logons_keeps_one_line_per_account_change_and_old_history():
+    old = "2026-11-30 20:00:00 1260533358\n"
+    got = games_fetch.merge_logons(old, LOGON_LINES)
+    assert got == (
+        "2026-11-30 20:00:00 1260533358\n"
+        "2026-12-01 09:00:00 143164901\n"
+        "2026-12-01 11:30:00 1260533358\n"
+    )
+
+
+def inbox_with_logons(tmp_path, logons):
+    d = tmp_path / "deck"
+    d.mkdir()
+    (d / "gameprocess_log.txt").write_text(LOG)
+    (d / "shortcuts-1.vdf").write_bytes(vdf((SHORTCUT, "Zelda")))
+    (d / "meta.json").write_text('{"label": "Steam Deck", "tz": "Europe/Paris"}')
+    if logons is not None:
+        (d / "logons.txt").write_text(logons)
+    return str(tmp_path)
+
+
+def test_only_the_owners_sessions_are_read(tmp_path):
+    # LOG sessions start 10:00 (Nico) and 12:00 (Alfie signed in 11:30)
+    inbox = inbox_with_logons(tmp_path, games_fetch.merge_logons("", LOGON_LINES))
+    mine = games.read_inbox(inbox, NICO)
+    assert [s["start"] for s in mine] == [1796115605]
+    assert len(games.read_inbox(inbox)) == 2  # no owner: nothing filtered
+
+
+def test_a_host_without_logons_is_held_back_and_early_sessions_are_kept(tmp_path):
+    assert games.read_inbox(inbox_with_logons(tmp_path, None), NICO) == []
+    late = tmp_path / "late"
+    late.mkdir()
+    inbox = inbox_with_logons(late, "2026-12-02 00:00:00 143164901\n")
+    assert len(games.read_inbox(inbox, NICO)) == 2
+
+
+def test_config_derives_the_account_id_from_steam_id64():
+    assert games.Config(steam_id64=str(76561197960265728 + NICO)).owner == NICO
+    assert games.Config().owner == 0
