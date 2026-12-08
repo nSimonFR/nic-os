@@ -75,10 +75,15 @@ in
 
   systemd.services.findmy-push = {
     description = "Find My: latest fixes to OwnTracks endpoints (Home Assistant)";
-    unitConfig.ConditionPathExists = [
-      "${home}/.config/findmy/owntracks.json"
-      "${home}/.config/findmy/account.json"
-    ];
+    unitConfig = {
+      ConditionPathExists = [
+        "${home}/.config/findmy/owntracks.json"
+        "${home}/.config/findmy/account.json"
+      ];
+      # ~230 CPU s and 164 MiB per run: skipped while memory stalls (PSI full
+      # above 10 % over the last minute), the next tick catches up.
+      ConditionMemoryPressure = "10%/1min";
+    };
     serviceConfig = hardening // {
       Type = "oneshot";
       ExecStart = "${pkgs.findmy}/bin/findmy push";

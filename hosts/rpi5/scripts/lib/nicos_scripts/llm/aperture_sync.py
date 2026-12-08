@@ -24,6 +24,10 @@ changes the config and Aperture re-lists it. It is left empty while a sleepy
 connector did not answer the
 wake, so the next run pushes again. Deleting that file forces the next push.
 
+A model list that only shrank does not push: the gate's list flapped between 29
+and 33 ids, and each push woke every sleepy backend twice (once here, once when
+Aperture re-listed). The shorter list goes out with the next real change.
+
 That retry backs off: `<state>.retry` keeps the unready URLs, the secrets
 digest and a streak, and while the config differs from Aperture's only by
 those `pending` marks, a retry waits 10 min, then 20, 40, ... up to 6 h. Every
@@ -186,6 +190,23 @@ def comparable(config):
         if server.get("provider") == "Custom":
             server.pop("provider")
     return out
+
+
+def only_shrunk(have, want, providers):
+    """True when Aperture's config equals the wanted one except that some of
+    `providers` list extra models in Aperture's."""
+    if not isinstance(have, dict):
+        return False
+    held, wanted = comparable(have), comparable(want)
+    for name in providers:
+        h = held.get("providers", {}).get(name)
+        w = wanted.get("providers", {}).get(name)
+        if h is None or w is None:
+            continue
+        if not set(w["models"]) <= set(h["models"]):
+            return False
+        w["models"] = h["models"]
+    return held == wanted
 
 
 def secrets_digest(config):
@@ -503,6 +524,11 @@ def run(cfg, opener=None, sleep=time.sleep, attempts=5, clock=time.time):
             have, digest = current(cfg, opener=opener)
             if comparable(have) == comparable(want) and not stale:
                 log(f"unchanged ({count} gate models)")
+                return 0
+            if not stale and only_shrunk(
+                have, want, (cfg.provider, cfg.anthropic_provider)
+            ):
+                log(f"model list shrank to {count}; Aperture left as is")
                 return 0
             if (
                 retry

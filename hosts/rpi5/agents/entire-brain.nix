@@ -1,4 +1,4 @@
-# Entire Brain upkeep. Entire's own hooks never call Brain, so an hourly pass
+# Entire Brain upkeep. Entire's own hooks never call Brain, so a pass every 4 h
 # (scripts/entire-brain-refresh.sh, over a clean clone) refreshes nic-os'
 # project memory and distills new sessions: cheap model, one at a time, at most
 # 10 a day (the gate persists across runs). A 2-way backfill plus Brain's
@@ -22,7 +22,11 @@ let
 in
 {
   systemd.user.services.entire-brain-refresh = {
-    Unit.Description = "Entire Brain refresh + distill";
+    Unit = {
+      Description = "Entire Brain refresh + distill";
+      # Skipped while memory stalls (PSI full > 10 % over 1 min).
+      ConditionMemoryPressure = "10%/1min";
+    };
     Service = {
       Type = "oneshot";
       ExecStart = lib.getExe refresh;
@@ -39,9 +43,10 @@ in
   };
 
   systemd.user.timers.entire-brain-refresh = {
-    Unit.Description = "Hourly Entire Brain refresh";
+    Unit.Description = "Entire Brain refresh every 4 h";
     Timer = {
-      OnCalendar = "hourly";
+      # Hourly, it peaked at 270-412 MiB and psi-oom killed it again and again.
+      OnCalendar = "0/4:00";
       RandomizedDelaySec = "10m";
       Persistent = true;
     };

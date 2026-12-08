@@ -173,31 +173,6 @@ in
     };
   };
 
-  # ── Alert: earlyoom kills ────────────────────────────────────────────────────
-  # One silent message per memory-pressure episode; pings only when a victim's
-  # unit stays down or kills pile up. See nicos_scripts/monitoring/earlyoom_alert.py.
-  systemd.services.earlyoom-alert = {
-    description = "Report earlyoom kills";
-    environment = {
-      TELEGRAM_TOKEN_FILE = config.age.secrets.telegram-bot-token.path;
-      TELEGRAM_CHAT_ID = toString telegramChatId;
-      JOURNALCTL_BIN = "${pkgs.systemd}/bin/journalctl";
-      SYSTEMCTL_BIN = "${pkgs.systemd}/bin/systemctl";
-    };
-    serviceConfig = {
-      Type = "oneshot";
-      StateDirectory = "earlyoom-alert";
-      ExecStart = "${pkgs.nicos-scripts}/bin/earlyoom-alert";
-    };
-  };
-  systemd.timers.earlyoom-alert = {
-    wantedBy = [ "timers.target" ];
-    timerConfig = {
-      OnBootSec = "2m";
-      OnUnitActiveSec = "2m";
-    };
-  };
-
   # ── Alert: disk health ───────────────────────────────────────────────────────
   systemd.services.disk-health-alert = {
     description = "Alert on read-only filesystems, ext4 errors and failing SMART counters";
@@ -315,7 +290,7 @@ in
 
         # Pin the LoadAvg15 alert (it lives in the hub DB). At value=10/min=10 it
         # fired 28× in 12 days, alert + resolved each: build spikes peaking at
-        # 11-12 on 4 cores. Memory thrash is earlyoom-alert's job.
+        # 11-12 on 4 cores. Memory thrash is psi-oom's job.
         want='{"value":${toString loadAlert.value},"min":${toString loadAlert.min}}'
         for id in $($CURL -sf -G -H "Authorization: $SU_TOKEN" "$HUB/api/collections/alerts/records" \
             --data-urlencode "filter=(name='LoadAvg15')" --data-urlencode "fields=id,value,min" \

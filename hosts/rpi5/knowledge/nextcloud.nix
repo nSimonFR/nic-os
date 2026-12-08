@@ -306,6 +306,11 @@ in
     '';
   };
 
+  # Each run boots PHP (~100 MiB): 568 runs in 48 h at the module's 5 min.
+  # Background jobs only; a single user does not need them sooner.
+  systemd.timers.nextcloud-cron.timerConfig.OnUnitActiveSec = lib.mkForce "15m";
+  systemd.services.nextcloud-cron.unitConfig.ConditionMemoryPressure = "10%/1min";
+
   systemd.services.nextcloud-setup = {
     after = [ "nextcloud-cleanup.service" ];
     requires = [ "nextcloud-cleanup.service" ];

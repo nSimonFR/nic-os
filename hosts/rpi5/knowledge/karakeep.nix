@@ -76,6 +76,12 @@ in
       INFERENCE_TEXT_MODEL = "gemma4:e4b"; # text tagging/summaries on beast
       INFERENCE_IMAGE_MODEL = "gemma4:e4b"; # image tagging (drop if not multimodal)
       EMBEDDING_TEXT_MODEL = "text-embedding-3-small"; # → qwen3-embedding:8b via gate alias
+
+      # The crawler parses each page in a child process (default cap 512 MiB).
+      # Pages that fail grew it to 410-588 MiB and were retried at every wake,
+      # twice in the minutes before a watchdog reset (2026-12-08).
+      CRAWLER_PARSER_MEM_LIMIT_MB = "256";
+      CRAWLER_PARSE_TIMEOUT_SEC = "30";
     };
   };
 
@@ -104,6 +110,9 @@ in
     envVar = "OAUTH_CLIENT_SECRET";
   };
   systemd.services.karakeep-workers.after = [ "meilisearch.service" ];
+  # One Node process (all queues, 140-180 MiB) plus the parse child capped above;
+  # peaks were 840-936 MiB with the 512 MiB parser.
+  systemd.services.karakeep-workers.serviceConfig.MemoryMax = "700M";
 
   # ── Socket-activated idle sleep (hosts/rpi5/lib/socket-activate.nix) ─────────────
   # The proxy on :8210 lazily starts karakeep-web on first connection and stops
