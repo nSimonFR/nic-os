@@ -24,7 +24,7 @@
     # Home Assistant only. HA migrates its .storage in place and cannot read it
     # back with an older release (2026-08-23: six days of crash loop after the
     # shared pin moved backwards). Only ever move this to an equal or newer HA.
-    nixpkgs-hass.url = "github:NixOS/nixpkgs/b7b1175dc3ef5ce9057e4e6ba5fc43dc08b5cdc4";
+    nixpkgs-hass.url = "github:NixOS/nixpkgs/2e36026ef8dd3e2fbd13c83b7296be3aa864e136";
 
     darwin = {
       url = "github:lnl7/nix-darwin/nix-darwin-26.11";
