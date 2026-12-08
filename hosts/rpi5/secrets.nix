@@ -38,13 +38,6 @@
     supervisor-token = {
       file = ./secrets/supervisor-token.age;
     };
-    # MyElectricalData v2 API credentials (linky-med timer).
-    med-client-id = {
-      file = ./secrets/med-client-id.age;
-    };
-    med-client-secret = {
-      file = ./secrets/med-client-secret.age;
-    };
     linky-prm = {
       file = ./secrets/linky-prm.age;
     };

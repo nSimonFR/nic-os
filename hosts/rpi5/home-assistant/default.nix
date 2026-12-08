@@ -16,9 +16,6 @@ let
   haVoltalis = pkgs.callPackage ../../../pkgs/home-assistant/ha-voltalis.nix {
     python3Packages = haPython;
   };
-  # Primeo Base kWh price, TTC, 2025-06..2026-11 (fitted on 18 bills; contract says 0.1936). Excludes the
-  # ~15 EUR/month subscription, which the Energy dashboard adds as cost_adjustment_day (0.498).
-  linkyKwhPrice = 0.191;
 
   # Pocket ID login (hass-oidc-auth), from HA's own tree for the same ABI.
   # Configured in YAML (oidcInclude below), not the UI: public client
@@ -330,44 +327,9 @@ in
     };
   };
 
-  # ── Linky: daily MyElectricalData import (linky-med.mjs) ───────────────
-  # conso.boris.sh (ha-linky's gateway) banned the home IP on 2026-12-05 after a bulk backfill.
-  # One gateway request per run, no retry; same `linky:<prm>` statistics as ha-linky wrote.
-  systemd.services.linky-med = {
-    description = "Linky load curve (MyElectricalData) → Home Assistant statistics";
-    after = [
-      "network-online.target"
-      "home-assistant.service"
-    ];
-    wants = [ "network-online.target" ];
-    environment.KWH_PRICE = toString linkyKwhPrice;
-    script = ''
-      export MED_CLIENT_ID=$(cat "$CREDENTIALS_DIRECTORY/med-client-id")
-      export MED_CLIENT_SECRET=$(cat "$CREDENTIALS_DIRECTORY/med-client-secret")
-      export LINKY_PRM=$(cat "$CREDENTIALS_DIRECTORY/linky-prm")
-      export HA_TOKEN=$(cat "$CREDENTIALS_DIRECTORY/supervisor-token")
-      exec ${pkgs.nodejs_22}/bin/node ${./linky-med.mjs}
-    '';
-    serviceConfig = {
-      Type = "oneshot";
-      DynamicUser = true;
-      LoadCredential = [
-        "med-client-id:${config.age.secrets.med-client-id.path}"
-        "med-client-secret:${config.age.secrets.med-client-secret.path}"
-        "linky-prm:${config.age.secrets.linky-prm.path}"
-        "supervisor-token:${config.age.secrets.supervisor-token.path}"
-      ];
-    };
-  };
-  systemd.timers.linky-med = {
-    wantedBy = [ "timers.target" ];
-    # Enedis publishes J-1 overnight; the gateway asks for a non-round time (no herd at :00).
-    timerConfig = {
-      OnCalendar = "*-*-* 08:23:00";
-      RandomizedDelaySec = "40min";
-      Persistent = true;
-    };
-  };
+  # Linky: no automatic import. conso.boris.sh (ha-linky's only gateway) banned the home IP on
+  # 2026-12-05; `linky:<prm>` statistics are filled by hand from enedis.fr CSV exports
+  # (PERSO scripts/linky-csv-import.mjs) until a local meter reader exists.
 
   nic.sso.clients.home-assistant = {
     name = "Home Assistant";

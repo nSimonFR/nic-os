@@ -20,16 +20,6 @@ in
     nsimon-ed25519
     rpi5-host
   ];
-  "med-client-id.age".publicKeys = [
-    nsimon-age
-    nsimon-ed25519
-    rpi5-host
-  ];
-  "med-client-secret.age".publicKeys = [
-    nsimon-age
-    nsimon-ed25519
-    rpi5-host
-  ];
   "linky-prm.age".publicKeys = [
     nsimon-age
     nsimon-ed25519
