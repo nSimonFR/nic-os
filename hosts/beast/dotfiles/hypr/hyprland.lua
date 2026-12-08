@@ -164,6 +164,10 @@ hl.window_rule({ match = { class = "^(steam_app_default)$" }, workspace = "2" })
 hl.window_rule({ match = { class = "^(rsi launcher\\.exe)$" }, suppress_event = "fullscreen maximize", workspace = "2" })
 
 hl.window_rule({ match = { class = "^(Slack)$" }, workspace = "5" })
+hl.window_rule({ match = { class = "^(com.t3tools.T3Code)$" }, workspace = "5" })
+
+-- Vaultwarden (Bitwarden desktop) opens on the Acer's second workspace, off screen.
+hl.window_rule({ match = { class = "^([Bb]itwarden)$" }, workspace = "7 silent" })
 
 hl.window_rule({ match = { class = "^(discord)$" },   workspace = "6" })
 hl.window_rule({ match = { class = "^(Spotify)$" },   workspace = "6" })
@@ -193,6 +197,7 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("hypridle")
     hl.exec_cmd("hyprsunset")
     hl.exec_cmd("zen-twilight")
+    hl.exec_cmd("t3code-desktop")
     hl.exec_cmd("sleep 1 && steam")
     hl.exec_cmd("sleep 1 && discord")
     hl.exec_cmd("sleep 2 && spotify")
