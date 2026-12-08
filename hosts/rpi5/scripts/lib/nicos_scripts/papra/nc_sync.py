@@ -4,7 +4,8 @@
 Per pass:
   1. read Papra's SQLite (read-only): documents, tags, document_date;
   2. place each document at <ARCHIVE>/<Type>/<Year>/<name>, copied out of Papra's
-     blob store — Type from the first TYPE_TAGS tag, every other tag stays a tag;
+     blob store — Type from the first filename rule that matches, else the first
+     TYPE_TAGS tag, else a FALLBACK_TAGS topic; every tag stays a tag;
   3. prune archive files whose document is gone;
   4. `occ files:scan` the mount, only when something changed or lacks a fileid;
   5. mirror the Papra tags as Nextcloud systemtags (oc_systemtag* in PG).
@@ -15,14 +16,20 @@ read-only files_external mount. Papra's own files are never touched.
 
 Writes nothing unless PAPRA_NC_SYNC_APPLY=1.
 
+Filename rules live in PAPRA_NC_SYNC_RULES_FILE (agenix: the names they match
+are personal), JSON: {"rules": [[regex, folder], …], "undated": [folder, …]}.
+Regexes are case-insensitive; a missing file means tags only.
+
 Env:
   PAPRA_DB  PAPRA_DOCUMENTS_ROOT  PAPRA_ARCHIVE_ROOT  PAPRA_ARCHIVE_MOUNT
+  PAPRA_NC_SYNC_RULES_FILE
   PAPRA_STATE_DIR  PAPRA_ARCHIVE_OWNER (default papra)  PAPRA_NC_SYNC_APPLY
   NC_OCC  NC_USER  NC_CONFIG  NC_PG_HOST/PORT/DB/USER
 """
 
 import datetime
 import grp
+import json
 import os
 import pwd
 import re
@@ -52,13 +59,27 @@ TYPE_TAGS = [
     "RIB",
     "Bail",
     "Contrat",
+    "Assurance maladie",
+    "Santé",
     "Attestation",
     "Facture",
     "Document administratif",
 ]
 
+# Topic tags that still say what a document is when no type tag does.
+FALLBACK_TAGS = {
+    "Transport": "Billets",
+    "Achat en ligne": "Facture",
+    "Streaming": "Facture",
+    "Électricité": "Facture",
+    "Énergie": "Facture",
+    "Téléphonie mobile": "Facture télécom",
+    "Internet Box": "Facture télécom",
+    "Banque": "Relevé bancaire",
+}
+
 # No meaningful year — and mostly the documents that carry no date at all.
-UNDATED_TYPES = {"Carte d'identité", "Passeport", "RIB", "Bail", "Contrat"}
+UNDATED_TYPES = {"Carte d'identité", "Passeport", "RIB", "Bail", "Contrat", "Santé"}
 
 UNCLASSIFIED = "Non classé"
 UNDATED_YEAR = "Sans date"
@@ -75,6 +96,7 @@ class Config:
     archive: str = "/mnt/data/papra-archive"
     mount: str = "Papra"
     state_dir: str = "/var/lib/papra-nc-sync"
+    rules_file: str = ""
     owner: str = "papra"
     occ: str = "nextcloud-occ"
     nc_user: str = "nsimon"
@@ -91,6 +113,7 @@ class Config:
             archive=env_str("PAPRA_ARCHIVE_ROOT", d.archive, env),
             mount=env_str("PAPRA_ARCHIVE_MOUNT", d.mount, env),
             state_dir=env_str("PAPRA_STATE_DIR", d.state_dir, env),
+            rules_file=env_str("PAPRA_NC_SYNC_RULES_FILE", d.rules_file, env),
             owner=env_str("PAPRA_ARCHIVE_OWNER", d.owner, env),
             occ=env_str("NC_OCC", d.occ, env),
             nc_user=env_str("NC_USER", d.nc_user, env),
@@ -107,6 +130,23 @@ class Config:
     @property
     def manifest(self):
         return os.path.join(self.state_dir, "manifest.json")
+
+
+@dataclass(frozen=True)
+class Rules:
+    names: tuple = ()
+    undated: frozenset = frozenset()
+
+
+def load_rules(path):
+    if not path or not os.path.exists(path):
+        return Rules()
+    with open(path) as fh:
+        data = json.load(fh)
+    return Rules(
+        names=tuple((re.compile(rx, re.I), folder) for rx, folder in data["rules"]),
+        undated=frozenset(data.get("undated", ())),
+    )
 
 
 def safe_name(name, fallback="document"):
@@ -138,11 +178,16 @@ def read_documents(papra_db):
         con.close()
 
 
-def classify(doc):
+def classify(doc, rules=Rules()):
     """(type folder, year folder or None)."""
     tags = set(doc["tags"])
-    folder = next((t for t in TYPE_TAGS if t in tags), UNCLASSIFIED)
-    if folder in UNDATED_TYPES:
+    name = doc.get("name") or ""
+    folder = (
+        next((f for rx, f in rules.names if rx.search(name)), None)
+        or next((t for t in TYPE_TAGS if t in tags), None)
+        or next((f for t, f in FALLBACK_TAGS.items() if t in tags), UNCLASSIFIED)
+    )
+    if folder in UNDATED_TYPES or folder in rules.undated:
         return folder, None
     if not doc["date"]:
         return folder, UNDATED_YEAR
@@ -151,9 +196,9 @@ def classify(doc):
     )
 
 
-def target_rel(doc_id, doc, taken):
+def target_rel(doc_id, doc, taken, rules=Rules()):
     """Archive path relative to the root; a clash gets the doc id's tail."""
-    folder, year = classify(doc)
+    folder, year = classify(doc, rules)
     parts = [safe_name(folder)] + ([year] if year else [])
     base = safe_name(doc["name"], fallback=doc_id)
     rel = os.path.join(*parts, base)
@@ -187,13 +232,13 @@ def makedirs(root, rel_dir, chown):
             chown(path)
 
 
-def place(cfg, docs, manifest, chown, log):
+def place(cfg, docs, manifest, chown, log, rules=Rules()):
     """-> ({doc_id: relpath}, copied, moved). Only writes when cfg.apply."""
     # Existing placements claim their slot first, so only a newcomer gets suffixed.
     taken = {rel: did for did, rel in manifest.items() if did in docs}
     placed, copied, moved = {}, 0, 0
     for did, doc in sorted(docs.items()):
-        rel = target_rel(did, doc, taken)
+        rel = target_rel(did, doc, taken, rules)
         dest = os.path.join(cfg.archive, rel)
         prev = manifest.get(did)
         prev_abs = os.path.join(cfg.archive, prev) if prev else None
@@ -370,7 +415,8 @@ def reconcile(cfg, connect=None, run=None, log=None):
     if cfg.apply:
         os.makedirs(cfg.state_dir, exist_ok=True)
 
-    placed, copied, moved = place(cfg, docs, manifest, chown, log)
+    rules = load_rules(cfg.rules_file)
+    placed, copied, moved = place(cfg, docs, manifest, chown, log, rules)
     removed = prune(cfg, placed) if os.path.isdir(cfg.archive) else 0
     if cfg.apply:
         save_json(cfg.manifest, placed, indent=1, sort_keys=True)
