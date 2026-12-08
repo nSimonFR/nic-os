@@ -144,6 +144,9 @@ in
   # ── Alert: systemd failed units ──────────────────────────────────────────────
   systemd.services.systemd-failed-alert = {
     description = "Alert on failed systemd units";
+    # One message a day: units that flap (fail, recover 10 min later) used to
+    # post a new message per flap, ~15 a day on 2026-12-08.
+    environment.ALERT_PER_DAY = "1";
     serviceConfig = {
       Type = "oneshot";
       ExecStart = lib.getExe (
