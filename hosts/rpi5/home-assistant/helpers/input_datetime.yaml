@@ -33,3 +33,10 @@ door_nico_left_at:
   has_date: true
   has_time: true
   icon: mdi:exit-run
+
+# The Dawarich "enter" last acted on, so a retried or replayed delivery cannot arm twice.
+door_arrival_last_enter:
+  name: Last arrival enter handled
+  has_date: true
+  has_time: true
+  icon: mdi:map-marker-check

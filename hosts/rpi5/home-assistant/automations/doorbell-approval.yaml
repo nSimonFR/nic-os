@@ -32,7 +32,10 @@
             and (lock is none or lock.last_changed <= states.sensor.door_auto_open_until.last_updated) -%}
         {%- set arrival = arr is not none and arr.attributes.timestamp | float(0) > now().timestamp()
             and (lock is none or lock.last_changed <= arr.last_updated) -%}
-        {{ not (manual or arrival) }}
+        {# Also no button when the door unlocked after this ring: the window opened it a
+           moment ago and closed itself before this condition ran. #}
+        {{ not (manual or arrival)
+           and (lock is none or lock.last_changed <= trigger.to_state.last_changed) }}
   variables:
     ring: "{{ as_timestamp(trigger.to_state.state, 0) | int(0) }}"
   actions:

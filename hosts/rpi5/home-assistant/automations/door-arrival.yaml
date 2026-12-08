@@ -8,9 +8,11 @@
 # relays Dawarich's payload as the event `door_geofence`, which these automations consume.
 #
 # Guards on an "enter": switch on (input_boolean.door_arrival_auto, set with /door auto on|off);
-# the event under 10 min old with accuracy <= 150 m; a "leave" seen over an hour before (a phone
-# bouncing on the ring edge arms nothing); Find My does not already show Nico home; no other
-# window live. Nico only. Alfie's tracker is a key tag.
+# the event under 10 min old (and not from the future) with accuracy <= 150 m; a "leave" seen
+# over an hour before the enter and after the previous enter (a phone bouncing on the ring edge,
+# a webhook retry or an out-of-order delivery arms nothing); Find My does not already show Nico
+# home; no other window live. Fails closed: the DM goes out BEFORE the window opens, so if
+# Telegram refuses the message nothing is armed. Nico only (Alfie's tracker is a key tag).
 
 - id: door_arrival_geofence
   alias: Door arrival window
@@ -23,6 +25,7 @@
     at: "{{ as_timestamp(trigger.event.data.payload.occurred_at, 0) | int(0) }}"
     accuracy: "{{ trigger.event.data.payload.location.accuracy_m | default(none) }}"
     left_at: "{{ state_attr('input_datetime.door_nico_left_at', 'timestamp') | int(0) }}"
+    entered_at: "{{ state_attr('input_datetime.door_arrival_last_enter', 'timestamp') | int(0) }}"
     window_live: >-
       {%- set until = states('sensor.door_auto_open_until') | as_datetime(none) -%}
       {%- set lock = states.lock.intratone_door -%}
@@ -33,7 +36,8 @@
           and (lock is none or lock.last_changed <= arr.last_updated)) }}
   actions:
     - choose:
-        - conditions: "{{ kind == 'leave' and at > 0 }}"
+        # A leave older than the one on record (out-of-order delivery) is ignored entirely.
+        - conditions: "{{ kind == 'leave' and at > left_at and at > entered_at and at <= now().timestamp() + 60 }}"
           sequence:
             - action: input_datetime.set_datetime
               target:
@@ -54,17 +58,19 @@
                     message: "<b>HA:</b> 🔒 You left the approach ring: arrival auto-open closed."
         - conditions: >-
             {{ kind == 'enter' and is_state('input_boolean.door_arrival_auto', 'on')
-               and now().timestamp() - at <= 600
+               and now().timestamp() - at <= 600 and at <= now().timestamp() + 60
                and accuracy is not none and accuracy | float(9999) <= 150
-               and left_at > 946684800 and now().timestamp() - left_at >= 3600
+               and left_at > 946684800 and at - left_at >= 3600 and left_at > entered_at
                and not is_state('person.nico', 'home')
                and not window_live }}
           sequence:
+            # Spent first: a webhook retry of this enter finds no leave after it.
             - action: input_datetime.set_datetime
               target:
-                entity_id: input_datetime.door_arrival_until
+                entity_id: input_datetime.door_arrival_last_enter
               data:
-                timestamp: "{{ now().timestamp() + 900 }}"
+                timestamp: "{{ at }}"
+            # Told before armed: a failed send stops here, the door stays locked.
             - action: telegram_bot.send_message
               data:
                 chat_id: 82389391
@@ -76,6 +82,11 @@
                   ⚠️ automation.door_auto_open_window is off: the door will NOT open.{% endif -%}
                   {%- if states('lock.intratone_door') in ['unavailable', 'unknown'] %}
                   ⚠️ lock.intratone_door is unavailable: the door will NOT open.{% endif %}
+            - action: input_datetime.set_datetime
+              target:
+                entity_id: input_datetime.door_arrival_until
+              data:
+                timestamp: "{{ now().timestamp() + 900 }}"
   mode: queued
   max: 5
 
