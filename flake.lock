@@ -789,16 +789,16 @@
     "goplaces-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1779293117,
-        "narHash": "sha256-j5xHCWay2FUrHSGFBrihLYPFHBP+Dim32/m06WHnkJQ=",
+        "lastModified": 1793927513,
+        "narHash": "sha256-Wmzsrtl4XycKGaqyUW4vVdufyQddW4E/0PjKyxKgqCg=",
         "owner": "steipete",
         "repo": "goplaces",
-        "rev": "cb837848f1bb7c2a6dadb993f3cd1cff3cfb247c",
+        "rev": "e7f17d97066d5d58646e5ae2b1f15129eafcc57b",
         "type": "github"
       },
       "original": {
         "owner": "steipete",
-        "ref": "v0.4.3",
+        "ref": "v0.5.0",
         "repo": "goplaces",
         "type": "github"
       }
@@ -1036,16 +1036,16 @@
     "nextcloud-mcp-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1794874760,
-        "narHash": "sha256-nOlwB+l9OVtaqPKJW2pcAHa0sC0titYxX+mzGKExxck=",
+        "lastModified": 1796498778,
+        "narHash": "sha256-gL6+19Ec68kLwmG1e3rG9tR9l3wzs4aNbMij4T1+3/s=",
         "owner": "cbcoutinho",
         "repo": "nextcloud-mcp-server",
-        "rev": "8c9c0a7298b9ba281d99838f7baed2ffcccd65ae",
+        "rev": "86a614a30ed90c7206e318fcbcf6bcbdeb55da3f",
         "type": "github"
       },
       "original": {
         "owner": "cbcoutinho",
-        "ref": "v0.213.1",
+        "ref": "v0.246.0",
         "repo": "nextcloud-mcp-server",
         "type": "github"
       }

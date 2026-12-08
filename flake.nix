@@ -171,7 +171,7 @@
     # pkgs/agents/nextcloud-mcp.nix: its deps (mcp 2.x, httpx2) run ahead of
     # nixpkgs. Bump: change the tag, then `nix flake lock --update-input nextcloud-mcp-src`.
     nextcloud-mcp-src = {
-      url = "github:cbcoutinho/nextcloud-mcp-server/v0.213.1";
+      url = "github:cbcoutinho/nextcloud-mcp-server/v0.246.0";
       flake = false;
     };
     # Immich MCP server (JoeRu/mcp4immich), same uv.lock build:
@@ -234,7 +234,7 @@
 
     # steipete's goplaces CLI (pkgs/cli/goplaces.nix).
     goplaces-src = {
-      url = "github:steipete/goplaces/v0.4.3";
+      url = "github:steipete/goplaces/v0.5.0";
       flake = false;
     };
 

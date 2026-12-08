@@ -12,7 +12,7 @@ in
 buildGo126Module {
   pname = "goplaces";
   inherit (pin) version src;
-  vendorHash = "sha256-7t9ZaHHX2ECoC+qJvOuMV9b4IiBy+iS6GcyOZO7ptNQ=";
+  vendorHash = "sha256-eRAMY48Dr3ZHYgCfXeV4B8iMdaNmHaL4ZLtupCwTITA=";
 
   subPackages = [ "cmd/goplaces" ];
 
