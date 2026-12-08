@@ -41,13 +41,20 @@ let
   sleepy = {
     send_caller_identity = true;
   };
+  # Served by aperture-codemode itself, not by Aperture: Aperture re-lists every connector
+  # about hourly, and listing one of these boots its whole app (Sure ~515 MB, Dawarich ~340 MB…).
+  # Code Mode keeps their tool lists on disk and wakes the app only for a call. Clients that
+  # skip Code Mode (the Mac, beast) don't see them.
+  direct = {
+    codemode = true;
+  };
   bearer = var: {
     auth = {
       type = "bearer_token";
       secret = "env:${var}";
     };
   };
-  connectors = lib.mapAttrs (_: c: { protocol = "mcp"; } // c) {
+  allConnectors = lib.mapAttrs (_: c: { protocol = "mcp"; } // c) {
     notes.url = "${publicUrl "open-knowledge"}/mcp";
     wealthfolio = {
       url = "${publicUrl "wealthfolio"}/mcp";
@@ -57,12 +64,12 @@ let
       url = "${publicUrl "sure-root"}/sure/mcp";
     }
     // bearer "MCP_API_TOKEN"
-    // sleepy;
+    // direct;
     airtrail = {
       url = "${publicUrl "airtrail"}/api/mcp";
     }
     // bearer "AIRTRAIL_MCP_TOKEN"
-    // sleepy;
+    // direct;
     trains = {
       url = "${publicUrl "train-prices-mcp"}/mcp";
     }
@@ -70,7 +77,7 @@ let
     freereps = {
       url = "${publicUrl "freereps-mcp"}/mcp";
     }
-    // sleepy;
+    // direct;
     # Assist API only: the tools act on the entities exposed to voice assistants.
     homeassistant = {
       url = "${publicUrl "home-assistant"}/api/mcp";
@@ -89,18 +96,18 @@ let
         "in" = "header";
       };
     }
-    // sleepy;
+    // direct;
     dawarich = {
       url = "${publicUrl "dawarich"}/api/v1/mcp";
     }
     // bearer "DAWARICH_API_KEY"
-    // sleepy;
+    // direct;
     # forgejo-mcp passes this read-only token through to Forgejo.
     forgejo = {
       url = "${publicUrl "forgejo-mcp"}/mcp";
     }
     // bearer "FORGEJO_MCP_TOKEN"
-    // sleepy;
+    // direct;
     searxng = {
       url = "${publicUrl "searxng-mcp"}/mcp";
     }
@@ -131,7 +138,7 @@ let
       url = "${publicUrl "immich-mcp"}/mcp";
     }
     // bearer "IMMICH_MCP_TOKEN"
-    // sleepy;
+    // direct;
     messaging = {
       url = "${publicUrl "messaging-mcp"}/mcp";
     }
@@ -169,6 +176,52 @@ let
       auth.type = "oauth2_dcr";
     };
   };
+  connectors = lib.filterAttrs (_: c: !(c.codemode or false)) allConnectors;
+  # For Code Mode: the connector as Aperture would get it, plus its tool grant.
+  codemodeConnectors = lib.mapAttrs (
+    id: c:
+    removeAttrs c [
+      "codemode"
+      "protocol"
+    ]
+    // lib.optionalAttrs (connectorTools ? ${id}) { tools = connectorTools.${id}; }
+  ) (lib.filterAttrs (_: c: c.codemode or false) allConnectors);
+  # Code Mode lists these again when it changes: a direct connector, an MCP server or a
+  # socket-activated app (Code Mode's own units left out, their env holds this hash).
+  directRevision = builtins.hashString "sha256" (
+    builtins.toJSON [
+      codemodeConnectors
+      (lib.mapAttrsToList (_: s: [
+        (s.serviceConfig.ExecStart or "")
+        s.environment
+      ]) (lib.filterAttrs (n: _: builtins.elem n directUnits) config.systemd.services))
+    ]
+  );
+  directUnits =
+    lib.mapAttrsToList (_: sa: lib.removeSuffix ".service" sa.realUnit) (
+      lib.filterAttrs (
+        n: sa: sa.enable && !lib.hasPrefix "aperture-codemode" n
+      ) config.services.socketActivate
+    )
+    ++ builtins.filter (lib.hasSuffix "-mcp") (builtins.attrNames config.systemd.services);
+  codemodeDirect = {
+    after = [ "mcp-tokens.service" ];
+    wants = [ "mcp-tokens.service" ];
+    environment = {
+      CODEMODE_DIRECT = builtins.toJSON codemodeConnectors;
+      CODEMODE_DIRECT_REVISION = directRevision;
+    };
+    serviceConfig = {
+      EnvironmentFile = connectorSecretFiles;
+      LoadCredential = lib.mapAttrsToList (name: path: "${name}:${path}") (
+        lib.filterAttrs (
+          name: _:
+          lib.any (c: (c.auth.secret or "") == "env:${name}") (builtins.attrValues codemodeConnectors)
+        ) connectorCredentials
+      );
+    };
+  };
+
   # Tools granted per connector (default: all). A grant also filters tools/list, which
   # is what every client pays for in context: Cal.com alone serves 74 tools / 229 KB,
   # Linear 60 / 98 KB per workspace.
@@ -486,6 +539,9 @@ let
   isEnabled = apertureUrl != "http://127.0.0.1:4001";
 in
 {
+  systemd.services.aperture-codemode = codemodeDirect;
+  systemd.services.aperture-codemode-chatgpt = codemodeDirect;
+
   systemd.services.aperture-config-sync = lib.mkIf isEnabled {
     description = "Sync Aperture config with tiny-llm-gate's model list";
     after = [

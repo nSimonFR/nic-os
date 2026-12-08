@@ -9,7 +9,20 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { generateKeyPairSync, sign } from "node:crypto";
-import { buildServer, makeAuth, makeLogger, search, serveHttp, Upstream } from "./server.mjs";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { z } from "zod";
+import {
+  buildServer,
+  Direct,
+  directConnectors,
+  Hub,
+  makeAuth,
+  makeLogger,
+  search,
+  serveHttp,
+  Upstream,
+} from "./server.mjs";
 
 const echo = async (name, input) => ({ name, input });
 
@@ -598,4 +611,154 @@ test("oauth: a down issuer is asked again only after a minute, cached keys keep 
   await auth.verify(token);
   await assert.rejects(auth.verify(jwt({ ...good(), exp: t / 1000 + 60 }, { kid: "other" })), /unknown signing key/);
   assert.equal(fetches - before, 1);
+});
+
+/** A sleepy app's MCP endpoint: counts what reaches it, wants `Bearer secret`. */
+async function fakeApp() {
+  const hits = { list: 0, call: 0, refused: 0 };
+  let extra = false;
+  const http = createServer(async (req, res) => {
+    if (req.headers.authorization !== "Bearer secret") {
+      hits.refused++;
+      return res.writeHead(401).end();
+    }
+    const server = new McpServer({ name: "app", version: "0" });
+    server.registerTool("get_accounts", { description: "List accounts", inputSchema: { page: z.number().optional() } },
+      async (a) => {
+        hits.call++;
+        return { content: [{ type: "text", text: JSON.stringify({ accounts: [1], ...a }) }] };
+      });
+    if (extra) server.registerTool("get_budget", { description: "Budget" }, async () => ({ content: [] }));
+    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+    const body = await new Promise((r) => {
+      let b = "";
+      req.on("data", (c) => (b += c)).on("end", () => r(b));
+    });
+    const msg = body ? JSON.parse(body) : undefined;
+    if (msg?.method === "tools/list") hits.list++;
+    res.on("close", () => {
+      transport.close();
+      server.close();
+    });
+    await server.connect(transport);
+    await transport.handleRequest(req, res, msg);
+  });
+  await new Promise((r) => http.listen(0, "127.0.0.1", r));
+  return { hits, url: `http://127.0.0.1:${http.address().port}/mcp`, http, addTool: () => (extra = true) };
+}
+
+test("direct: the list is fetched once, then served from disk; a call reaches the app by its own name", async () => {
+  const app = await fakeApp();
+  const file = join(mkdtempSync(join(tmpdir(), "codemode-")), "direct-sure.json");
+  const headers = { Authorization: "Bearer secret" };
+  try {
+    const first = new Direct("sure", app.url, { headers, revision: "r1", file });
+    assert.deepEqual([...(await first.tools()).keys()], ["sure_get_accounts"]);
+    assert.equal(app.hits.list, 1);
+    assert.equal(statSync(file).mode & 0o777, 0o600);
+
+    // A restarted Code Mode (socket idle exit) lists nothing: the app stays asleep.
+    const second = new Direct("sure", app.url, { headers, revision: "r1", file });
+    const tools = await second.tools();
+    assert.equal(tools.get("sure_get_accounts").description, "List accounts");
+    assert.match(search(tools, "sure"), /sure_get_accounts: \(input/);
+    assert.equal(app.hits.list, 1);
+    assert.equal(app.hits.call, 0);
+
+    assert.deepEqual(await second.call("sure_get_accounts", { page: 2 }), { accounts: [1], page: 2 });
+    assert.equal(app.hits.call, 1);
+    assert.equal(app.hits.list, 1);
+    await assert.rejects(second.call("sure_nope", {}), /Unknown tool codemode\.sure_nope/);
+
+    // A new revision (app or connector changed in Nix) lists again.
+    app.addTool();
+    const third = new Direct("sure", app.url, { headers, revision: "r2", file });
+    assert.deepEqual([...(await third.tools()).keys()].sort(), ["sure_get_accounts", "sure_get_budget"]);
+    assert.equal(app.hits.list, 2);
+    assert.equal(app.hits.refused, 0);
+    await Promise.all([first, second, third].map((d) => d.connection?.client.close()));
+  } finally {
+    app.http.close();
+  }
+});
+
+test("direct: a day-old list is refreshed after a call, while the app is awake", async () => {
+  const app = await fakeApp();
+  const file = join(mkdtempSync(join(tmpdir(), "codemode-")), "direct-sure.json");
+  writeFileSync(
+    file,
+    JSON.stringify({ revision: "r", at: Date.now() - 2 * 86_400_000, tools: [{ name: "get_accounts", inputSchema: { type: "object" } }] }),
+  );
+  const d = new Direct("sure", app.url, { headers: { Authorization: "Bearer secret" }, revision: "r", file });
+  try {
+    app.addTool();
+    await d.tools();
+    assert.equal(app.hits.list, 0);
+    await d.call("sure_get_accounts", {});
+    await d.refreshing;
+    assert.equal(app.hits.list, 1);
+    assert.ok((await d.tools()).has("sure_get_budget"));
+    assert.ok(JSON.parse(readFileSync(file, "utf8")).at > Date.now() - 60_000);
+    await d.connection?.client.close();
+  } finally {
+    app.http.close();
+  }
+});
+
+test("direct: an unreachable app keeps its saved list", async () => {
+  const file = join(mkdtempSync(join(tmpdir(), "codemode-")), "direct-sure.json");
+  writeFileSync(file, JSON.stringify({ revision: "r", at: Date.now(), tools: [{ name: "get_accounts", inputSchema: { type: "object" } }] }));
+  const d = new Direct("sure", "http://127.0.0.1:1/mcp", { revision: "r", file });
+  await assert.rejects(d.call("sure_get_accounts", {}));
+  assert.ok((await d.tools()).has("sure_get_accounts"));
+});
+
+test("hub: merges Aperture's tools with the direct ones and routes calls by connector", async () => {
+  const up = new Upstream("http://unused", []);
+  const called = [];
+  stubClient(up, {
+    listTools: async () => ({ tools: [{ name: "mail_list_emails", inputSchema: { type: "object" } }] }),
+    callTool: async ({ name }) => {
+      called.push(`aperture:${name}`);
+      return { content: [{ type: "text", text: "{}" }] };
+    },
+  });
+  const d = new Direct("sure", "http://unused", {});
+  d.cache = { at: Date.now(), tools: d.named([{ name: "get_accounts", inputSchema: { type: "object" } }]) };
+  stubClient(d, {
+    callTool: async ({ name }) => {
+      called.push(`direct:${name}`);
+      return { content: [{ type: "text", text: "{}" }] };
+    },
+  });
+  const broken = new Direct("dawarich", "http://127.0.0.1:1/mcp", {});
+  const hub = new Hub(up, [d, broken]);
+  assert.deepEqual([...(await hub.tools()).keys()].sort(), ["mail_list_emails", "sure_get_accounts"]);
+  await hub.call("sure_get_accounts", {});
+  await hub.call("mail_list_emails", {});
+  await hub.invoke("messaging_send_message", {});
+  assert.deepEqual(called, ["direct:get_accounts", "aperture:mail_list_emails", "aperture:messaging_send_message"]);
+});
+
+test("direct connectors take Aperture's auth shapes, secrets from env or credentials", () => {
+  const dir = mkdtempSync(join(tmpdir(), "creds-"));
+  writeFileSync(join(dir, "RXRESUME_API_KEY"), "rx\n");
+  const spec = {
+    sure: { url: "http://a/mcp", auth: { type: "bearer_token", secret: "env:MCP_API_TOKEN" } },
+    rxresume: { url: "http://b/mcp", auth: { type: "api_key", secret: "env:RXRESUME_API_KEY", name: "x-api-key", in: "header" } },
+    freereps: { url: "http://c/mcp", tools: ["get_workouts"] },
+    dawarich: { url: "http://d/mcp", auth: { type: "bearer_token", secret: "env:DAWARICH_API_KEY" } },
+  };
+  const out = directConnectors(spec, { env: { MCP_API_TOKEN: "s", CREDENTIALS_DIRECTORY: dir } });
+  assert.deepEqual(
+    out.map((d) => [d.id, d.headers]),
+    [
+      ["sure", { Authorization: "Bearer s" }],
+      ["rxresume", { "x-api-key": "rx" }],
+      ["freereps", {}],
+    ],
+  );
+  const freereps = out[2];
+  freereps.cache = { at: 0, tools: freereps.named([{ name: "get_workouts" }, { name: "delete_everything" }]) };
+  assert.deepEqual([...freereps.cache.tools.keys()], ["freereps_get_workouts"]);
 });
