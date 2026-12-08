@@ -37,6 +37,46 @@ from ..logs import logger
 from ..secrets import env_int, env_str
 from ..state import load_json, save_json
 
+# Name rules first: Papra's tags are noisy (a co-ownership call for funds carries
+# RIB, Facture and Document administratif), so what a file is called beats them.
+# First match wins; patterns are searched case-insensitively in the original name.
+NAME_RULES = [
+    (r"^RIB(?![a-z])", "RIB"),
+    (r"vaccination|confr[eè]re?|_opg_", "Santé"),
+    (r"(?<![a-z])ameli(?![a-z])|LMDE|Carte Vitale", "Assurance maladie"),
+    (
+        r"AVIS_APPEL|COPRO|MICHOU|Courrier bienvenue|FACTURATION_ELECTRONIQUE|Etat_dat",
+        "Copropriété",
+    ),
+    (
+        r"PFITZENMEYER|ATTESTATION (AVEC|SANS) PRIX|CARREZ|Convocation|ORPI|"
+        r"Compte_r_C3_A9partition|Immobilier|Cr\w*dit_Logement|Insurance Information|"
+        r"Adequate Explanations|European Loan|SIMULATION IMMO|Financing Plan|"
+        r"financement|emprunteur|solvabilit|image002",
+        "Immobilier",
+    ),
+    (
+        r"Permis|^75120\d+-recap|^ticket-928|RETROVISEURS|CARREFOUR A SENS|"
+        r"CRENEAU|EPIS_|BATAILLE",
+        "Permis de conduire",
+    ),
+    (r"TENTATIVE DE VOL|RECEPISSE|Flyer-pour-le-public", "Plainte"),
+    (r"Baccalaureat|Cesure", "Études"),
+    (r"MyFirmin|Document_de_Synthese|URSSAF", "Entreprise"),
+    (r"Trainline|Billet|Ticketac|SIMON[BP]56624|CARTE_AVANTAGE_JEUNE", "Billets"),
+    (r"Loyer|Contrat de Bail", "Bail"),
+    (r"bouygues|orange_", "Facture télécom"),
+    (
+        r"deezer|amazon|mint-energie|Storj|NOGNBNGE|receipt-|Ticket2026|"
+        r"facture_magasin|Facture intervention|^\d{4}-\d\d-\d\d_15,99",
+        "Facture",
+    ),
+    (
+        r"Journee Citoyenne|MEUBLE TOURISTIQUE|La Poste - 776|Inscription impots",
+        "Document administratif",
+    ),
+]
+
 # Document-type tags, most specific first: the first one a document carries is
 # its folder. Everything else (Abonnement, Streaming, Impôts, …) stays a tag —
 # of 455 docs only 49 carry a single tag, so topics can't be folders.
@@ -52,17 +92,43 @@ TYPE_TAGS = [
     "RIB",
     "Bail",
     "Contrat",
+    "Assurance maladie",
+    "Santé",
     "Attestation",
     "Facture",
     "Document administratif",
 ]
 
+# Topic tags that still say what a document is, when no type tag does.
+FALLBACK_TAGS = {
+    "Transport": "Billets",
+    "Achat en ligne": "Facture",
+    "Streaming": "Facture",
+    "Électricité": "Facture",
+    "Énergie": "Facture",
+    "Téléphonie mobile": "Facture télécom",
+    "Internet Box": "Facture télécom",
+    "Banque": "Relevé bancaire",
+}
+
 # No meaningful year — and mostly the documents that carry no date at all.
-UNDATED_TYPES = {"Carte d'identité", "Passeport", "RIB", "Bail", "Contrat"}
+UNDATED_TYPES = {
+    "Carte d'identité",
+    "Passeport",
+    "RIB",
+    "Bail",
+    "Contrat",
+    "Immobilier",
+    "Permis de conduire",
+    "Plainte",
+    "Études",
+    "Santé",
+}
 
 UNCLASSIFIED = "Non classé"
 UNDATED_YEAR = "Sans date"
 
+_NAME_RULES = [(re.compile(rx, re.I), folder) for rx, folder in NAME_RULES]
 _UNSAFE = re.compile(r'[/\\:*?"<>|\x00-\x1f]')
 # The Paperless import id Papra appended to every migrated name: "bill__419.pdf".
 _IMPORT_SUFFIX = re.compile(r"__\d+(?=\.[A-Za-z0-9]+$|$)")
@@ -141,7 +207,13 @@ def read_documents(papra_db):
 def classify(doc):
     """(type folder, year folder or None)."""
     tags = set(doc["tags"])
-    folder = next((t for t in TYPE_TAGS if t in tags), UNCLASSIFIED)
+    name = doc.get("name") or ""
+    folder = next((f for rx, f in _NAME_RULES if rx.search(name)), None)
+    folder = (
+        folder
+        or next((t for t in TYPE_TAGS if t in tags), None)
+        or next((f for t, f in FALLBACK_TAGS.items() if t in tags), UNCLASSIFIED)
+    )
     if folder in UNDATED_TYPES:
         return folder, None
     if not doc["date"]:

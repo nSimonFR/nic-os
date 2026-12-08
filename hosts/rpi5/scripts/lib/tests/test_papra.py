@@ -444,7 +444,7 @@ def test_main_persists_which_documents_the_gate_was_asked_about(tmp_path):
 def test_the_type_tag_picks_the_folder_and_the_date_the_year():
     doc = {"tags": ["Abonnement", "Facture", "Facture télécom"], "date": MS_2018}
     assert nc_sync.classify(doc) == ("Facture télécom", "2018")
-    assert nc_sync.classify({"tags": ["Streaming"], "date": MS_2018}) == (
+    assert nc_sync.classify({"tags": ["Abonnement"], "date": MS_2018}) == (
         "Non classé",
         "2018",
     )
@@ -452,6 +452,33 @@ def test_the_type_tag_picks_the_folder_and_the_date_the_year():
         "Facture",
         "Sans date",
     )
+
+
+@pytest.mark.parametrize(
+    "name,tags,folder",
+    [
+        # A name beats noisy tags.
+        ("AVIS_APPEL_AVRIL_2026_82_RUE.pdf", ["RIB", "Facture"], "Copropriété"),
+        ("Convocation SIMON.pdf", ["Carte d'identité", "RIB"], "Immobilier"),
+        ("RECEPISSE-SIMON NICOLAS.pdf", ["Attestation"], "Plainte"),
+        ("RIB SG.pdf", ["Relevé bancaire"], "RIB"),
+        ("RIB_Nicolas_SIMON_BNP.pdf", ["RIB"], "RIB"),
+        ("20210817_ameli_tiers_payant.pdf", ["Attestation"], "Assurance maladie"),
+        ("attestation-vaccination-2.pdf", ["Assurance maladie"], "Santé"),
+        ("2020_08_15_Trainline.pdf", [], "Billets"),
+        ("201806_bouyguestelecom.pdf", ["Facture"], "Facture télécom"),
+        ("Invoice-NOGNBNGE-0004.pdf", ["Facture télécom"], "Facture"),
+        # No name rule: the type tag, then a topic tag, then nothing.
+        ("x.pdf", ["Attestation", "Assurance maladie"], "Assurance maladie"),
+        ("x.pdf", ["Streaming"], "Facture"),
+        ("x.pdf", ["Transport"], "Billets"),
+        ("x.pdf", [], "Non classé"),
+        # A payslip stays a payslip whatever its tags say.
+        ("x.pdf", ["Assurance maladie", "Fiche de paie"], "Fiche de paie"),
+    ],
+)
+def test_the_folder_comes_from_the_name_then_the_tags(name, tags, folder):
+    assert nc_sync.classify({"name": name, "tags": tags, "date": None})[0] == folder
 
 
 def test_identity_documents_file_flat_with_no_year():
