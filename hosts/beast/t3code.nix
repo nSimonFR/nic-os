@@ -139,9 +139,6 @@ in
     });
   '';
 
-  # T3's own `tailscale serve` (T3CODE_TAILSCALE_SERVE) needs an operator.
-  services.tailscale.extraSetFlags = [ "--operator=${username}" ];
-
   systemd.services.t3code = {
     description = "T3 Code server (T3 Connect host)";
     after = [ "network-online.target" ];
