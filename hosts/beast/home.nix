@@ -109,7 +109,14 @@
 
   home.packages = [
     (lib.hiPrio (pkgs.btop.override { cudaSupport = true; }))
+    (pkgs.callPackage ../../pkgs/desktop/hypr-alttab.nix { })
   ];
+
+  # Super+Tab switcher; released Super commits the selection.
+  xdg.configFile."hypr-alttab/config.ini".text = ''
+    [general]
+    modifier = super
+  '';
 
   home = {
     inherit username;
