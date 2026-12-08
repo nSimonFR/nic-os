@@ -55,10 +55,19 @@
 	],
 	"ssh": [
 		{
+			// Own devices, non-root: no browser check. 168h is Tailscale's longest
+			// checkPeriod, so `check` lapsed weekly and stalled agent ssh.
+			"action": "accept",
+			"src":    ["autogroup:member"],
+			"dst":    ["autogroup:self"],
+			"users":  ["autogroup:nonroot"],
+		},
+		{
+			// root keeps the check: root on rpi5 needs a human.
 			"action":      "check",
 			"src":         ["autogroup:member"],
 			"dst":         ["autogroup:self"],
-			"users":       ["autogroup:nonroot", "root"],
+			"users":       ["root"],
 			"checkPeriod": "168h",
 		},
 	],
