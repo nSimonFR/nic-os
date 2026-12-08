@@ -112,6 +112,11 @@
     (pkgs.callPackage ../../pkgs/desktop/hypr-alttab.nix { })
   ];
 
+  # The daemon outlives upgrades; the next Super+Tab starts the new build.
+  home.activation.restartHyprAlttab = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    $DRY_RUN_CMD ${pkgs.procps}/bin/pkill -u ${username} -f '\.hypr-alttab-wrapped' || true
+  '';
+
   # Super+Tab switcher; released Super commits the selection.
   xdg.configFile."hypr-alttab/config.ini".text = ''
     [general]
