@@ -91,6 +91,42 @@
       "minimumReleaseAge": "3 days"
     },
     {
+      "description": "One PR a week for the self-merging minor and patch bumps of pkgs/, hosts/ and GitHub Actions. 42 of the 96 Renovate PRs in the 30 days to 2026-12-08 were single-pin bumps, and each merge to main starts a Deploy rpi5 run. claude-code and t3code keep their own PRs (they follow a fast tag, see their rules) and rtk/zoetrope their own group; later rules still decide automerge and age.",
+      "matchManagers": [
+        "custom.regex",
+        "github-actions"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "excludeDepNames": [
+        "@anthropic-ai/claude-code",
+        "pingdotgg/t3code",
+        "rtk-src",
+        "rtk-ai/rtk",
+        "zoetrope-src",
+        "furkankly/zoetrope"
+      ],
+      "groupName": "weekly pin bumps",
+      "schedule": [
+        "* * * * 1"
+      ]
+    },
+    {
+      "description": "Rev-pinned flake inputs (nixpkgs-hass, nixpkgs-ollama, gramps-web-nix, showmycards-src): their digests move several times a day and nixpkgs-hass/ollama always move to the same rev, so 14 digest PRs in 30 days. One PR on Mondays; manual merge as before (nix manager, no automerge).",
+      "matchManagers": [
+        "nix"
+      ],
+      "matchUpdateTypes": [
+        "digest"
+      ],
+      "groupName": "flake input digests",
+      "schedule": [
+        "* * * * 1"
+      ]
+    },
+    {
       "description": "Majors wait for Nico, grouped in one PR opened on Mondays: one approval a week instead of one per dependency.",
       "matchUpdateTypes": [
         "major"
@@ -113,6 +149,37 @@
         "pkgs/services/open-knowledge/**"
       ],
       "automerge": false
+    },
+    {
+      "description": "Same weekly grouping for the pins nBookPro builds, which stay manual (rule above): one PR to read instead of one per pin.",
+      "matchManagers": [
+        "custom.regex"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "matchFileNames": [
+        "hosts/nbookpro/**",
+        "pkgs/cli/entire.nix",
+        "pkgs/cli/zoetrope.nix",
+        "pkgs/agents/rtk.nix",
+        "pkgs/services/agent-vault.nix",
+        "pkgs/services/mautrix-imessage.nix",
+        "pkgs/services/open-knowledge/**"
+      ],
+      "excludeDepNames": [
+        "@anthropic-ai/claude-code",
+        "pingdotgg/t3code",
+        "rtk-src",
+        "rtk-ai/rtk",
+        "zoetrope-src",
+        "furkankly/zoetrope"
+      ],
+      "groupName": "weekly pin bumps (nBookPro)",
+      "schedule": [
+        "* * * * 1"
+      ]
     },
     {
       "description": "hermes-agent is pinned to a release tag in flake.nix and follows nixpkgs-unstable. Only plain vX.Y.Z tags: upstream also cuts daily `vX.Y.Z+canary.<date>` snapshots of main, and its old date tags (v2026.9.24) sort above v0.x as semver. A bump whose nix/lib.nix names a nodejs_* our nixpkgs-unstable lacks fails `eval rpi5` on the PR. A green PR can still drop something the config names, so read the release notes before approving.",
@@ -253,11 +320,6 @@
     ]
   },
   "npm": {
-    "minimumReleaseAge": "3 days",
-    "lockFileMaintenance": {
-      "schedule": [
-        "at any time"
-      ]
-    }
+    "minimumReleaseAge": "3 days"
   }
 }
