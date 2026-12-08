@@ -38,40 +38,29 @@ let
   # socket-activated backend awake for good; `send_caller_identity` turns that off
   # (measured: 0 connections in 60 s, against ~10/min for a polled one).
   publicUrl = name: config.nic.services.${name}.public.publicUrl;
-  # Sleepy connectors reached through mcp-front (mcp-front.nix), by the unit whose
-  # command line and environment make the cache revision: Aperture's hourly
-  # re-list is then answered from cache instead of booting the backend. t3 stays
-  # direct: T3 never sleeps.
-  fronted = {
-    sure = "sure-web";
-    airtrail = "airtrail";
-    trains = "train-prices-mcp";
-    freereps = "freereps";
-    rxresume = "reactive-resume";
-    dawarich = "dawarich-web";
-    forgejo = "forgejo-mcp";
-    searxng = "searxng-mcp";
-    mail = "mail-mcp";
-    mtg = "mtg-mcp";
-    karakeep = "karakeep-mcp";
-    immich = "immich-mcp";
-    messaging = "messaging-mcp";
-    beszel = "beszel-mcp";
-  };
-  revisionOf =
-    unit:
-    let
-      s = config.systemd.services.${unit};
-    in
-    builtins.hashString "sha256" (
-      builtins.toJSON [
-        (s.serviceConfig.ExecStart or "")
-        s.environment
-      ]
-    );
+  # Also routed through mcp-front (mcp-front.nix), which answers Aperture's
+  # hourly re-list from cache instead of booting the backend. `viaFront` never
+  # reaches Aperture.
   sleepy = {
     send_caller_identity = true;
+    viaFront = true;
   };
+  # The cache revision: every socket-activated unit's command line and
+  # environment. A new app or nixpkgs version refreshes every listing once.
+  mcpRevision = builtins.hashString "sha256" (
+    builtins.toJSON (
+      lib.mapAttrsToList (
+        _: sa:
+        let
+          s = config.systemd.services.${lib.removeSuffix ".service" sa.realUnit};
+        in
+        [
+          (s.serviceConfig.ExecStart or "")
+          s.environment
+        ]
+      ) (lib.filterAttrs (_: sa: sa.enable) config.services.socketActivate)
+    )
+  );
   bearer = var: {
     auth = {
       type = "bearer_token";
@@ -174,7 +163,10 @@ let
       url = "${publicUrl "t3code"}/mcp";
     }
     // bearer "T3_MCP_TOKEN"
-    // sleepy;
+    # Not polled, but direct: T3 never sleeps, so a cache would only go stale.
+    // {
+      send_caller_identity = true;
+    };
     beszel = {
       url = "${publicUrl "beszel-mcp"}/mcp";
     }
@@ -202,10 +194,10 @@ let
   };
   connectors = lib.mapAttrs (
     id: c:
-    if fronted ? ${id} then
-      c // { url = "${config.nic.services.mcp-front.public.publicUrl}/${id}/mcp"; }
-    else
-      c
+    removeAttrs c [ "viaFront" ]
+    // lib.optionalAttrs (c.viaFront or false) {
+      url = "${config.nic.services.mcp-front.public.publicUrl}/${id}/mcp";
+    }
   ) direct;
   # Tools granted per connector (default: all). A grant also filters tools/list, which
   # is what every client pays for in context: Cal.com alone serves 74 tools / 229 KB,
@@ -524,10 +516,10 @@ let
   isEnabled = apertureUrl != "http://127.0.0.1:4001";
 in
 {
-  nic.mcpFront.connectors = lib.mapAttrs (id: unit: {
-    upstream = direct.${id}.url;
-    revision = revisionOf unit;
-  }) fronted;
+  nic.mcpFront.connectors = lib.mapAttrs (_: c: {
+    upstream = c.url;
+    revision = mcpRevision;
+  }) (lib.filterAttrs (_: c: c.viaFront or false) direct);
 
   systemd.services.aperture-config-sync = lib.mkIf isEnabled {
     description = "Sync Aperture config with tiny-llm-gate's model list";
