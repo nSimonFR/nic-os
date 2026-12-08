@@ -117,17 +117,6 @@ views:
     - square: false
       type: grid
       cards:
-      - show_state: true
-        show_name: true
-        camera_view: auto
-        fit_mode: cover
-        type: picture-entity
-        entity: camera.intratone_intercom
-        camera_image: camera.intratone_intercom
-        grid_options:
-          columns: 12
-          rows: auto
-        show_entity_picture: false
       - type: tile
         entity: lock.intratone_door
         show_entity_picture: false
