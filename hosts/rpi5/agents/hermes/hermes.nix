@@ -320,6 +320,9 @@ let
     # sent during a restart vanished without trace (no session, no log line).
     # Only allowlisted chats reach the gateway, so replaying them is safe.
     platforms.telegram.extra.drop_pending_on_cold_boot = false;
+    # `/` menu order: /door first (plugins/door), then Hermes' own default ranking.
+    # Hermes ranks the configured names before its built-ins (priority_mode "prepend").
+    platforms.telegram.extra.command_menu.priority = [ "door" ];
     # One conversation per group, shared by its members (default: one per member).
     # Gateway-wide: also applies to the main group shared by nSimon and Alfie.
     group_sessions_per_user = false;
