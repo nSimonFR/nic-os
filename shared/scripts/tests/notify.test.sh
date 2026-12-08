@@ -93,6 +93,32 @@ has "a second key is independent" "/sendMessage"
 eq "first key untouched" 9999 "$(cat "$ALERT_STATE_DIR/disk-full.mid")"
 
 echo
+echo "── telegram-alert.sh: ALERT_PER_DAY=1 ────────────────────────────────"
+dfire() { printf '%s' "$1" | ALERT_PER_DAY=1 bash "$alert" units "units failed"; }
+STUB_MESSAGE_ID=500 dfire "a.service failed"
+has "first incident of the day sends" "/sendMessage"
+dfire ""
+has "resolve edits" "✅ resolved"
+eq "message kept for the day" 500 "$(cat "$ALERT_STATE_DIR/units.mid")"
+before=$(count)
+dfire ""
+eq "clear-while-clear is silent" "$before" "$(count)"
+dfire "b.service failed"
+has "second incident edits, never sends" "editMessageText"
+has "it edits today's message" "message_id=500"
+has "day count shown" "incident 2 today"
+has "new body shown" "b.service failed"
+dfire "b.service failed"
+has "still the second incident" "incident 2 today"
+dfire ""
+has "resolve counts the day" "2 incident(s) today"
+printf '2000-01-01\n' >"$ALERT_STATE_DIR/units.day"
+STUB_MESSAGE_ID=501 dfire "c.service failed"
+has "a new day sends a new message" "/sendMessage"
+eq "new day's id stored" 501 "$(cat "$ALERT_STATE_DIR/units.mid")"
+eq "day count reset" 1 "$(cat "$ALERT_STATE_DIR/units.n")"
+
+echo
 echo "── telegram-send.sh: one-shot sender ─────────────────────────────────"
 send=$here/../telegram-send.sh
 

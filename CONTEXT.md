@@ -97,7 +97,9 @@ surface: `shared/skill-tree.nix`.
 Three seams, picked by lifecycle, not by convenience (`shared/notify.nix`):
 
 **alert** — a condition that fires and later *clears*. One self-updating message
-per incident: send once, edit in place, count occurrences, auto-resolve.
+per incident: send once, edit in place, count occurrences, auto-resolve. With
+`ALERT_PER_DAY=1` (systemd-failed-alert), one message per day: a new incident
+the same day edits it again, silently.
 
 **send** — a one-shot event with no resolved state. Routing one of these through
 `alert` leaves a message stuck at "⚠ ongoing" forever.
