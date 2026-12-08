@@ -71,6 +71,9 @@
     "description": "All day Monday, not the default 'before 4am': GitHub drops most of the 2-hourly scheduled runs, and none landed in 00:00–04:00 UTC on a Monday from 2026-09-28 to 2026-10-19, so no lock-file PR was opened for four weeks.",
     "schedule": [
       "* * * * 1"
+    ],
+    "prBodyNotes": [
+      "beast's NVIDIA driver is `nvidiaPackages.production` (hosts/beast/configuration.nix), so it moves with this lock. If the version changed (`nix eval .#nixosConfigurations.beast.config.hardware.nvidia.package.version` on both sides), read NVIDIA's changelog first; it applies after a reboot of beast. Rollback: pin the old version with `mkDriver`."
     ]
   },
   "packageRules": [
