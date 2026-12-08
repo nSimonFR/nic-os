@@ -6,13 +6,13 @@ Pre-run script of an AGENT cron job (skill `airbnb-pricing`): stdout is injected
 into the prompt, and a last line of `{"wakeAgent": false}` skips the model run.
 
 Two sources:
-- the Airbnb export (bookings + host-blocked nights, future only), fetched straight
-  from the URL stored as the `wwwairbnbcom` Nextcloud subscription. Nextcloud 33
-  fetches it but caches 0 objects (2026-10-02), so its CalDAV copy is never read;
+- the Airbnb export (bookings + host-blocked nights, future only), read from the
+  local ics-mirror copy (`/feeds/airbnb.ics` on Calino's vhost, -3/+12 months). The
+  Airbnb URL lives only in the agenix `calino-ics-feeds` secret;
 - PERSO `Airbnb · <guest> — …` events, the only record of past nights (the cap
   counts them) and of guest names.
 
-Env: CALDAV_{BASE,USER,PASSWORD,PASSWORD_FILE}, AIRBNB_FEED_CALENDAR,
+Env: CALDAV_{BASE,USER,PASSWORD,PASSWORD_FILE}, AIRBNB_FEED_URL,
 AIRBNB_RULES, AIRBNB_STATE, AIRBNB_TODAY (YYYY-MM-DD, for a hand run).
 """
 
@@ -37,6 +37,7 @@ log = logger("hermes-airbnb-pricing", lambda: sys.stderr)
 BOOKING_PREFIX = "Airbnb · "
 RESERVED = "Reserved"
 SILENT = '{"wakeAgent": false}'
+DEFAULT_FEED_URL = "http://127.0.0.1:13347/feeds/airbnb.ics"
 
 
 @dataclass(frozen=True)
@@ -44,7 +45,7 @@ class Config:
     base: str = cal.DEFAULT_BASE
     user: str = "nsimon"
     password: str = ""
-    feed_calendar: str = "wwwairbnbcom"
+    feed_url: str = DEFAULT_FEED_URL
     bookings_calendar: str = "personal"
     rules_path: str = ""
     state_path: str = ""
@@ -66,7 +67,7 @@ class Config:
             base=env_str("CALDAV_BASE", cal.DEFAULT_BASE, env).rstrip("/") + "/",
             user=env_str("CALDAV_USER", "nsimon", env),
             password=password.strip(),
-            feed_calendar=env_str("AIRBNB_FEED_CALENDAR", "wwwairbnbcom", env),
+            feed_url=env_str("AIRBNB_FEED_URL", DEFAULT_FEED_URL, env),
             rules_path=env_str(
                 "AIRBNB_RULES", f"{hermes_home}/skills/airbnb-pricing/rules.json", env
             ),
@@ -84,29 +85,6 @@ class Config:
 
 def _auth(cfg):
     return "Basic " + base64.b64encode(f"{cfg.user}:{cfg.password}".encode()).decode()
-
-
-def subscription_source(cfg, opener=None):
-    """The remote URL behind a Nextcloud calendar subscription."""
-    req = urllib.request.Request(
-        f"{cfg.base}{cfg.feed_calendar}/",
-        data=(
-            '<d:propfind xmlns:d="DAV:" xmlns:cs="http://calendarserver.org/ns/">'
-            "<d:prop><cs:source/></d:prop></d:propfind>"
-        ).encode(),
-        method="PROPFIND",
-        headers={
-            "Authorization": _auth(cfg),
-            "Depth": "0",
-            "Content-Type": 'application/xml; charset="utf-8"',
-        },
-    )
-    with (opener or urllib.request.urlopen)(req, timeout=30) as resp:
-        root = ElementTree.fromstring(resp.read())
-    for href in root.iter("{DAV:}href"):
-        if href.text and href.text.startswith("http"):
-            return href.text.strip()
-    raise ValueError(f"{cfg.feed_calendar} is not a subscription (no cs:source)")
 
 
 def fetch_text(url, opener=None):
@@ -366,7 +344,7 @@ def triggers(rules, facts, state, today):
 
 def run(cfg, rules, state, opener=None):
     today = cfg.today or datetime.now(cal.TZ).date()
-    feed = parse_events(fetch_text(subscription_source(cfg, opener), opener))
+    feed = parse_events(fetch_text(cfg.feed_url, opener))
     bookings = year_bookings(cfg, today.year, opener=opener)
     facts = build_facts(rules, feed, bookings, today)
     reasons, new_state = triggers(rules, facts, state, today)

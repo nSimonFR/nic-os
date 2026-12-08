@@ -205,12 +205,6 @@ def test_season_over_is_reported_once():
 
 # ── I/O + main ───────────────────────────────────────────────────────────────
 
-PROPFIND = (
-    b'<d:multistatus xmlns:d="DAV:" xmlns:cs="http://calendarserver.org/ns/"><d:response>'
-    b"<d:href>/nextcloud/remote.php/dav/calendars/nsimon/wwwairbnbcom/</d:href>"
-    b"<d:propstat><d:prop><cs:source><d:href>https://www.airbnb.com/calendar/ical/1.ics?s=x"
-    b"</d:href></cs:source></d:prop></d:propstat></d:response></d:multistatus>"
-)
 ICS = (
     b"BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART;VALUE=DATE:20261009\r\n"
     b"DTEND;VALUE=DATE:20261011\r\nSUMMARY:Reserved\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
@@ -225,32 +219,19 @@ REPORT = (
 ).encode()
 
 
-def test_run_reads_the_subscription_source_then_the_feed_then_perso():
+def test_run_reads_the_mirrored_feed_then_perso():
     fake = FakeOpener(
         [
-            lambda: FakeResponse(PROPFIND),
             lambda: FakeResponse(ICS),
             lambda: FakeResponse(REPORT),
         ]
     )
     cfg = ap.Config(password="p", today=TODAY)
     facts, _, _ = ap.run(cfg, rules(season_end="2026-10-15"), {}, opener=fake)
-    assert fake.requests[0].get_method() == "PROPFIND"
-    assert fake.requests[1].full_url == "https://www.airbnb.com/calendar/ical/1.ics?s=x"
-    assert fake.requests[2].full_url.endswith("/personal/")
+    assert fake.requests[0].full_url == ap.DEFAULT_FEED_URL
+    assert fake.requests[1].full_url.endswith("/personal/")
     assert facts["upcoming_guests"][0]["guest"] == "Salomé"
     assert facts["mismatch"]["in_airbnb_not_in_perso"] == []
-
-
-def test_subscription_source_rejects_a_plain_calendar(opener):
-    plain = b'<d:multistatus xmlns:d="DAV:"><d:response><d:href>/x/</d:href></d:response></d:multistatus>'
-    fake = opener([lambda: FakeResponse(plain)])
-    try:
-        ap.subscription_source(ap.Config(password="p"), opener=fake)
-    except ValueError as e:
-        assert "not a subscription" in str(e)
-    else:
-        raise AssertionError("expected ValueError")
 
 
 def test_main_is_silent_and_writes_state_when_nothing_triggers(
