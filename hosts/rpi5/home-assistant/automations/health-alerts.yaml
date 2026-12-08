@@ -32,8 +32,8 @@
       {#- Heating, per room (Salon, Cuisine, Chambre). Drift: not in manual heat at the setpoint
           the mode asks for (apartment-heating.yaml), after 10 min unchanged; the temperature is
           the command Voltalis stores, not a measurement. No draw: set to heat at 17 °C or more,
-          under 10 °C outside, yet its daily consumption (hourly, at :05) has not moved for 3 h,
-          e.g. the radiator switched off by hand. Off rooms are on purpose. -#}
+          under 10 °C outside, yet neither its daily consumption (hourly, at :05) nor its setpoint
+          has moved for 3 h, e.g. the radiator switched off by hand. Off rooms are on purpose. -#}
       {%- set want = states('input_number.apartment_temp_' ~ ('away' if is_state('input_select.apartment_mode', ['Away', 'Vacation']) else 'home')) | float(none) -%}
       {%- set cold = state_attr('weather.forecast_home', 'temperature') | float(99) < 10 -%}
       {%- for c in expand('climate.living_room_salon', 'climate.kitchen_cuisine', 'climate.bedroom_chambre') -%}
@@ -43,7 +43,7 @@
         {%- endif -%}
         {%- for u in expand('sensor.' ~ c.object_id ~ '_daily_consumption') -%}
           {%- if cold and c.state == 'heat' and c.attributes.temperature | float(0) >= 17
-                and u.state | is_number and now() - u.last_changed > timedelta(hours=3) -%}
+                and u.state | is_number and now() - [u.last_changed, c.last_updated] | max > timedelta(hours=3) -%}
             {%- set ns.l = ns.l + ['Voltalis: ' ~ c.name ~ ' set to ' ~ c.attributes.temperature ~ ' °C but drew nothing for 3 h'] -%}
           {%- endif -%}
         {%- endfor -%}
