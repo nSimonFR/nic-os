@@ -69,6 +69,9 @@ in
       "linear"
       "maccy"
       "macmediakeyforwarder"
+      # rpi5's Nextcloud files in Finder via File Provider (Settings → General →
+      # Enable File Provider): no mount, so no "Server connections interrupted".
+      "nextcloud"
       # Qualified: the bare `orca` cask is plotly's, not Stably's agent IDE.
       "stablyai/orca/orca"
       "photocraft"

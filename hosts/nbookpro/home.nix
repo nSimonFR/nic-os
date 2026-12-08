@@ -8,7 +8,6 @@
   imports = [
     ../../shared/kdeconnect-home.nix
     ./applications-patch.nix
-    ./cloud-mount.nix
     ./linear-t3-relay.nix
     ./mautrix-imessage.nix
     ./entire-brain.nix
