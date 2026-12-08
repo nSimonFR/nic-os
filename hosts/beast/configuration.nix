@@ -388,7 +388,8 @@ in
     open = false; # Proprietary modules: open modules have Vulkan pipeline compilation timeout bug (Xid 109)
     # 595.112.07 hung the GSP under PEAK (Xid 175/154, 2026-12-06); 620 fixes a
     # 595 Vulkan device-lost regression. Rollback: the mkDriver 595.112.07 pin
-    # in git history. Flatpak games need the matching
+    # in git history. Follows the flake lock, which Renovate bumps (renovate.json,
+    # lockFileMaintenance). Flatpak games need the matching
     # org.freedesktop.Platform.GL.nvidia-<version> runtime after a bump.
     package = config.boot.kernelPackages.nvidiaPackages.production;
 
