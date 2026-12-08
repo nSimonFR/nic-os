@@ -20,6 +20,12 @@ The log is re-read whole on every run (it is ~100 KB), so there is no cursor: a
 session's key is host/appid/start, and the first run is the backfill. A shortcut's
 appid is 32-bit with the high bit set; Steam's own appids are ignored here.
 
+Whose play: a machine is shared (Alfie signs her own Steam account in on the Deck),
+and the log has no account. games-fetch also keeps logons.txt, the change points of
+the signed-in account read from connection_log; only sessions that started under
+STEAM_ID64's account are logged. A host with no logons.txt yet is held back, and a
+session before its first entry is kept.
+
 Name -> IGDB: a search on the shortcut's name, exact normalised match only, the
 most-rated hit wins. State $STATE_DIR/games-igdb-map.json = {normalised name:
 IGDB id}; "" = no match, so edit the id in by hand (a ROM hack maps to its base
@@ -32,6 +38,7 @@ Stdlib only. Environment:
   GAME_INBOX              inbox directory                 (default /var/lib/games-inbox)
   STATE_DIR               state directory                 (default /var/lib/ryot-connectors)
   MIN_SESSION_S           shortest session logged, seconds (default 120)
+  STEAM_ID64              the owner's SteamID64: other accounts' sessions are dropped
   TWITCH_CLIENT_ID / TWITCH_CLIENT_SECRET   IGDB app       [required]
   RYOT_API_KEY / RYOT_URL                   as steam-to-ryot
 """
@@ -63,6 +70,7 @@ IGDB_PAUSE_SEC = 0.3
 IGDB_SEARCH_LIMIT = 10
 
 NON_STEAM_MIN = 2**31
+STEAM_ID64_BASE = 76561197960265728  # SteamID64 = this + the 32-bit account id
 # A session a Steam restart cut off has no real end (an idle app left open runs to
 # the restart: a Plex HTPC "session" of 20 h): its time is capped.
 UNCONFIRMED_CAP_S = 2 * 3600
@@ -71,6 +79,7 @@ LINE_RE = re.compile(r"^\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\] (.*)$")
 START_RE = re.compile(r"^AppID (\d+) adding PID ")
 END_RE = re.compile(r"^Remove (-?\d+) from running list")
 RESTART_RE = re.compile(r"^Client version: ")
+LOGON_RE = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) (\d+)$")
 
 
 @dataclass(frozen=True)
@@ -78,6 +87,7 @@ class Config:
     inbox: str = DEFAULT_INBOX
     state_dir: str = steam.DEFAULT_STATE_DIR
     min_session_s: int = 120
+    steam_id64: str = ""
     twitch_client_id: str = ""
     twitch_client_secret: str = ""
     ryot_url: str = steam.DEFAULT_RYOT_URL
@@ -89,11 +99,20 @@ class Config:
             inbox=env_str("GAME_INBOX", DEFAULT_INBOX, env),
             state_dir=env_str("STATE_DIR", steam.DEFAULT_STATE_DIR, env),
             min_session_s=env_int("MIN_SESSION_S", 120, env),
+            steam_id64=env_str("STEAM_ID64", "", env),
             twitch_client_id=env_str("TWITCH_CLIENT_ID", "", env),
             twitch_client_secret=env_str("TWITCH_CLIENT_SECRET", "", env),
             ryot_url=env_str("RYOT_URL", steam.DEFAULT_RYOT_URL, env),
             ryot_api_key=env_str("RYOT_API_KEY", "", env),
         )
+
+    @property
+    def owner(self):
+        """The owner's 32-bit Steam account id, 0 when STEAM_ID64 is unset."""
+        try:
+            return max(0, int(self.steam_id64) - STEAM_ID64_BASE)
+        except ValueError:
+            return 0
 
     @property
     def state_file(self):
@@ -207,8 +226,36 @@ def parse_sessions(text, tz):
     return done
 
 
-def read_inbox(inbox):
-    """[{host, label, appid, name, start, end}] over every host in the inbox."""
+def read_logons(path, tz):
+    """[(epoch, account id)] from games-fetch's logons.txt, or None if absent."""
+    try:
+        with open(path) as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return None
+    zone = ZoneInfo(tz)
+    out = []
+    for line in lines:
+        m = LOGON_RE.match(line)
+        if m:
+            when = datetime.strptime(m.group(1), "%Y-%m-%d %H:%M:%S")
+            out.append((int(when.replace(tzinfo=zone).timestamp()), int(m.group(2))))
+    return sorted(out)
+
+
+def account_at(logons, t):
+    """The account signed in at epoch `t`, 0 before the first logon."""
+    acct = 0
+    for when, a in logons:
+        if when > t:
+            break
+        acct = a
+    return acct
+
+
+def read_inbox(inbox, owner=0):
+    """[{host, label, appid, name, start, end}] over every host in the inbox. With
+    an `owner` account id, only the sessions that started while it was signed in."""
     sessions = []
     if not os.path.isdir(inbox):
         return sessions
@@ -233,6 +280,21 @@ def read_inbox(inbox):
         unnamed = {s["appid"] for s in found if s["appid"] not in names}
         for appid in sorted(unnamed):
             log(f"{host}: shortcut {appid} has no name in shortcuts.vdf")
+        if owner:
+            tz = meta.get("tz") or DEFAULT_TZ
+            try:
+                logons = read_logons(os.path.join(d, "logons.txt"), tz)
+            except KeyError:
+                logons = read_logons(os.path.join(d, "logons.txt"), DEFAULT_TZ)
+            if logons is None:
+                log(f"{host}: no logons.txt yet; sessions held back")
+                continue
+            kept = [s for s in found if account_at(logons, s["start"]) in (0, owner)]
+            if len(kept) < len(found):
+                log(
+                    f"{host}: {len(found) - len(kept)} session(s) of another account skipped"
+                )
+            found = kept
         for s in found:
             if s["appid"] in names:
                 sessions.append(
@@ -329,7 +391,7 @@ def main(env=None, opener=None, sleep=time.sleep):
     sent = set(state.get("sent", []))
     todo = [
         s
-        for s in read_inbox(cfg.inbox)
+        for s in read_inbox(cfg.inbox, cfg.owner)
         if s["end"] - s["start"] >= cfg.min_session_s and session_key(s) not in sent
     ]
     if not todo:
