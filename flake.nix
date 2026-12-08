@@ -62,14 +62,12 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    # Hermes Agent, the rpi5 Telegram agent (hosts/rpi5/agents/hermes). A full
-    # flake with its own uv2nix stack: only nixpkgs follows. It follows
-    # nixpkgs-UNSTABLE because upstream asks for a nodejs_* our release lacks;
-    # a missing one fails `eval rpi5` on the Renovate PR, not on main.
-    hermes-agent = {
-      url = "github:NousResearch/hermes-agent/v0.22.5";
-      inputs.nixpkgs.follows = "nixpkgs-unstable";
-    };
+    # Hermes Agent, the rpi5 Telegram agent (hosts/rpi5/agents/hermes). Built on
+    # its own locked nixpkgs, nothing follows: upstream builds and tests only
+    # against its lock, and our nixpkgs-unstable broke it twice (a missing
+    # nodejs_*, then patchelf reverted to 0.15.2 under its 0.19 patch, #1471).
+    # Its paths come from cache.nixos.org; Renovate bumps the tag.
+    hermes-agent.url = "github:NousResearch/hermes-agent/v0.23.6";
 
     mac-app-util.url = "github:hraban/mac-app-util";
 

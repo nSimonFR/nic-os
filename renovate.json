@@ -196,7 +196,7 @@
       "groupName": "weekly pin bumps nBookPro"
     },
     {
-      "description": "hermes-agent (flake.nix tag, on nixpkgs-unstable): its own PR, never merged by itself; read the release notes. Only plain vX.Y.Z tags: canary and old date tags sort above them.",
+      "description": "hermes-agent (flake.nix tag, on its own locked nixpkgs): its own PR, never merged by itself; read the release notes. Only plain vX.Y.Z tags: canary and old date tags sort above them.",
       "matchPackageNames": [
         "NousResearch/hermes-agent"
       ],
