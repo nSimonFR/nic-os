@@ -111,17 +111,10 @@ hl.bind(mainMod .. " + T", hl.dsp.window.float({ action = "toggle" }))
 hl.bind(mainMod .. " + G",   hl.dsp.group.toggle())
 hl.bind(mainMod .. " + CTRL + tab", hl.dsp.group.next())
 
--- hypr-alttab: Super released commits (modifier = super in its config.ini).
-local alttab = "hypr-alttab-ctl"
-hl.bind(mainMod .. " + tab",           hl.dsp.exec_cmd(alttab .. " next"))
-hl.bind(mainMod .. " + SHIFT + tab",   hl.dsp.exec_cmd(alttab .. " prev"))
-hl.layer_rule({
-    name    = "hypr-alttab",
-    match   = { namespace = "^hypr-alttab$" },
-    blur    = true,
-    ignore_alpha = 0.3,
-    no_anim = true,
-})
+-- hypr-alttab: releasing Super commits (modifier = super in its config.ini).
+hl.bind(mainMod .. " + tab",         hl.dsp.exec_cmd("hypr-alttab-ctl next"))
+hl.bind(mainMod .. " + SHIFT + tab", hl.dsp.exec_cmd("hypr-alttab-ctl prev"))
+hl.layer_rule({ match = { namespace = "^hypr-alttab$" }, blur = true, ignore_alpha = 0.3, no_anim = true })
 
 hl.bind("ALT + tab", function()
     hl.dispatch(hl.dsp.window.cycle_next())

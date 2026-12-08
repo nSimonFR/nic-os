@@ -1,7 +1,4 @@
-# hypr-alttab — Windows-style Alt+Tab switcher with live previews for Hyprland.
-# Python/GTK3 layer-shell daemon plus a small C capture helper
-# (hyprland-toplevel-export-v1).
-#
+# hypr-alttab: Windows-style Alt+Tab switcher with live previews for Hyprland.
 # Consumer: hosts/beast/home.nix (bound to Super+Tab in dotfiles/hypr/hyprland.lua).
 {
   lib,
@@ -10,7 +7,6 @@
   gobject-introspection,
   gtk-layer-shell,
   gtk3,
-  makeWrapper,
   pkg-config,
   python3,
   wayland,
@@ -39,7 +35,6 @@ stdenv.mkDerivation rec {
 
   nativeBuildInputs = [
     gobject-introspection
-    makeWrapper
     pkg-config
     wayland-scanner
     wrapGAppsHook3
@@ -50,33 +45,15 @@ stdenv.mkDerivation rec {
     wayland
   ];
 
-  dontWrapGApps = true;
-
+  # Upstream shebangs (/usr/bin/python3, env python3) have no PyGObject on NixOS.
   installPhase = ''
-    runHook preInstall
-
-    install -Dm755 build/hypr-alttab-capture $out/bin/hypr-alttab-capture
-    install -Dm755 hypr-alttab $out/bin/hypr-alttab
-    install -Dm755 hypr-alttab-ctl $out/bin/hypr-alttab-ctl
-    # ctl is `#!/usr/bin/python3 -S`, which NixOS lacks; the daemon needs PyGObject.
-    substituteInPlace $out/bin/hypr-alttab-ctl \
-      --replace-fail '#!/usr/bin/python3 -S' '#!${python}/bin/python3 -S'
-    substituteInPlace $out/bin/hypr-alttab \
-      --replace-fail '#!/usr/bin/env python3' '#!${python}/bin/python3'
-
-    runHook postInstall
-  '';
-
-  # The daemon looks for the capture helper on PATH.
-  postFixup = ''
-    wrapProgram $out/bin/hypr-alttab "''${gappsWrapperArgs[@]}" --prefix PATH : $out/bin
+    sed -i '1s|.*|#!${python}/bin/python3|' hypr-alttab hypr-alttab-ctl
+    install -Dm755 build/hypr-alttab-capture hypr-alttab hypr-alttab-ctl -t $out/bin
   '';
 
   meta = {
     description = "Windows-style Alt+Tab switcher with live window previews for Hyprland";
-    homepage = "https://github.com/theElandor/hypr-alttab";
     license = lib.licenses.mit;
-    platforms = lib.platforms.linux;
     mainProgram = "hypr-alttab-ctl";
   };
 }
