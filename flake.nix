@@ -206,7 +206,7 @@
     # time the server re-sends it (every agent re-register, ~32 s), which re-ran
     # the rpi5 deploy for hours (upstream 37d851cb). Prebuilt on
     # cachix.cachix.org; nixpkgs not followed so the hashes stay cache hits.
-    cachix.url = "github:cachix/cachix/v1.13.0";
+    cachix.url = "github:cachix/cachix/v1.15.0";
 
     # RTK — Rust Token Killer (rtk-ai/rtk), built by pkgs/agents/rtk.nix.
     rtk-src = {
