@@ -259,6 +259,11 @@
       file = ./secrets/memos-token.age;
       mode = "0400";
     };
+    papra-archive-rules = {
+      # papra-nc-sync filename → folder rules; the names they match are personal.
+      file = ./secrets/papra-archive-rules.age;
+      mode = "0400";
+    };
     journal-work-owners = {
       # GitHub owners whose repos count as work in the journal, one per line.
       file = ./secrets/journal-work-owners.age;

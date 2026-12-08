@@ -354,6 +354,7 @@ in
       PAPRA_ARCHIVE_MOUNT = archiveMount;
       PAPRA_STATE_DIR = "/var/lib/papra-nc-sync";
       PAPRA_NC_SYNC_APPLY = "1";
+      PAPRA_NC_SYNC_RULES_FILE = config.age.secrets.papra-archive-rules.path;
       NC_OCC = occ;
       NC_PG_HOST = pgHost;
       NC_PG_PORT = toString pgPort;

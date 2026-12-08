@@ -444,7 +444,7 @@ def test_main_persists_which_documents_the_gate_was_asked_about(tmp_path):
 def test_the_type_tag_picks_the_folder_and_the_date_the_year():
     doc = {"tags": ["Abonnement", "Facture", "Facture télécom"], "date": MS_2018}
     assert nc_sync.classify(doc) == ("Facture télécom", "2018")
-    assert nc_sync.classify({"tags": ["Streaming"], "date": MS_2018}) == (
+    assert nc_sync.classify({"tags": ["Abonnement"], "date": MS_2018}) == (
         "Non classé",
         "2018",
     )
@@ -452,6 +452,44 @@ def test_the_type_tag_picks_the_folder_and_the_date_the_year():
         "Facture",
         "Sans date",
     )
+
+
+@pytest.mark.parametrize(
+    "tags,folder",
+    [
+        (["Attestation", "Assurance maladie"], "Assurance maladie"),
+        (["Streaming"], "Facture"),
+        (["Transport", "Achat en ligne"], "Billets"),
+        (["Assurance maladie", "Fiche de paie"], "Fiche de paie"),
+        ([], "Non classé"),
+    ],
+)
+def test_with_no_rules_the_type_tag_then_a_topic_tag_picks_the_folder(tags, folder):
+    assert nc_sync.classify({"name": "x.pdf", "tags": tags, "date": None})[0] == folder
+
+
+def test_a_filename_rule_beats_the_tags_and_can_drop_the_year(tmp_path):
+    path = tmp_path / "rules.json"
+    path.write_text(
+        json.dumps(
+            {
+                "rules": [["^acme_", "Fournisseur"], ["receipt", "Facture"]],
+                "undated": ["Fournisseur"],
+            }
+        )
+    )
+    rules = nc_sync.load_rules(str(path))
+    doc = {"name": "ACME_call.pdf", "tags": ["RIB", "Facture"], "date": MS_2018}
+    assert nc_sync.classify(doc, rules) == ("Fournisseur", None)
+    doc = {"name": "shop receipt.pdf", "tags": ["Banque"], "date": MS_2018}
+    assert nc_sync.classify(doc, rules) == ("Facture", "2018")
+    doc = {"name": "other.pdf", "tags": ["Banque"], "date": MS_2018}
+    assert nc_sync.classify(doc, rules) == ("Relevé bancaire", "2018")
+
+
+def test_a_missing_rules_file_means_tags_only(tmp_path):
+    assert nc_sync.load_rules(str(tmp_path / "nope.json")) == nc_sync.Rules()
+    assert nc_sync.load_rules("") == nc_sync.Rules()
 
 
 def test_identity_documents_file_flat_with_no_year():
