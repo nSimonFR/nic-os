@@ -223,10 +223,6 @@
       url = "github:meltforce/FreeReps/2.4.0";
       flake = false;
     };
-    ha-linky-src = {
-      url = "github:bokub/ha-linky/1.9.0";
-      flake = false;
-    };
     ha-voltalis-src = {
       url = "github:ppaglier/voltalis-homeassistant/0.6.8";
       flake = false;

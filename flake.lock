@@ -825,23 +825,6 @@
         "type": "github"
       }
     },
-    "ha-linky-src": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1791378670,
-        "narHash": "sha256-i6RqhzlzUXWZ2kbVEgNf6KbxwyLQHC4qIP4PQo8RH1A=",
-        "owner": "bokub",
-        "repo": "ha-linky",
-        "rev": "8142cc4f82adf7acaffbe9cd2d51f72c1ea633e5",
-        "type": "github"
-      },
-      "original": {
-        "owner": "bokub",
-        "ref": "1.9.0",
-        "repo": "ha-linky",
-        "type": "github"
-      }
-    },
     "ha-voltalis-src": {
       "flake": false,
       "locked": {
@@ -1647,7 +1630,6 @@
         "freereps-src": "freereps-src",
         "goplaces-src": "goplaces-src",
         "gramps-web-nix": "gramps-web-nix",
-        "ha-linky-src": "ha-linky-src",
         "ha-voltalis-src": "ha-voltalis-src",
         "hermes-agent": "hermes-agent",
         "home-manager": "home-manager_2",

@@ -16,7 +16,6 @@ let
   haVoltalis = pkgs.callPackage ../../../pkgs/home-assistant/ha-voltalis.nix {
     python3Packages = haPython;
   };
-  haLinky = pkgs.callPackage ../../../pkgs/home-assistant/ha-linky.nix { };
   # Primeo Base kWh price, TTC, 2025-06..2026-11 (fitted on 18 bills; contract says 0.1936). Excludes the
   # ~15 EUR/month subscription, which the Energy dashboard adds as cost_adjustment_day (0.498).
   linkyKwhPrice = 0.191;
@@ -331,75 +330,44 @@ in
     };
   };
 
-  # ── ha-linky: native systemd service ──────────────────────────────────
-  users.users.ha-linky = {
-    isSystemUser = true;
-    group = "ha-linky";
-  };
-  users.groups.ha-linky = { };
-
-  systemd.services.ha-linky = {
-    description = "ha-linky Linky → Home Assistant bridge";
-    wantedBy = [ "multi-user.target" ];
+  # ── Linky: daily MyElectricalData import (linky-med.mjs) ───────────────
+  # conso.boris.sh (ha-linky's gateway) banned the home IP on 2026-12-05 after a bulk backfill.
+  # One gateway request per run, no retry; same `linky:<prm>` statistics as ha-linky wrote.
+  systemd.services.linky-med = {
+    description = "Linky load curve (MyElectricalData) → Home Assistant statistics";
     after = [
       "network-online.target"
       "home-assistant.service"
     ];
     wants = [ "network-online.target" ];
-    # options.json is written by the activation script below; ha-linky reads it at start only.
-    restartTriggers = [ (toString linkyKwhPrice) ];
+    environment.KWH_PRICE = toString linkyKwhPrice;
+    script = ''
+      export MED_CLIENT_ID=$(cat "$CREDENTIALS_DIRECTORY/med-client-id")
+      export MED_CLIENT_SECRET=$(cat "$CREDENTIALS_DIRECTORY/med-client-secret")
+      export LINKY_PRM=$(cat "$CREDENTIALS_DIRECTORY/linky-prm")
+      export HA_TOKEN=$(cat "$CREDENTIALS_DIRECTORY/supervisor-token")
+      exec ${pkgs.nodejs_22}/bin/node ${./linky-med.mjs}
+    '';
     serviceConfig = {
-      # After=home-assistant.service only waits for the unit to be marked
-      # active, not for the Python app to bind :8123 (~30s on the Pi). Poll
-      # until HA actually accepts connections so the first start doesn't race.
-      ExecStartPre = pkgs.writeShellScript "wait-for-ha" ''
-        for _ in $(${pkgs.coreutils}/bin/seq 1 60); do
-          if ${pkgs.curl}/bin/curl -fsS --connect-timeout 2 -o /dev/null \
-              http://127.0.0.1:8123/manifest.json 2>/dev/null; then
-            exit 0
-          fi
-          ${pkgs.coreutils}/bin/sleep 2
-        done
-        echo "ha-linky: timed out waiting for Home Assistant on :8123" >&2
-        exit 1
-      '';
-      ExecStart = "${haLinky}/bin/ha-linky";
-      TimeoutStartSec = "180";
-      Restart = "on-failure";
-      RestartSec = "30";
-      User = "ha-linky";
-      Group = "ha-linky";
-      # config.ts hardcodes /data/options.json; bind our real path read-only
-      BindReadOnlyPaths = "/etc/home-assistant/ha-linky:/data";
-      EnvironmentFile = "/etc/ha-linky/ha-linky.env";
+      Type = "oneshot";
+      DynamicUser = true;
+      LoadCredential = [
+        "med-client-id:${config.age.secrets.med-client-id.path}"
+        "med-client-secret:${config.age.secrets.med-client-secret.path}"
+        "linky-prm:${config.age.secrets.linky-prm.path}"
+        "supervisor-token:${config.age.secrets.supervisor-token.path}"
+      ];
     };
   };
-
-  system.activationScripts.haLinkyBootstrap.text = ''
-        set -eu
-        install -d -m 0755 /etc/ha-linky
-        install -d -m 0755 /etc/home-assistant/ha-linky
-
-        # Build ha-linky.env from the agenix-managed secret
-        SUPERVISOR_TOKEN=$(cat /run/agenix/supervisor-token)
-        cat > /etc/ha-linky/ha-linky.env <<EOF
-    SUPERVISOR_TOKEN=$SUPERVISOR_TOKEN
-    WS_URL=ws://127.0.0.1:8123/api/websocket
-    EOF
-        chown ha-linky:ha-linky /etc/ha-linky/ha-linky.env
-        chmod 0640 /etc/ha-linky/ha-linky.env
-
-        # Build options.json from agenix-managed secrets (use jq for safe JSON encoding)
-        LINKY_TOKEN=$(cat /run/agenix/linky-token)
-        LINKY_PRM=$(cat /run/agenix/linky-prm)
-        ${pkgs.jq}/bin/jq -n \
-          --arg token "$LINKY_TOKEN" \
-          --arg prm "$LINKY_PRM" \
-          '{meters:[{prm:$prm,token:$token,name:"Linky consumption",action:"sync",production:false}],costs:[{price:${toString linkyKwhPrice}}]}' \
-          > /etc/home-assistant/ha-linky/options.json
-        chown ha-linky:ha-linky /etc/home-assistant/ha-linky/options.json
-        chmod 0640 /etc/home-assistant/ha-linky/options.json
-  '';
+  systemd.timers.linky-med = {
+    wantedBy = [ "timers.target" ];
+    # Enedis publishes J-1 overnight; the gateway asks for a non-round time (no herd at :00).
+    timerConfig = {
+      OnCalendar = "*-*-* 08:23:00";
+      RandomizedDelaySec = "40min";
+      Persistent = true;
+    };
+  };
 
   nic.sso.clients.home-assistant = {
     name = "Home Assistant";
