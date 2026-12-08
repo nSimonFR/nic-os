@@ -64,7 +64,12 @@ in
       # for the user's own devices, and `check` needs a browser. The explicit
       # =false is what lets `tailscale up` drop the pref it already holds.
       enableSSH = false;
-      extraUpFlags = [ "--ssh=false" ];
+      # --operator is also read by T3's `tailscale serve` (t3code.nix); `tailscale up`
+      # refuses to run unless it restates every non-default pref.
+      extraUpFlags = [
+        "--ssh=false"
+        "--operator=${username}"
+      ];
     })
     ./beszel-agent.nix
     ./immich-ml.nix # native GPU-accelerated Immich machine-learning (CLIP) for the rpi5
