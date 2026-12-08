@@ -31,6 +31,8 @@ for line in sys.stdin:
         print(json.dumps({"jsonrpc": "2.0", "id": "roots-1", "method": "roots/list"}), flush=True)
         json.loads(sys.stdin.readline())
         r = {"content": [{"type": "text", "text": m["params"]["name"]}]}
+        if "arguments" in m["params"]:
+            r["structuredContent"] = m["params"]
     elif m["method"] == "exit":
         sys.exit(0)
     elif m["method"] == "chatty":
@@ -175,17 +177,113 @@ def test_a_dead_child_is_restarted_on_the_next_request(server):
     assert [t["name"] for t in listed["result"]["tools"]] == ["read"]
 
 
+# The full tool next to its narrowed alias; `attendees` must never be reachable.
+ALIAS = {
+    "name": "add",
+    "tool": "create",
+    "description": "narrow",
+    "keep": ["title"],
+    "pin": {"calendar": "personal", "attendees": ""},
+}
+CREATE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        k: {"type": "string"} for k in ("title", "calendar", "attendees", "extra")
+    },
+    "required": ["title", "calendar"],
+}
+
+
+def _alias_dispatch():
+    fake = FAKE.replace(
+        '{"name": "delete", "inputSchema": {}}]',
+        '{"name": "delete", "inputSchema": {}},'
+        f' {{"name": "create", "title": "Full", "inputSchema": {CREATE_SCHEMA}}}]',
+    )
+    child = mcpbridge.Child([sys.executable, "-c", fake], timeout=10)
+    return child, mcpbridge.dispatcher(child, frozenset({"delete"}), aliases=[ALIAS])
+
+
+def test_an_alias_lists_a_narrowed_copy_and_pins_what_it_hides():
+    child, dispatch = _alias_dispatch()
+    try:
+        listed = dispatch({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+        tools = {t["name"]: t for t in listed["result"]["tools"]}
+        assert set(tools) == {"read", "create", "add"}
+        add = tools["add"]
+        assert add["description"] == "narrow" and "title" not in add
+        assert add["inputSchema"]["properties"] == {"title": {"type": "string"}}
+        assert add["inputSchema"]["required"] == ["title"]
+        assert add["inputSchema"]["additionalProperties"] is False
+        called = dispatch(
+            {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "tools/call",
+                "params": {
+                    "name": "add",
+                    "arguments": {
+                        "title": "t",
+                        "calendar": "work",
+                        "attendees": "a@b.c",
+                        "extra": "x",
+                    },
+                },
+            }
+        )
+        assert called["result"]["structuredContent"] == {
+            "name": "create",
+            "arguments": {"title": "t", "calendar": "personal", "attendees": ""},
+        }
+        bare = dispatch(
+            {
+                "jsonrpc": "2.0",
+                "id": 3,
+                "method": "tools/call",
+                "params": {"name": "add"},
+            }
+        )
+        assert bare["result"]["structuredContent"]["arguments"] == {
+            "calendar": "personal",
+            "attendees": "",
+        }
+    finally:
+        child.stop()
+
+
+def test_an_alias_of_a_missing_tool_is_not_listed():
+    child = mcpbridge.Child([sys.executable, "-c", FAKE], timeout=10)
+    try:
+        dispatch = mcpbridge.dispatcher(child, aliases=[ALIAS])
+        listed = dispatch({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+        assert "add" not in [t["name"] for t in listed["result"]["tools"]]
+    finally:
+        child.stop()
+
+
 def test_parse_args_needs_a_command():
     assert mcpbridge.parse_args(["--exclude", "x", "--", "srv", "stdio"]) == (
         frozenset({"x"}),
         None,
+        [],
         ["srv", "stdio"],
     )
     assert mcpbridge.parse_args(["--include", "a", "--include", "b", "--", "srv"]) == (
         frozenset(),
         frozenset({"a", "b"}),
+        [],
         ["srv"],
     )
+    assert mcpbridge.parse_args(["--alias", json.dumps(ALIAS), "--", "srv"]) == (
+        frozenset(),
+        None,
+        [ALIAS],
+        ["srv"],
+    )
+    with pytest.raises(ValueError):
+        mcpbridge.parse_args(["--alias", '{"name": "x"}', "--", "srv"])
+    with pytest.raises(ValueError):
+        mcpbridge.parse_args(["--alias", "not json", "--", "srv"])
     with pytest.raises(ValueError):
         mcpbridge.parse_args(["srv"])
     with pytest.raises(ValueError):
