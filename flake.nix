@@ -17,35 +17,13 @@
     # so bump this freely; a slow PR check is the only cost.
     nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
 
-    # Ollama only. The nixpkgs-unstable pin above carries ollama 0.32.4, which
-    # refuses to pull qwen3.8:27b (registry answers 412 "requires a newer version
-    # of Ollama" — the model landed upstream in 0.32.12). Bumping the shared
-    # nixpkgs-unstable to get it would also move the rpi5 (home-assistant,
-    # immich, papra, uv) and force a from-source onnxruntime-cuda rebuild for
-    # hosts/beast/immich-ml.nix, whose immich must stay in lock-step with the
-    # rpi5's — so keep the newer tree scoped to the one package that needs it.
-    # Rev is nixpkgs-unstable @ 2026-08-22, ollama 0.32.14.
+    # Ollama only: newer models need a newer ollama than nixpkgs-unstable, and
+    # bumping the shared pin would also move the rpi5 and beast's immich-ml.
     nixpkgs-ollama.url = "github:NixOS/nixpkgs/b7b1175dc3ef5ce9057e4e6ba5fc43dc08b5cdc4";
 
-    # Home Assistant only, same reasoning as nixpkgs-ollama above — and the same
-    # reason it cannot just ride the shared nixpkgs-unstable pin.
-    #
-    # HA migrates /var/lib/hass/.storage in place on first start of a newer
-    # release and refuses to read it back afterwards ("Storage file http has
-    # version 2 which is newer than the max supported version 1"). So the pin
-    # feeding it is a one-way ratchet: it may only ever move forward, and a
-    # rebuild that moves it backward bricks HA until it is bumped again.
-    #
-    # That is not hypothetical. On 2026-08-23 a rebuild off a lock-file bump
-    # (generation 1088) shipped HA 2026.8.2, which migrated .storage to the new
-    # schema; the next rebuild from main (generation 1089, same day) snapped the
-    # shared unstable pin back to 2026.7.4 and HA crash-looped for six days —
-    # 60k restarts, unnoticed, because the homepage tile kept serving the last
-    # cached counts. Scoping HA to its own input means a shared-pin bump can no
-    # longer walk it backwards.
-    #
-    # Rev is nixpkgs-unstable @ 2026-10-20, home-assistant 2026.10.2. Only ever
-    # replace this with a rev carrying an equal or newer HA.
+    # Home Assistant only. HA migrates its .storage in place and cannot read it
+    # back with an older release (2026-08-23: six days of crash loop after the
+    # shared pin moved backwards). Only ever move this to an equal or newer HA.
     nixpkgs-hass.url = "github:NixOS/nixpkgs/b7b1175dc3ef5ce9057e4e6ba5fc43dc08b5cdc4";
 
     darwin = {
@@ -84,22 +62,10 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    # Hermes Agent (NousResearch/hermes-agent) — Python+Node AI agent, a full
-    # flake carrying its own uv2nix stack (we only pin
-    # nixpkgs; forcing the pyproject/uv2nix inputs to follow breaks the build).
-    # The rpi5 Telegram agent (succeeded PicoClaw) — see hosts/rpi5/agents/hermes/hermes.nix.
-    # We use only the lean `messaging` package variant.
-    #
-    # ⚠ HELD AT A TAG, on nixpkgs-UNSTABLE. Since v2026.8.3 upstream's
-    #   nix/lib.nix asks for `nodejs_26`, which our release nixpkgs does not
-    #   carry; following `nixpkgs` there makes the WHOLE rpi5 config fail to
-    #   evaluate (hermes.nix puts the package in home.packages):
-    #     error: Function called without required argument "nodejs_26" …
-    #   Upstream itself builds against nixos-unstable, so Hermes gets its own
-    #   unstable package set rather than an alias of an older node major.
-    #
-    #   Renovate bumps the tag (renovate.json, stable tags only); a nodejs_*
-    #   missing from nixpkgs-unstable fails `eval rpi5` on its PR, not main.
+    # Hermes Agent, the rpi5 Telegram agent (hosts/rpi5/agents/hermes). A full
+    # flake with its own uv2nix stack: only nixpkgs follows. It follows
+    # nixpkgs-UNSTABLE because upstream asks for a nodejs_* our release lacks;
+    # a missing one fails `eval rpi5` on the Renovate PR, not on main.
     hermes-agent = {
       url = "github:NousResearch/hermes-agent/v0.22.5";
       inputs.nixpkgs.follows = "nixpkgs-unstable";
@@ -147,10 +113,8 @@
     };
 
     # Ryot — self-hosted media & life tracker (IgnisDa/ryot), built from source
-    # (container-only upstream, not in nixpkgs). Same pattern as the others.
-    # Published at github:nSimonFR/ryot-nix (self-hosted Renovate bumps the version;
-    # nSimonFR-ai has push access). Bump with `nix flake lock --update-input ryot-nix`.
-    # The heavy Rust/Node compile runs in CI (`build rpi5` → nsimon-nicos), not on the Pi.
+    # by nSimonFR/ryot-nix (its own Renovate bumps the version). The heavy
+    # compile runs in CI (`build rpi5` → nsimon-nicos), not on the Pi.
     ryot-nix = {
       url = "github:nSimonFR/ryot-nix";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -258,39 +222,18 @@
       flake = false;
     };
 
-    # ShowMyCards — self-hosted Magic: The Gathering collection manager
-    # (showmycards/showmycards). Source-only input (`flake = false`): the
-    # prebuilt image is amd64-only, so pkgs/services/showmycards.nix builds it from source
-    # (Go backend + SvelteKit frontend) and exposes `pkgs.showmycards` via an
-    # overlay. Bump: change the ref here + `version` in pkgs/services/showmycards.nix, then
-    # `sudo nix flake lock --update-input showmycards-src` + rebuild.
-    #
-    # ⚠ PINNED TO A COMMIT, NOT A TAG. v0.3.0 (2026-05-27) is still upstream's
-    #   newest release, but Scryfall retired the plain-JSON bulk downloads in late
-    #   July 2026 and v0.3.0 cannot ingest the replacement gzipped-JSONL feed —
-    #   every scheduled refresh dies with `unsupported protocol scheme ""`. The
-    #   fix (38c0019b, PR #155) landed 21 commits after the tag and has never been
-    #   released. Go back to a plain tag pin as soon as upstream cuts one that
-    #   contains 38c0019b.
+    # ShowMyCards (built from source by pkgs/services/showmycards.nix: the image
+    # is amd64-only). Pinned to a commit: v0.3.0 cannot read Scryfall's new
+    # gzipped-JSONL bulk feed, fixed in 38c0019b (unreleased). Go back to a tag
+    # once one contains it.
     showmycards-src = {
       url = "github:showmycards/showmycards/b9b322c4acb16466c64c5da6a0be3d6ac6f1601a";
       flake = false;
     };
 
-    # tiny-llm-gate: memory-conscious replacement for LiteLLM.
-    # Pinned to a tag; bump the ref to roll forward. Tags must sit on main:
-    # v0.9.5/v0.9.6 did not contain v0.9.4's codex provider.
-    # v0.9.7 restores the codex provider and adds versioned Anthropic routes.
-    # v0.10.2 streams parallel tool-call args sent only in .done (#13).
-    # v0.10.3 skipped Codex's additional_tools — left gpt-6-luna with NO tools.
-    # v0.10.4 forwards /v1/responses on codex hops unchanged (#15). Test bumps
-    # with a prompt that needs shell calls; "say hi" passes with zero tools.
-    # v0.10.5 adds the /v0/management usage-hub API (#16); v0.10.6 reports
-    # Claude account emails from Anthropic's profile (#17). v0.10.7 lifts the
-    # /v1/messages body cap to 32 MiB (#18; memoryMax in tiny-llm-gate.nix follows).
-    # v0.10.8 serves the Codex CLI catalog at /codex/models (#19); v0.10.9
-    # discovers upstream models at runtime (#20). v0.11.0 adds Jev routers (#21).
-    # v0.11.1 retries a ChatGPT stream that answers 200 then goes silent (#22).
+    # tiny-llm-gate: memory-conscious replacement for LiteLLM. Tags must sit on
+    # main. Test a bump with a prompt that needs shell calls: "say hi" passes
+    # with zero tools.
     tiny-llm-gate = {
       url = "github:nSimonFR/tiny-llm-gate/v0.11.1";
       inputs.nixpkgs.follows = "nixpkgs";
