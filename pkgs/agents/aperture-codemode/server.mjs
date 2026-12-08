@@ -11,10 +11,11 @@
 // CODEMODE_OAUTH_ISSUER + CODEMODE_OAUTH_AUDIENCE (comma-separated) + CODEMODE_OAUTH_RESOURCE
 // (internet-facing instance: /mcp needs a user's access token from that issuer; see makeAuth),
 // CODEMODE_OAUTH_JWKS_URL (where to fetch the issuer's keys; default from its discovery),
-// CODEMODE_OAUTH_ISSUER_URL (where to fetch the issuer's metadata; default the issuer).
+// CODEMODE_OAUTH_ISSUER_URL (where to fetch the issuer's metadata; default the issuer),
+// CODEMODE_DIRECT + CODEMODE_DIRECT_REVISION (connectors served here, not by Aperture; see Direct).
 import { createPublicKey, randomUUID, verify as verifySignature } from "node:crypto";
 import { createServer } from "node:http";
-import { appendFileSync, chmodSync, mkdirSync, renameSync, statSync } from "node:fs";
+import { appendFileSync, chmodSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -77,8 +78,9 @@ const sessionExpired = (error) =>
   error instanceof StreamableHTTPError && error.code === 404 && /session not found/i.test(error.message);
 
 export class Upstream {
-  constructor(url, exclude = [], include = []) {
+  constructor(url, exclude = [], include = [], headers = {}) {
     this.url = url;
+    this.headers = headers;
     this.exclude = new Set(exclude);
     this.include = new Set(include);
     this.cache = null;
@@ -90,7 +92,9 @@ export class Upstream {
       const client = new Client({ name: "aperture-codemode", version: "0.1.0" });
       this.connection = {
         client,
-        ready: client.connect(new StreamableHTTPClientTransport(new URL(this.url))),
+        ready: client.connect(
+          new StreamableHTTPClientTransport(new URL(this.url), { requestInit: { headers: this.headers } }),
+        ),
         inFlight: 0,
       };
     }
@@ -102,11 +106,7 @@ export class Upstream {
       connected = true;
       return await operation(connection.client, connection);
     } catch (error) {
-      if (this.connection === connection && (!connected || sessionExpired(error))) {
-        this.connection = null;
-        this.cache = null;
-        this.listing = null;
-      }
+      if (this.connection === connection && (!connected || sessionExpired(error))) this.drop();
       throw error;
     } finally {
       // Let concurrent calls finish on the retired connection before closing it.
@@ -114,6 +114,13 @@ export class Upstream {
         await connection.client.close().catch(() => {});
       }
     }
+  }
+
+  /** Forgets the connection, and with it the listing it made. */
+  drop() {
+    this.connection = null;
+    this.cache = null;
+    this.listing = null;
   }
 
   /** @returns {Promise<Map<string, object>>} sanitized name → upstream tool */
@@ -146,15 +153,10 @@ export class Upstream {
   async list() {
     return this.withClient(async (client, connection) => {
       const tools = new Map();
-      let cursor;
-      do {
-        const page = await client.listTools(cursor ? { cursor } : undefined, { timeout: 120_000 });
-        for (const t of page.tools) {
-          if (this.exclude.has(t.name) || (this.include.size && !this.include.has(t.name))) continue;
-          tools.set(sanitizeToolName(t.name), t);
-        }
-        cursor = page.nextCursor;
-      } while (cursor);
+      for (const t of await listAll(client)) {
+        if (this.exclude.has(t.name) || (this.include.size && !this.include.has(t.name))) continue;
+        tools.set(sanitizeToolName(t.name), t);
+      }
       if (this.connection === connection) this.cache = { at: Date.now(), tools };
       return tools;
     });
@@ -196,6 +198,17 @@ export class Upstream {
   }
 }
 
+async function listAll(client) {
+  const tools = [];
+  let cursor;
+  do {
+    const page = await client.listTools(cursor ? { cursor } : undefined, { timeout: 120_000 });
+    tools.push(...page.tools);
+    cursor = page.nextCursor;
+  } while (cursor);
+  return tools;
+}
+
 const COLD_START_TIMEOUT = /request timeout/i;
 const READ_ONLY = /^[a-z0-9]+_(?:[a-z0-9]+_)*?(?:get|list|search|find|read|query|check|fetch|describe|status)(?:_|$)/i;
 
@@ -205,6 +218,164 @@ export function connectors(tools) {
   const counts = new Map();
   for (const t of tools.values()) counts.set(connectorOf(t.name), (counts.get(connectorOf(t.name)) ?? 0) + 1);
   return [...counts].map(([c, n]) => `${c} (${n})`).join(", ");
+}
+
+const DIRECT_REFRESH_MS = 24 * 3600_000;
+
+/**
+ * A sleepy connector reached directly instead of through Aperture. Aperture re-lists every
+ * connector about hourly, and listing one of these boots its whole app (Sure, Dawarich…).
+ * Here its tool list is kept on disk, so the app wakes only for a call. The list is fetched
+ * again when `revision` (set by Nix) changes, or after a call once it is a day old, since the
+ * app is awake then. Tools keep Aperture's `<id>_<tool>` names; `include` is Aperture's
+ * grant list for the connector (its own tool names), all tools when empty.
+ */
+export class Direct extends Upstream {
+  constructor(id, url, { headers = {}, include = [], revision = "", file = null, refreshMs = DIRECT_REFRESH_MS } = {}) {
+    super(url, [], include, headers);
+    Object.assign(this, { id, revision, file, refreshMs, refreshing: null });
+    let saved = null;
+    try {
+      saved = file && JSON.parse(readFileSync(file, "utf8"));
+    } catch {}
+    if (saved?.revision === revision && Array.isArray(saved.tools))
+      this.cache = { at: saved.at, tools: this.named(saved.tools) };
+  }
+
+  named(tools) {
+    return new Map(
+      tools
+        .filter((t) => !this.include.size || this.include.has(t.name))
+        .map((t) => {
+        const name = `${this.id}_${t.name}`;
+        return [sanitizeToolName(name), { ...t, name, remote: t.name }];
+      }),
+    );
+  }
+
+  /** A failed call keeps the saved list: listing again would only wake the app. */
+  drop() {
+    this.connection = null;
+    this.listing = null;
+  }
+
+  async tools(retryExpired = true) {
+    return this.cache?.tools ?? super.tools(retryExpired);
+  }
+
+  async list() {
+    return this.withClient(async (client, connection) => {
+      const raw = await listAll(client);
+      const tools = this.named(raw);
+      if (this.connection === connection) {
+        this.cache = { at: Date.now(), tools };
+        this.save(raw);
+      }
+      return tools;
+    });
+  }
+
+  save(tools) {
+    if (!this.file) return;
+    try {
+      mkdirSync(dirname(this.file), { recursive: true, mode: 0o700 });
+      const tmp = `${this.file}.${process.pid}`;
+      writeFileSync(tmp, JSON.stringify({ revision: this.revision, at: Date.now(), tools }), { mode: 0o600 });
+      renameSync(tmp, this.file);
+    } catch (e) {
+      console.error(`aperture-codemode: ${this.id} tool list not saved: ${e.message}`);
+    }
+  }
+
+  async call(name, input) {
+    const tool = (await this.tools()).get(name);
+    if (!tool) throw new Error(`Unknown tool codemode.${name}; use search to find tool names`);
+    const result = await this.invoke(tool.remote, input);
+    if (Date.now() - this.cache.at > this.refreshMs)
+      this.refreshing ??= this.list()
+        .catch(() => {})
+        .finally(() => {
+          this.refreshing = null;
+        });
+    return result;
+  }
+}
+
+/** Aperture's connectors and the direct ones as one tool set. */
+export class Hub {
+  constructor(upstream, directs) {
+    this.upstream = upstream;
+    this.directs = directs;
+  }
+
+  async merged(get) {
+    const parts = await Promise.all([
+      get(this.upstream),
+      ...this.directs.map((d) =>
+        get(d).catch((e) => {
+          console.error(`aperture-codemode: ${d.id} tools unavailable: ${e.message}`);
+          return new Map();
+        }),
+      ),
+    ]);
+    return new Map(parts.flatMap((m) => [...m]));
+  }
+
+  tools() {
+    return this.merged((u) => u.tools());
+  }
+
+  known() {
+    return this.merged((u) => u.known());
+  }
+
+  call(name, input) {
+    return (this.directs.find((d) => name.startsWith(`${d.id}_`)) ?? this.upstream).call(name, input);
+  }
+
+  /** Real upstream names (the send tool) are Aperture's. */
+  invoke(name, input) {
+    return this.upstream.invoke(name, input);
+  }
+}
+
+/**
+ * Direct connectors from `spec` ({id: {url, auth?, tools?}}, Aperture's connector shape plus
+ * its tool grant): auth is
+ * `bearer_token` or a header `api_key`, its `env:NAME` secret read from the environment or
+ * $CREDENTIALS_DIRECTORY/NAME. A connector whose secret is missing is left out.
+ */
+export function directConnectors(spec, { env = process.env, revision = "", dir = null } = {}) {
+  const secret = (ref) => {
+    const name = String(ref).replace(/^env:/, "");
+    if (env[name]) return env[name];
+    if (env.CREDENTIALS_DIRECTORY) {
+      try {
+        return readFileSync(join(env.CREDENTIALS_DIRECTORY, name), "utf8").trim();
+      } catch {}
+    }
+    throw new Error(`secret ${name} missing`);
+  };
+  const out = [];
+  for (const [id, c] of Object.entries(spec)) {
+    try {
+      const headers = {};
+      if (c.auth?.type === "bearer_token") headers.Authorization = `Bearer ${secret(c.auth.secret)}`;
+      else if (c.auth?.type === "api_key" && c.auth.in === "header") headers[c.auth.name] = secret(c.auth.secret);
+      else if (c.auth) throw new Error(`auth ${c.auth.type} not supported`);
+      out.push(
+        new Direct(id, c.url, {
+          headers,
+          include: c.tools ?? [],
+          revision,
+          file: dir && join(dir, `direct-${id}.json`),
+        }),
+      );
+    } catch (e) {
+      console.error(`aperture-codemode: connector ${id} left out: ${e.message}`);
+    }
+  }
+  return out;
 }
 
 /** Keyword search over tool names and descriptions; returns TypeScript declarations. */
@@ -560,7 +731,12 @@ if (import.meta.main) {
   const logFile =
     process.env.CODEMODE_LOG ??
     join(process.env.XDG_STATE_HOME || join(homedir(), ".local", "state"), "aperture-codemode", "calls.jsonl");
-  const upstream = new Upstream(url, exclude, include);
+  const aperture = new Upstream(url, exclude, include);
+  const directs = directConnectors(JSON.parse(process.env.CODEMODE_DIRECT || "{}"), {
+    revision: process.env.CODEMODE_DIRECT_REVISION ?? "",
+    dir: process.env.STATE_DIRECTORY || null,
+  });
+  const upstream = directs.length ? new Hub(aperture, directs) : aperture;
   const log = makeLogger(logFile === "off" ? null : logFile);
   const port = process.env.CODEMODE_HTTP_PORT;
   if (port) {
