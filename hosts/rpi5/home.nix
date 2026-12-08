@@ -1,5 +1,4 @@
 {
-  inputs,
   osConfig,
   lib,
   pkgs,
@@ -55,7 +54,7 @@ in
   home.packages = with pkgs; [
     nodejs_22
     pnpm
-    (callPackage ../../pkgs/cli/goplaces.nix { inherit (inputs) goplaces-src; })
+    (callPackage ../../pkgs/cli/goplaces.nix { })
     (callPackage ../../pkgs/cli/populartimes.nix { })
     (lib.hiPrio ghBrokered)
   ];

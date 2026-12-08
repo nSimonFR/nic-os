@@ -27,8 +27,16 @@ those alone are built, as the one fixed-output derivation, from
 `callPackage <file> { }` on the flake's locked nixpkgs. calino v0.40.0 merged
 with a stale pnpmDeps hash on 2026-10-22 while this gate only reported it.
 
+A package whose source is a flake input (`import ../pins.nix "<input>"`, see
+pkgs/pins.nix) has no source hash in its file: flake.lock holds it. Only its
+dependency stores are left, all built — `npmDepsHash` too, from `npmDeps`.
+Passing `pkgs/pins.nix` itself relocks flake.lock (`nix flake lock`, after
+Renovate rewrote a tag in flake.nix) and then fixes every package fed by an
+input whose lock entry moved.
+
 Usage:
     scripts/nix-fix-hashes.py                  # check every package under pkgs/
+    scripts/nix-fix-hashes.py --write pkgs/pins.nix  # relock, fix the moved pins' consumers
     scripts/nix-fix-hashes.py --write FILE...  # rewrite the drifted hashes
     scripts/nix-fix-hashes.py --strict         # audit: also fail the unverifiable
 Exit status is 1 when a pinned hash disagrees with the fetched artifact, and —
@@ -92,6 +100,11 @@ UNVERIFIABLE = ("vendorHash", "cargoHash", "pnpmDepsHash", "cargoDeps")
 # that holds it. A fetcher-scoped `<attr>.hash` (pnpmDeps) builds `<attr>`.
 DERIVABLE = {"vendorHash": "goModules", "cargoHash": "cargoDeps"}
 DERIVABLE_FETCHERS = ("fetchDeps", "fetchPnpmDeps")
+# `pin = import ../pins.nix "calino-src";` — the source comes from flake.lock.
+PIN_IMPORT = re.compile(r'import\s+[./]*pins\.nix\s+"(?P<name>[\w-]+)"')
+PINS_FILE = Path("pkgs/pins.nix")
+# `frontend = buildNpmPackage {` — an npm sub-build exposed through passthru.
+NPM_SUBBUILD = re.compile(r"(?P<attr>[a-zA-Z_][\w-]*)\s*=\s*buildNpmPackage\s*\{")
 MISMATCH = re.compile(r"hash mismatch in fixed-output derivation '(?P<drv>[^']+)'")
 GOT = re.compile(r"got:\s+(?P<val>sha256-\S+)")
 
@@ -283,6 +296,21 @@ def parse(path: Path) -> Package:
     unverifiable = [key for key in unverifiable if key not in derived_attrs]
 
     images = [b for b in blocks if b[1].split(".")[-1] == "pullImage"]
+    if PIN_IMPORT.search(text) and not refetchable and not images:
+        # Source from flake.lock: nothing to fetch, every remaining pin is built.
+        npm = re.search(r'\bnpmDepsHash\s*=\s*"(?P<val>sha256-[^"]+)"', text)
+        if npm:
+            sub = NPM_SUBBUILD.search(text)
+            derived_pins["npmDepsHash"] = npm["val"]
+            derived_attrs["npmDepsHash"] = (
+                f"{sub['attr']}.npmDeps" if sub else "npmDeps"
+            )
+        return Package(
+            path=path,
+            pinned=derived_pins,
+            unverifiable=unverifiable,
+            derived=derived_attrs,
+        )
     if not refetchable and not images:
         if not (HASH_LINE.search(text) or derived_pins or unverifiable):
             return Package(path=path)  # nothing content-addressed to go stale
@@ -456,7 +484,7 @@ def fetch(pkg: Package) -> None:
         if src.unpack:
             tree = Path(out[-1])
 
-    if "npmDepsHash" not in pkg.pinned:
+    if "npmDepsHash" not in pkg.pinned or "npmDepsHash" in pkg.derived:
         return
     assert tree is not None  # parse() guarantees exactly one unpacked source
     lock = tree / pkg.npm_root / "package-lock.json"
@@ -529,7 +557,8 @@ OPT_OUT = re.compile(r"#\s*no-renovate:\s*\S")
 
 def untracked() -> list[Path]:
     """Files under pkgs/ and hosts/ that fetch a pinned artifact but neither
-    carry a `# renovate:` marker nor say why not (`# no-renovate: <reason>`)."""
+    carry a `# renovate:` marker, nor take their source from pkgs/pins.nix, nor
+    say why not (`# no-renovate: <reason>`)."""
     out = []
     for root in ("pkgs", "hosts"):
         for p in sorted(Path(root).rglob("*.nix")):
@@ -538,22 +567,75 @@ def untracked() -> list[Path]:
                 PINNED_FETCH.search(text)
                 and "# renovate: datasource=" not in text
                 and not OPT_OUT.search(text)
+                # Source from a flake input: its tag is tracked in flake.nix.
+                and not PIN_IMPORT.search(text)
             ):
                 out.append(p)
     return out
 
 
+def pin_consumers(names: set[str] | None = None) -> list[Path]:
+    """Files under pkgs/ and hosts/ whose source is one of these inputs (all if None)."""
+    out = []
+    for root in ("pkgs", "hosts"):
+        for p in sorted(Path(root).rglob("*.nix")):
+            if p == PINS_FILE:  # its header shows the import as an example
+                continue
+            used = {m["name"] for m in PIN_IMPORT.finditer(p.read_text())}
+            if used and (names is None or used & names):
+                out.append(p)
+    return out
+
+
+def locked_inputs(text: str) -> dict[str, object]:
+    lock = json.loads(text)
+    nodes = lock["nodes"]
+    return {
+        name: nodes[node].get("locked")
+        for name, node in nodes["root"]["inputs"].items()
+        if isinstance(node, str)
+    }
+
+
+def relock() -> list[Path]:
+    """`nix flake lock` after a tag edit in flake.nix; the consumers of what moved.
+
+    Compared with HEAD's flake.lock: Renovate runs postUpgradeTasks on its
+    uncommitted edit, so HEAD is the state before the bump.
+    """
+    try:
+        before = locked_inputs(run("git", "show", "HEAD:flake.lock"))
+    except Problem:
+        before = {}
+    run("nix", "flake", "lock")
+    after = locked_inputs(Path("flake.lock").read_text())
+    moved = {name for name, locked in after.items() if before.get(name) != locked}
+    if moved:
+        print(f".. relocked: {', '.join(sorted(moved))}")
+    return pin_consumers(moved)
+
+
 def candidates(paths: list[str]) -> list[Path]:
     if paths:
-        return [Path(p) for p in paths if p.endswith(".nix") and Path(p).is_file()]
+        out: list[Path] = []
+        for p in paths:
+            if Path(p) == PINS_FILE:
+                out += relock()
+            elif p.endswith(".nix") and Path(p).is_file():
+                out.append(Path(p))
+        return list(dict.fromkeys(out))
     # Only the packages Renovate actually bumps: the `# renovate:` marker above
     # `version` is the repo's opt-in for the regex manager (see renovate.json), so
     # it is exactly the set whose hashes can go stale unattended.
+    # Plus the packages fed by a flake input (pkgs/pins.nix), bumped in flake.nix.
     return sorted(
-        p
-        for root in ("pkgs", "hosts")
-        for p in Path(root).rglob("*.nix")
-        if "# renovate:" in p.read_text()
+        {
+            p
+            for root in ("pkgs", "hosts")
+            for p in Path(root).rglob("*.nix")
+            if "# renovate:" in p.read_text()
+        }
+        | set(pin_consumers())
     )
 
 

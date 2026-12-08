@@ -2,8 +2,8 @@
 # commands (`git status` → `rtk git status`, …) so an LLM sees 60–90% fewer
 # tokens of command output.
 #
-# Built from source via the `rtk-src` flake input (flake.nix, `flake = false`),
-# NOT a prebuilt release binary — keeps the build in-tree and reproducible like
+# Built from source via the `rtk-src` flake input (flake.nix, `flake = false`,
+# version from its tag through pkgs/pins.nix), NOT a prebuilt release binary — keeps the build in-tree and reproducible like
 # the repo's other source inputs (picoclaw-src, cyrus-src, goplaces-src).
 #
 # Build notes (verified against v0.51.0):
@@ -19,16 +19,15 @@
   rustPlatform,
   pkg-config,
   sqlite,
-  rtk-src,
 }:
+let
+  pin = import ../pins.nix "rtk-src";
+in
 rustPlatform.buildRustPackage {
   pname = "rtk";
-  # renovate: datasource=github-releases depName=rtk-ai/rtk extractVersion=^v(?<version>.+)$
-  version = "1.3.0"; # keep in sync with the rtk-src tag in flake.nix
+  inherit (pin) version src;
 
-  src = rtk-src;
-
-  cargoLock.lockFile = "${rtk-src}/Cargo.lock";
+  cargoLock.lockFile = "${pin.src}/Cargo.lock";
 
   nativeBuildInputs = [ pkg-config ];
   buildInputs = [ sqlite ];

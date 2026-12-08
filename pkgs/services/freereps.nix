@@ -14,11 +14,11 @@
 # outright without one. `frontend` below produces it and `preBuild` drops it in
 # place before the embed is resolved. That ordering is load-bearing, not tidiness.
 #
-# ⚠ THREE HASHES move with `version`: `src.hash`, `frontend.npmDepsHash`,
-#   `vendorHash`. Renovate bumps `version` and its postUpgradeTask
-#   (scripts/nix-fix-hashes.py --write) recomputes all three in the same commit.
-#   By hand: run that script on this file, or set one to lib.fakeHash, build,
-#   and paste the `got:` — they surface src first, then the dependency sets.
+# Source and version: the `freereps-src` flake input (pkgs/pins.nix). TWO
+#   HASHES move with a tag bump: `frontend.npmDepsHash` and `vendorHash`.
+#   Renovate's postUpgradeTask (scripts/nix-fix-hashes.py --write) recomputes
+#   both in the same commit; `frontend` is in passthru so the script can build
+#   its npmDeps. By hand: run that script on this file, or lib.fakeHash + build.
 #
 #   Unlike showmycards.nix's per-arch npm FODs, `npmDepsHash` here is ONE value
 #   across aarch64 and x86_64: buildNpmPackage walks package-lock.json with
@@ -27,7 +27,6 @@
 #   rollup and lightningcss, which is what makes the aarch64 build work at all.
 {
   lib,
-  fetchFromGitHub,
   buildGoModule,
   buildNpmPackage,
   go_1_27,
@@ -35,30 +34,15 @@
 }:
 
 let
-  # Tags are bare (`2.2.1`). The iOS app 2.2 needs a 2.2 server: older builds
-  # 404 its /api/v1/sync-state and log its uploads as `hae_rest`.
-  # renovate: datasource=github-releases depName=meltforce/FreeReps
-  version = "2.4.0";
-
-  src = fetchFromGitHub {
-    owner = "meltforce";
-    repo = "FreeReps";
-    rev = version;
-    # An FOD's store path is keyed on (outputHash, name), NOT on what it
-    # fetched, and fetchFromGitHub defaults name="source". Without a
-    # version-bearing name, moving `rev` while forgetting the hash silently
-    # re-serves the OLD tree. See known_issue_nix_fod_hash_desync — that trap
-    # shipped sure-0.7.3 as v0.7.2.
-    name = "freereps-${version}-source";
-    hash = "sha256-vVFH6l+BzX/q0/SRYb0lcEkD8rUUAlnOSh5weSKl9pA=";
-  };
+  pin = import ../pins.nix "freereps-src";
+  inherit (pin) version src;
 
   # React 19 + Vite 6 + Tailwind 4. Output is a plain directory of static
   # assets; nothing here runs at runtime, it all ends up inside the Go binary.
   frontend = buildNpmPackage {
     pname = "freereps-web";
     inherit version src;
-    sourceRoot = "${src.name}/server/web";
+    sourceRoot = "source/server/web";
 
     npmDepsHash = "sha256-mfLYi7kXowB4zkluK9E2majFhMATYwxvltwuIKKN2PM=";
 
@@ -162,6 +146,9 @@ in
   # target still touches internal/storage). Not worth a service container in
   # the sandbox on a 4 GB box.
   doCheck = false;
+
+  # nix-fix-hashes.py builds `frontend.npmDeps` to recompute npmDepsHash.
+  passthru = { inherit frontend; };
 
   meta = {
     description = "Self-hosted Apple Health data server with dashboard and MCP interface";

@@ -16,24 +16,16 @@
 # Wired into services.home-assistant.customComponents: hosts/rpi5/home-assistant/default.nix.
 {
   buildHomeAssistantComponent,
-  fetchFromGitHub,
   python3Packages,
 }:
 
-buildHomeAssistantComponent rec {
+let
+  pin = import ../pins.nix "ha-voltalis-src";
+in
+buildHomeAssistantComponent {
   owner = "ppaglier";
   domain = "voltalis";
-  # renovate: datasource=github-releases depName=ppaglier/voltalis-homeassistant
-  version = "0.6.8";
-  src = fetchFromGitHub {
-    # Version in the name so a stale `hash` fails loudly.
-    # See "Fixed-output names" in pkgs/README.md.
-    name = "ha-${domain}-${version}-source";
-    owner = "ppaglier";
-    repo = "voltalis-homeassistant";
-    rev = version;
-    hash = "sha256-RWFuuzUUc4Bj1e8FbRqkfCqxdg5qSlFwyEBJhYUOGe8=";
-  };
+  inherit (pin) version src;
   dependencies = with python3Packages; [
     aiohttp
     pydantic
