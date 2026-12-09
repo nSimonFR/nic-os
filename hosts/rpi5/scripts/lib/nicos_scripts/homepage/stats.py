@@ -15,7 +15,7 @@ Endpoints (one per homepage tile, three stats each):
   /karakeep  — Karakeep (bookmarks, untagged, tags) — direct read-only SQLite
   /homeassistant — Home Assistant (last reported day, 30-day cost, heating today)
                    — recorder SQLite for the Linky statistics, /api/states for Voltalis
-  /papra     — Papra (documents, tags, storage) — direct read-only SQLite
+  /paperless — Paperless-ngx (documents, tags, pages) — direct Postgres query
   /reactiveresume — Reactive Resume (resumes, public, edited in 30 days) — direct Postgres query
   /grampsweb — Gramps Web (people, families, events) — direct read-only SQLite, summed across trees
   /vaultwarden — Vaultwarden (items, changed in 30 days, devices) — direct read-only SQLite
@@ -61,7 +61,7 @@ Sure used to be the exception here: socket-activated with a 600s idle timer, and
 its fetcher called the REST API, so the daily poll woke Puma for ten minutes to
 read three numbers. It reads Postgres now like the rest, so nothing wakes it.
 
-Papra, Reactive Resume, Gramps Web, Vaultwarden, Wakapi, Dawarich, AirTrail
+Paperless, Reactive Resume, Gramps Web, Vaultwarden, Wakapi, Dawarich, AirTrail
 and Forgejo are also socket-activated (except Dawarich, which is always-on),
 and their stats likewise come from reading their database directly
 (SQLite, or Postgres as the postgres superuser via peer auth) rather than
@@ -150,12 +150,10 @@ class Config:
     # idle-sleep (hosts/rpi5/knowledge/karakeep.nix) is preserved. -readonly avoids creating
     # root-owned -wal/-shm files that would break karakeep (runs as the karakeep user).
     karakeep_db: str = "/var/lib/karakeep/db.db"
-    # Same direct-DB-read trick for Papra (hosts/rpi5/knowledge/papra.nix) and Gramps Web
-    # (hosts/rpi5/knowledge/gramps-web.nix) — both socket-activated, both read read-only so polling
-    # never wakes them.
-    papra_db: str = "/var/lib/papra/db.sqlite"
+    # Same direct-DB-read trick for Gramps Web (hosts/rpi5/knowledge/gramps-web.nix):
+    # socket-activated, read read-only so polling never wakes it.
     gramps_trees_glob: str = "/var/lib/gramps-web/data/grampsdb/*/sqlite.db"
-    # Vaultwarden and Wakapi: same direct-SQLite-read trick as Papra/Karakeep above.
+    # Vaultwarden and Wakapi: same direct-SQLite-read trick as Karakeep above.
     vaultwarden_db: str = "/var/lib/vaultwarden/db.sqlite3"
     wakapi_db: str = "/var/lib/wakapi/wakapi.db"
     # Beszel's PocketBase database (hosts/rpi5/platform/monitoring.nix). DynamicUser + StateDirectory
@@ -254,7 +252,6 @@ class Config:
             runuser=s("RUNUSER_BIN", "runuser"),
             env_file=s("HOMEPAGE_ENV_FILE", "/run/homepage-stats/env"),
             karakeep_db=s("KARAKEEP_DB", cls.karakeep_db),
-            papra_db=s("PAPRA_DB", cls.papra_db),
             gramps_trees_glob=s("GRAMPS_TREES_GLOB", cls.gramps_trees_glob),
             vaultwarden_db=s("VAULTWARDEN_DB", cls.vaultwarden_db),
             wakapi_db=s("WAKAPI_DB", cls.wakapi_db),
@@ -312,7 +309,7 @@ class Stats:
         "immich",
         "karakeep",
         "homeassistant",
-        "papra",
+        "paperless",
         "reactiveresume",
         "grampsweb",
         "vaultwarden",
@@ -455,7 +452,7 @@ def fetch_sure(cfg, run):
     for the better: it used to call /api/v1/accounts and /api/v1/transactions,
     and Sure is socket-activated with a 600s idle timer, so the daily poll woke
     Puma for ten minutes to read three numbers. Reading the database directly
-    means it never wakes at all — the same trick papra/karakeep/vaultwarden
+    means it never wakes at all — the same trick paperless/karakeep/vaultwarden
     already use — and no SURE_KEY is needed.
 
     Net worth is deliberately absent: it moved to the Wealthfolio tile, which
@@ -1181,23 +1178,19 @@ def fetch_karakeep(cfg, run):
     }
 
 
-def fetch_papra(cfg, run):
-    # Read-only direct SQLite query — same trick as fetch_karakeep, never wakes papra.
-    return {
-        "documents": sqlite_count(
-            cfg,
-            run,
-            cfg.papra_db,
-            "SELECT COUNT(*) FROM documents WHERE is_deleted = 0;",
-        ),
-        "tags": sqlite_count(cfg, run, cfg.papra_db, "SELECT COUNT(*) FROM tags;"),
-        "size": sqlite_count(
-            cfg,
-            run,
-            cfg.papra_db,
-            "SELECT COALESCE(SUM(original_size),0) FROM documents WHERE is_deleted = 0;",
-        ),
-    }
+def fetch_paperless(cfg, run):
+    # Postgres as the superuser, like fetch_sure: never wakes the socket-activated stack.
+    row = pg_superuser(
+        cfg,
+        run,
+        "paperless",
+        "SELECT (SELECT COUNT(*) FROM documents_document WHERE deleted_at IS NULL),"
+        " (SELECT COUNT(*) FROM documents_tag),"
+        " (SELECT COALESCE(SUM(page_count),0) FROM documents_document"
+        " WHERE deleted_at IS NULL);",
+    )
+    documents, tags, pages = (int(v) for v in row.split("|"))
+    return {"documents": documents, "tags": tags, "pages": pages}
 
 
 # Collection value in EUR, foil-aware. Deliberately NOT ShowMyCards' own
@@ -1225,7 +1218,7 @@ select round(coalesce(sum(q * cast(
 
 
 def fetch_showmycards(cfg, run):
-    # Read-only direct SQLite query — same trick as fetch_papra, never wakes the
+    # Read-only direct SQLite query — same trick as fetch_karakeep, never wakes the
     # socket-activated showmycards pair.
     #
     # `cards` is the 171k-printing Scryfall catalogue, NOT the collection: counting
@@ -2075,7 +2068,7 @@ FETCHERS = {
     "beszel": fetch_beszel,
     "karakeep": fetch_karakeep,
     "homeassistant": fetch_homeassistant,
-    "papra": fetch_papra,
+    "paperless": fetch_paperless,
     "showmycards": fetch_showmycards,
     "reactiveresume": fetch_reactive_resume,
     "grampsweb": fetch_gramps_web,

@@ -29,12 +29,10 @@ python3Packages.buildPythonPackage {
 
   build-system = [ python3Packages.setuptools ];
 
-  # Declared in pyproject.toml too. papra.nc_sync writes Nextcloud systemtags
-  # directly into Postgres; connectors.arkose speaks DDP over a websocket. Both
-  # import lazily so the modules stay importable (and testable) without them.
+  # Declared in pyproject.toml too. connectors.arkose speaks DDP over a
+  # websocket, imported lazily so the module stays importable without it.
   # vaultwarden.ea_bridge needs cryptography for the Bitwarden key wrap.
   dependencies = [
-    python3Packages.psycopg2
     python3Packages.websocket-client
     python3Packages.cryptography
     python3Packages.staticmap
@@ -68,9 +66,9 @@ python3Packages.buildPythonPackage {
     "nicos_scripts.claude.window_anchor"
     "nicos_scripts.claude.settle_retro"
     "nicos_scripts.immich.adopt"
-    "nicos_scripts.papra.tag_sweep"
-    "nicos_scripts.papra.proton_poll"
-    "nicos_scripts.papra.nc_sync"
+    "nicos_scripts.paperless.proton_poll"
+    "nicos_scripts.paperless.setup"
+    "nicos_scripts.paperless.import_papra"
     "nicos_scripts.hermes.calendar_digest"
     "nicos_scripts.hermes.zen_watch"
     "nicos_scripts.hermes.mcp_token_check"

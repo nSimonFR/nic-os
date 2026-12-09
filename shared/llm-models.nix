@@ -43,8 +43,8 @@ let
       id = "gemma4:e4b";
       provider = "ollama";
     }
-    # Papra tagging. Beast-only, NO fallback: OCR'd bank/tax/ID text must never
-    # reach a cloud model; a beast-down error makes the sweeper retry later.
+    # Paperless AI suggestions (direct to beast's Ollama, not via the gate).
+    # Beast-only, NO fallback: OCR'd bank/tax/ID text must never reach a cloud model.
     {
       id = "qwen3-vl:8b";
       provider = "ollama";

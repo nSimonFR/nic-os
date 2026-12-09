@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""Poll the Proton 'Papra' folder (via the local hydroxide IMAP bridge) and drop
-document attachments into Papra's ingestion drop-zone. Papra then ingests them and
-the on-prem papra-tag sweeper tags them.
+"""Drop the document attachments of Proton mail labelled `papra` (read over the
+local hydroxide IMAP bridge) into Paperless' consume folder.
 
 Processed messages are tracked by Message-ID in a state file, so the mailbox is
 never mutated (your read/unread state is untouched) and nothing is reprocessed.
 Only document-like attachments (PDF, images) are taken — calendar invites (.ics),
-signatures and other cruft are skipped. Papra also dedups by content hash, so a
+signatures and other cruft are skipped. Paperless rejects a duplicate checksum, so a
 re-filed attachment is harmless.
 
 Config via env:
@@ -14,8 +13,8 @@ Config via env:
   PROTON_PASS_FILE     default /run/agenix/protonmail-bridge-password
   PROTON_MAILBOX       default All Mail
   PROTON_LABEL         default papra
-  PAPRA_PROTON_DEST    required: /mnt/data/papra/ingestion/<orgId>
-  PAPRA_PROTON_STATE_DIR default /var/lib/papra-proton-poll
+  PAPERLESS_PROTON_DEST      required: the consume folder
+  PAPERLESS_PROTON_STATE_DIR default /var/lib/paperless-proton-poll
 """
 
 import email
@@ -36,7 +35,7 @@ DEFAULT_USER = "nsimon@protonmail.com"
 DEFAULT_PASS_FILE = "/run/agenix/protonmail-bridge-password"
 DEFAULT_MAILBOX = "All Mail"
 DEFAULT_LABEL = "papra"
-DEFAULT_STATE_DIR = "/var/lib/papra-proton-poll"
+DEFAULT_STATE_DIR = "/var/lib/paperless-proton-poll"
 
 DOC_EXT = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".webp", ".heic", ".heif", ".gif"}
 DOC_CT = {"application/pdf"}
@@ -60,14 +59,14 @@ class Config:
     @classmethod
     def from_env(cls, env=None):
         return cls(
-            # Was `os.environ["PAPRA_PROTON_DEST"]` at module level — a KeyError on
+            # Was `os.environ["PAPERLESS_PROTON_DEST"]` at module level — a KeyError on
             # import, which is why this file could not even be loaded off-host.
-            dest=env_str("PAPRA_PROTON_DEST", "", env),
+            dest=env_str("PAPERLESS_PROTON_DEST", "", env),
             user=env_str("PROTON_USER", DEFAULT_USER, env),
             pass_file=env_str("PROTON_PASS_FILE", DEFAULT_PASS_FILE, env),
             mailbox=env_str("PROTON_MAILBOX", DEFAULT_MAILBOX, env),
             label=env_str("PROTON_LABEL", DEFAULT_LABEL, env),
-            state_dir=env_str("PAPRA_PROTON_STATE_DIR", DEFAULT_STATE_DIR, env),
+            state_dir=env_str("PAPERLESS_PROTON_STATE_DIR", DEFAULT_STATE_DIR, env),
             port=env_int("PROTON_IMAP_PORT", PORT, env),
         )
 
@@ -101,7 +100,7 @@ def safe(fn):
 
 def unique_dest(dest, exists=os.path.exists):
     """`name.pdf` -> `name-1.pdf` -> `name-2.pdf` … so a re-filed attachment never
-    overwrites the earlier one (Papra dedups by content hash afterwards)."""
+    overwrites the earlier one (Paperless rejects a duplicate checksum)."""
     base, ext = os.path.splitext(dest)
     i = 1
     while exists(dest):
@@ -110,10 +109,12 @@ def unique_dest(dest, exists=os.path.exists):
     return dest
 
 
-def chown_papra(path):
+def chown_paperless(path):
     try:
-        os.chown(path, pwd.getpwnam("papra").pw_uid, grp.getgrnam("papra").gr_gid)
-    except Exception:  # noqa: BLE001 - best effort; papra's own umask handles the rest
+        os.chown(
+            path, pwd.getpwnam("paperless").pw_uid, grp.getgrnam("paperless").gr_gid
+        )
+    except Exception:  # noqa: BLE001 - best effort; the consumer only needs to read it
         pass
 
 
@@ -143,9 +144,9 @@ def attachments(msg):
     return out
 
 
-def save_attachment(dest_dir, payload, filename, chown=chown_papra):
-    """Write one attachment into the drop-zone via a `.incoming` rename, so Papra's
-    inotify watcher never sees a partially-written file."""
+def save_attachment(dest_dir, payload, filename, chown=chown_paperless):
+    """Write one attachment into the drop-zone via a `.incoming` rename, so Paperless'
+    consumer never sees a partially-written file."""
     dest = unique_dest(os.path.join(dest_dir, safe(filename)))
     tmp = dest + ".incoming"
     with open(tmp, "wb") as fh:
@@ -156,7 +157,7 @@ def save_attachment(dest_dir, payload, filename, chown=chown_papra):
     return dest
 
 
-def poll(cfg, imap, log=print, chown=chown_papra):
+def poll(cfg, imap, log=print, chown=chown_paperless):
     """Fetch labelled mail and drop its attachments. -> (saved, newly_seen).
 
     `imap` is the seam: an imaplib.IMAP4 in production, a fake in tests.
@@ -197,7 +198,7 @@ def poll(cfg, imap, log=print, chown=chown_papra):
 def main(env=None, imap=None):
     cfg = Config.from_env(env)
     if not cfg.dest:
-        print("error: PAPRA_PROTON_DEST is not set", file=sys.stderr)
+        print("error: PAPERLESS_PROTON_DEST is not set", file=sys.stderr)
         return 1
     os.makedirs(cfg.state_dir, exist_ok=True)
     os.makedirs(cfg.dest, exist_ok=True)
@@ -215,7 +216,7 @@ def main(env=None, imap=None):
             for mid in newseen:
                 fh.write(mid + "\n")
     imap.logout()
-    print(f"done: {saved} attachment(s) queued for Papra from '{cfg.mailbox}'")
+    print(f"done: {saved} attachment(s) queued for Paperless from '{cfg.mailbox}'")
     return 0
 
 

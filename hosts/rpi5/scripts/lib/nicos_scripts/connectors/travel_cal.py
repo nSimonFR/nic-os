@@ -2,18 +2,18 @@
 """travel-cal-sync — event-driven Proton → Nextcloud travel-booking calendar sync.
 
 Reads Proton over the local hydroxide IMAP bridge (same creds/pattern as
-`nicos_scripts.papra.proton_poll`), detects travel bookings (Airbnb / hotels /
+`nicos_scripts.paperless.proton_poll`), detects travel bookings (Airbnb / hotels /
 flights / trains) with the local `tiny-llm-gate`, and writes each as a VEVENT into
 a Nextcloud calendar over CalDAV. Each booking gets a stable UID, so the PUT is
 idempotent — re-runs update in place and never create duplicates, even if the
 state file is lost.
 
-With PAPRA_DEST set it also files document attachments into Papra's ingestion
+With PAPERLESS_DEST set it also files document attachments into Paperless' consume
 folder: a confirmed upcoming booking's tickets/vouchers, named from the trip;
-and (PAPRA_FILE_ALL_MAIL=1) any other mail carrying a document, after a second
+and (PAPERLESS_FILE_ALL_MAIL=1) any other mail carrying a document, after a second
 LLM call judges it worth archiving. Candidates come from BODYSTRUCTURE in the
 batched header fetch, so most mail costs no body fetch and no LLM call. Mail
-papra-proton-poll already filed (its Message-ID ledger) is skipped.
+paperless-proton-poll already filed (its Message-ID ledger) is skipped.
 
 Runs as a persistent daemon: a catch-up scan on every (re)connect (first run =
 backfill over LOOKBACK_DAYS), then IMAP IDLE — waking the moment new mail lands.
@@ -46,9 +46,9 @@ Config via env (defaults suit rpi5):
   NEXTCLOUD_CAL         calendar collection URI (required for live writes)
   TELEGRAM_SEND         the one-shot Telegram seam (shared/notify.nix `send`);
                         no summary if unset
-  PAPRA_DEST            Papra ingestion dir <root>/<orgId>; unset = no filing
-  PAPRA_POLL_STATE      default /var/lib/papra-proton-poll/seen
-  PAPRA_FILE_ALL_MAIL   default 1; 0 = travel documents only
+  PAPERLESS_DEST            Paperless consume folder; unset = no filing
+  PAPERLESS_POLL_STATE      default /var/lib/paperless-proton-poll/seen
+  PAPERLESS_FILE_ALL_MAIL   default 1; 0 = travel documents only
 """
 
 import base64
@@ -72,7 +72,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 from ..logs import logger
-from ..papra import proton_poll
+from ..paperless import proton_poll
 from ..secrets import env_int, env_str, read_secret
 from ..state import ensure_dir, load_json, save_json
 
@@ -95,7 +95,7 @@ DEFAULT_CALDAV_HOME = (
     "https://rpi5.gate-mintaka.ts.net/nextcloud/remote.php/dav/calendars/nsimon/"
 )
 DEFAULT_NC_PASS_FILE = "/run/agenix/travel-cal-nextcloud-password"
-DEFAULT_PAPRA_POLL_STATE = "/var/lib/papra-proton-poll/seen"
+DEFAULT_PAPERLESS_POLL_STATE = "/var/lib/paperless-proton-poll/seen"
 
 # Socket timeout for normal IMAP commands, so a black-holed connection surfaces
 # as an error the reconnect loop can handle instead of blocking forever.
@@ -255,8 +255,8 @@ class Config:
     telegram_send: str = ""
     imap_host: str = IMAP_HOST
     imap_port: int = IMAP_PORT
-    papra_dest: str = ""
-    papra_poll_state: str = DEFAULT_PAPRA_POLL_STATE
+    paperless_dest: str = ""
+    paperless_poll_state: str = DEFAULT_PAPERLESS_POLL_STATE
     file_all_mail: bool = True
 
     @classmethod
@@ -278,9 +278,11 @@ class Config:
             nc_pass_file=env_str("NEXTCLOUD_PASS_FILE", DEFAULT_NC_PASS_FILE, env),
             nc_cal=env_str("NEXTCLOUD_CAL", "", env),
             telegram_send=env_str("TELEGRAM_SEND", "", env),
-            papra_dest=env_str("PAPRA_DEST", "", env),
-            papra_poll_state=env_str("PAPRA_POLL_STATE", DEFAULT_PAPRA_POLL_STATE, env),
-            file_all_mail=env_str("PAPRA_FILE_ALL_MAIL", "1", env)
+            paperless_dest=env_str("PAPERLESS_DEST", "", env),
+            paperless_poll_state=env_str(
+                "PAPERLESS_POLL_STATE", DEFAULT_PAPERLESS_POLL_STATE, env
+            ),
+            file_all_mail=env_str("PAPERLESS_FILE_ALL_MAIL", "1", env)
             not in ("0", "", "false"),
         )
 
@@ -748,7 +750,7 @@ def telegram(cfg, msg, run=None):
         log(f"telegram error: {e}")
 
 
-# ── Papra document filing ───────────────────────────────────────────────────
+# ── Paperless document filing ───────────────────────────────────────────────────
 
 DOC_SYSTEM_PROMPT = (
     "You decide whether an email's attachment is a personal document worth "
@@ -813,17 +815,19 @@ def judged_doc_name(fn, judged, recv_date):
     return _prefixed(fn, date, (judged.get("issuer") or "").strip())
 
 
-def file_documents(cfg, msg, namer, dry_run, chown=proton_poll.chown_papra):
-    """Drop the message's document attachments into Papra. -> filed names."""
+def file_documents(cfg, msg, namer, dry_run, chown=proton_poll.chown_paperless):
+    """Drop the message's document attachments into Paperless. -> filed names."""
     filed = []
     for ct, fn, _disp, payload in proton_poll.attachments(msg):
         name = proton_poll.safe(namer(decode_header(fn) or "attachment"))
         if dry_run:
             filed.append(f"{name} ({ct}, {len(payload)}B)")
             continue
-        dest = proton_poll.save_attachment(cfg.papra_dest, payload, name, chown=chown)
+        dest = proton_poll.save_attachment(
+            cfg.paperless_dest, payload, name, chown=chown
+        )
         filed.append(os.path.basename(dest))
-        log(f"papra: filed {os.path.basename(dest)} ({ct}, {len(payload)}B)")
+        log(f"paperless: filed {os.path.basename(dest)} ({ct}, {len(payload)}B)")
     return filed
 
 
@@ -840,9 +844,9 @@ def scan(
     now=None,
     judge=None,
     filed=None,
-    chown=proton_poll.chown_papra,
+    chown=proton_poll.chown_paperless,
 ):
-    """One pass. Returns list of (booking, uid, written_bool); Papra filenames are
+    """One pass. Returns list of (booking, uid, written_bool); Paperless filenames are
     appended to `filed` when given."""
     extract = extract or (lambda text: extract_booking(cfg, text))
     judge = judge or (lambda text: judge_document(cfg, text))
@@ -864,8 +868,8 @@ def scan(
     seen = set(state["seen"])
     results = []
     done_uids = set()  # collapse multiple emails of the same booking within a scan
-    papra_seen = (
-        proton_poll.load_seen(cfg.papra_poll_state) if cfg.papra_dest else set()
+    paperless_seen = (
+        proton_poll.load_seen(cfg.paperless_poll_state) if cfg.paperless_dest else set()
     )
     for num in nums:
         head = heads.get(num.decode())
@@ -880,7 +884,7 @@ def scan(
         is_travel = bool(
             not NEGATIVE_SUBJECT_RE.search(subj or "") and is_candidate(frm, subj)
         )
-        may_file = bool(cfg.papra_dest and mid not in papra_seen)
+        may_file = bool(cfg.paperless_dest and mid not in paperless_seen)
         has_doc = may_file and maybe_has_doc(structs.get(num.decode()))
         # Nothing to do → marked seen so it isn't reprocessed.
         if not is_travel and not (cfg.file_all_mail and has_doc):
@@ -987,12 +991,12 @@ def scan(
                     )
                 elif judged:
                     log(
-                        f"papra: not archiving {subj!r} (kind={judged.get('kind') or '?'})"
+                        f"paperless: not archiving {subj!r} (kind={judged.get('kind') or '?'})"
                     )
         except UpstreamDown:
             raise
         except Exception as e:  # noqa: BLE001
-            log(f"papra filing error: {e} — subject: {subj}")
+            log(f"paperless filing error: {e} — subject: {subj}")
         # Mark the source message processed ONLY if nothing failed to write, so a
         # transient CalDAV outage doesn't permanently drop a booking — the message
         # stays unseen and is retried on the next scan.
@@ -1032,7 +1036,7 @@ def telegram_summary(cfg, new, filed=()):
         )
     if filed:
         parts.append(
-            "📄 <b>Filed to Papra</b>\n"
+            "📄 <b>Filed to Paperless</b>\n"
             + "\n".join(f"• {html.escape(n)}" for n in filed)
         )
     return "\n\n".join(parts)
@@ -1098,11 +1102,11 @@ def run_dry_run(cfg, connect=None):
     )
     for b, uid, _ in results:
         print("  " + fmt_booking(b))
-    if cfg.papra_dest:
-        print(f"\n=== {len(filed)} document(s) would be filed to Papra ===")
+    if cfg.paperless_dest:
+        print(f"\n=== {len(filed)} document(s) would be filed to Paperless ===")
         for name in filed:
             print("  " + name)
-    print("\n(dry-run — nothing was written to the calendar or to Papra)")
+    print("\n(dry-run — nothing was written to the calendar or to Paperless)")
     return 0
 
 

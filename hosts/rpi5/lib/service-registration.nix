@@ -253,7 +253,7 @@ let
               Each row is four tiles wide:
 
                 10– 40  money, then the map — Sure, Wealthfolio, Dawarich, AirTrail
-                50– 80  the file cabinet    — Nextcloud, Immich, Notes, Papra
+                50– 80  the file cabinet    — Nextcloud, Immich, Notes, Paperless
                 90–120  journal             — Calino, Memos, FreeReps, Ryot
                 130–160  kept and locked    — Home Assistant, Beszel, Karakeep,
                                               Vaultwarden
@@ -446,7 +446,7 @@ let
             written before the unit was — fails evaluation rather than silently
             backing up nothing.
           '';
-          example = [ "papra-backup.service" ];
+          example = [ "hass-backup.service" ];
         };
 
         backupNote = lib.mkOption {

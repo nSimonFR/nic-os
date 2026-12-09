@@ -969,7 +969,7 @@ def test_a_telegram_failure_never_propagates(capsys):
     assert "telegram error" in capsys.readouterr().err
 
 
-# ── Papra filing ──────────────────────────────────────────────────────────────
+# ── Paperless filing ──────────────────────────────────────────────────────────────
 
 
 def with_pdf(item, name="ticket.pdf", payload=b"%PDF-1.7 ticket"):
@@ -999,8 +999,8 @@ def filing_cfg(tmp_path, **kw):
     return cfg_for(
         tmp_path,
         nc_cal="travel",
-        papra_dest=str(dest),
-        papra_poll_state=str(tmp_path / "poll-seen"),
+        paperless_dest=str(dest),
+        paperless_poll_state=str(tmp_path / "poll-seen"),
         **kw,
     ), dest
 
@@ -1120,7 +1120,7 @@ def test_file_all_mail_off_only_files_trips(tmp_path):
     assert state["seen"] == ["<m1@x>"]
 
 
-def test_no_papra_dest_is_a_pure_calendar_sync(tmp_path):
+def test_no_paperless_dest_is_a_pure_calendar_sync(tmp_path):
     cfg = cfg_for(tmp_path, nc_cal="travel")
     filed, asked = run_scan(
         cfg,
@@ -1152,4 +1152,4 @@ def test_a_judge_outage_stops_the_scan_and_leaves_the_message_unseen(tmp_path):
 
 def test_the_summary_lists_filed_documents():
     msg = tc.telegram_summary(tc.Config(), [], ["2026-07-31 EDF - f.pdf"])
-    assert "Filed to Papra" in msg and "EDF" in msg and "Travel bookings" not in msg
+    assert "Filed to Paperless" in msg and "EDF" in msg and "Travel bookings" not in msg

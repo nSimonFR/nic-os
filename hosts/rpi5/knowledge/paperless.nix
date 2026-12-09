@@ -1,0 +1,464 @@
+# Paperless-ngx: the document archive (bills, payslips, tax, IDs). Replaced Papra
+# on 2026-12; papra's data stays on disk until the import is checked.
+#
+# Run as a back end: documents come in through the Nextcloud inbox folder, Gmail
+# mail rules, the Proton label poller and travel-cal-sync's mail filing; they go
+# out through the read-only Nextcloud archive, the API and MCP. The web UI is
+# for the occasional fix.
+#
+# 3.x is needed for the native AI features, and 26.11 ships 2.20: the package and
+# its module both come from nixpkgs-unstable (the module carries the v3 secret-key
+# and Tantivy-index handling the stable one lacks).
+#
+# Storage: Postgres DB on the SSD (dumped nightly); originals, archive PDFs and
+# thumbnails on the HDD under /mnt/data/paperless (restic). dataDir on the SSD
+# holds only rebuildable state: classifier, search index, beat schedule.
+{
+  config,
+  lib,
+  pkgs,
+  unstablePkgs,
+  tailnetFqdn,
+  beastOllamaUrl,
+  redisHost,
+  redisPort,
+  ...
+}:
+let
+  # Tailscale Serve (HTTPS :3450) → socket-activate proxy (:8220) → granian (:8221).
+  # Papra's ports, so existing links keep working.
+  externalPort = 3450;
+  proxyPort = 8220;
+  backendPort = 8221;
+
+  appUrl = "https://${tailnetFqdn}:${toString externalPort}";
+  proxyUrl = "http://127.0.0.1:${toString proxyPort}";
+  # Public and cheap: the readiness probe and the drain's keep-alive.
+  loginUrl = "${proxyUrl}/accounts/login/";
+
+  root = "/mnt/data/paperless";
+  mediaDir = "${root}/media";
+  consumeDir = "${root}/consume";
+  originalsDir = "${mediaDir}/documents/originals";
+
+  ncUser = "nsimon";
+  ncFiles = "/mnt/data/nextcloud/data/${ncUser}/files";
+  # PAPRA is the old inbox folder, still read until it is emptied.
+  ncInboxes = "${ncFiles}/PAPERLESS:${ncFiles}/PAPRA";
+  archiveMount = "PAPERLESS ARCHIVE";
+  occ = "${config.services.nextcloud.occ}/bin/nextcloud-occ";
+
+  adminUser = "nsimon";
+  adminPasswordFile = config.age.secrets.paperless-admin-password.path;
+
+  cfg = config.services.paperless;
+  stackUnits = [
+    "paperless-web"
+    "paperless-task-queue"
+    "paperless-consumer"
+    "paperless-scheduler"
+  ];
+
+  # PAPERLESS_SOCIALACCOUNT_PROVIDERS carries the client secret, so root writes
+  # it into a runtime env file; nothing is written while the secret is missing.
+  ssoEnvFile = "/run/paperless-sso/env";
+  ssoProviders = {
+    openid_connect.APPS = [
+      {
+        provider_id = "pocket-id";
+        name = "Pocket ID";
+        client_id = "paperless";
+        settings.server_url = "${config.nic.sso.issuer}/.well-known/openid-configuration";
+      }
+    ];
+  };
+  ssoEnv = pkgs.writeShellApplication {
+    name = "paperless-sso-env";
+    runtimeInputs = [ pkgs.jq ];
+    text = ''
+      umask 077
+      : > ${ssoEnvFile}
+      [ -r ${config.nic.sso.clients.paperless.secretFile} ] || exit 0
+      json=$(jq -c --rawfile s ${config.nic.sso.clients.paperless.secretFile} \
+        '.openid_connect.APPS[0].secret = ($s | rtrimstr("\n"))' \
+        ${pkgs.writeText "paperless-sso.json" (builtins.toJSON ssoProviders)})
+      printf "PAPERLESS_SOCIALACCOUNT_PROVIDERS='%s'\n" "$json" > ${ssoEnvFile}
+    '';
+  };
+
+  # Waits (in the socket backlog) for a cold start: migrations run first.
+  wake = "${pkgs.curl}/bin/curl -s -o /dev/null --retry 5 --retry-all-errors --retry-delay 30 --max-time 900 ${loginUrl}";
+
+  apiEnv = {
+    PAPERLESS_URL = proxyUrl;
+    PAPERLESS_USER = adminUser;
+    PAPERLESS_PASSWORD_FILE = adminPasswordFile;
+  };
+
+  drain = pkgs.writeShellApplication {
+    name = "paperless-drain";
+    runtimeInputs = [
+      cfg.manage
+      config.services.postgresql.package
+      pkgs.curl
+      pkgs.coreutils
+      pkgs.findutils
+      pkgs.util-linux
+    ];
+    text = builtins.readFile ../scripts/paperless-drain.sh;
+  };
+
+  archiveMountScript = pkgs.writeShellApplication {
+    name = "paperless-nc-archive-mount";
+    runtimeInputs = [ pkgs.jq ];
+    text = builtins.readFile ../scripts/paperless-nc-archive-mount.sh;
+  };
+
+  # Carry a feeder's dedup ledger over from its papra-* predecessor, once.
+  carryState = old: new: ''
+    if [ -e ${old} ] && [ ! -e ${new} ]; then cp ${old} ${new}; fi
+  '';
+in
+{
+  disabledModules = [ "services/misc/paperless.nix" ];
+  imports = [ "${unstablePkgs.path}/nixos/modules/services/misc/paperless.nix" ];
+
+  services.paperless = {
+    enable = true;
+    # pkgs.paperless-ngx is unstable's (overlays.nix).
+    package = pkgs.paperless-ngx;
+    # null = every language, the cached build. A short list rebuilds tesseract,
+    # ocrmypdf and paperless (with its test suite) on the Pi's CI runner.
+    tesseractLanguages = null;
+    address = "127.0.0.1";
+    port = backendPort;
+    inherit mediaDir;
+    consumptionDir = consumeDir;
+    passwordFile = adminPasswordFile;
+    database.createLocally = true;
+
+    settings = {
+      PAPERLESS_URL = appUrl;
+      PAPERLESS_ADMIN_USER = adminUser;
+      PAPERLESS_TIME_ZONE = "Europe/Paris";
+      # Shared Redis; db 4 (sure 2, dawarich 3, gramps-web 6, reactive-resume 7).
+      PAPERLESS_REDIS = "redis://${redisHost}:${toString redisPort}/4";
+
+      PAPERLESS_OCR_LANGUAGE = "fra+eng";
+      # One of everything: the Pi has 3.9 GB and OCR is the peak.
+      PAPERLESS_TASK_WORKERS = 1;
+      PAPERLESS_THREADS_PER_WORKER = 1;
+      PAPERLESS_WEBSERVER_WORKERS = 1;
+      PAPERLESS_OCR_CLEAN = "none";
+      PAPERLESS_ENABLE_NLTK = false;
+
+      # The Nextcloud archive tree: <Type>/<Year>/<Title>. Identity-like types use
+      # the "Sans année" storage path (paperless-import-papra) instead.
+      PAPERLESS_FILENAME_FORMAT = "{{ document_type }}/{{ created_year }}/{{ title }}";
+      PAPERLESS_FILENAME_FORMAT_REMOVE_NONE = true;
+
+      # paperless-drain fetches mail: beat only ticks while the stack is awake.
+      PAPERLESS_EMAIL_TASK_CRON = "disable";
+
+      # AI suggestions straight to beast's Ollama, never a cloud model: these are
+      # bank, tax and ID documents. The ollama backend sends a JSON schema and
+      # num_ctx; long OCR text needs more than the 8192 default. Beast down = no
+      # suggestion; the classifier trained on the imported tags still tags.
+      PAPERLESS_AI_ENABLED = true;
+      PAPERLESS_AI_LLM_BACKEND = "ollama";
+      PAPERLESS_AI_LLM_ENDPOINT = beastOllamaUrl;
+      PAPERLESS_AI_LLM_MODEL = "qwen3-vl:8b";
+      PAPERLESS_AI_LLM_CONTEXT_SIZE = 16384;
+      PAPERLESS_AI_LLM_REQUEST_TIMEOUT = 300;
+
+      # Pocket ID login; an account is never created from it. Link it once from
+      # the profile page after a password login.
+      PAPERLESS_APPS = "allauth.socialaccount.providers.openid_connect";
+      PAPERLESS_SOCIALACCOUNT_ALLOW_SIGNUPS = false;
+    };
+  };
+
+  systemd.services = lib.mkMerge [
+    (lib.genAttrs stackUnits (_: {
+      serviceConfig = {
+        # The RPi5 kernel has no user namespaces.
+        PrivateUsers = lib.mkForce false;
+        # Group-readable files, for the Nextcloud archive (nextcloud is in the
+        # paperless group). Upstream's 0066 makes them owner-only.
+        UMask = lib.mkForce "0027";
+      };
+    }))
+    {
+      # Redis is shared over TCP, so no unit may lose the network.
+      paperless-scheduler.serviceConfig.PrivateNetwork = lib.mkForce false;
+      paperless-consumer.serviceConfig.PrivateNetwork = lib.mkForce false;
+
+      # Solo pool: no prefork child per task, one Python process instead of two.
+      paperless-task-queue.serviceConfig.ExecStart = lib.mkForce "${cfg.package}/bin/celery --app paperless worker --pool=solo --loglevel INFO";
+
+      paperless-web = {
+        after = [ "pocket-id-clients.service" ];
+        wants = [ "pocket-id-clients.service" ];
+        serviceConfig = {
+          RuntimeDirectory = "paperless-sso";
+          RuntimeDirectoryMode = "0700";
+          ExecStartPre = [ "+${lib.getExe ssoEnv}" ];
+          EnvironmentFile = [ "-${ssoEnvFile}" ];
+        };
+      };
+
+      # The scheduler is upstream's boot entry point and pulls in the rest; here
+      # the whole stack comes up on demand behind the proxy instead.
+      paperless-scheduler.wants = lib.mkForce [ ];
+
+      # ── DB-only config: mail accounts, mail rules, AI workflow ─────────────
+      paperless-setup = {
+        description = "Reconcile Paperless mail rules and workflows";
+        wantedBy = [ "multi-user.target" ];
+        after = [ "paperless-proxy.socket" ];
+        requires = [ "paperless-proxy.socket" ];
+        restartTriggers = [ config.age.secrets.paperless-mail.file ];
+        environment = apiEnv // {
+          PAPERLESS_MAIL_FILE = config.age.secrets.paperless-mail.path;
+        };
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          User = "root";
+          ExecStartPre = wake;
+          ExecStart = "${pkgs.nicos-scripts}/bin/paperless-setup";
+        };
+      };
+
+      # ── One-way Papra import; a no-op once papra's DB is deleted ───────────
+      paperless-import-papra = {
+        description = "Import the Papra archive into Paperless";
+        wantedBy = [ "multi-user.target" ];
+        after = [ "paperless-setup.service" ];
+        wants = [ "paperless-setup.service" ];
+        unitConfig.ConditionPathExists = "/var/lib/papra/db.sqlite";
+        environment = apiEnv // {
+          PAPRA_DB = "/var/lib/papra/db.sqlite";
+          PAPRA_DOCUMENTS_ROOT = "/mnt/data/papra/documents";
+          PAPRA_ARCHIVE_RULES_FILE = config.age.secrets.papra-archive-rules.path;
+          PAPERLESS_IMPORT_STATE = "/var/lib/paperless-import-papra/imported.json";
+          PAPERLESS_IMPORT_APPLY = "1";
+        };
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          User = "root";
+          StateDirectory = "paperless-import-papra";
+          ExecStartPre = wake;
+          ExecStart = "${pkgs.nicos-scripts}/bin/paperless-import-papra";
+          # Hours of OCR are now queued: keep the stack awake through them.
+          ExecStartPost = "${pkgs.systemd}/bin/systemctl start --no-block paperless-drain.service";
+        };
+      };
+
+      # ── Mail fetch + keep awake while work is queued ───────────────────────
+      paperless-drain = {
+        description = "Fetch Paperless mail and keep it awake until its queue drains";
+        after = [
+          "paperless-proxy.socket"
+          "network-online.target"
+        ];
+        wants = [ "network-online.target" ];
+        unitConfig.ConditionMemoryPressure = "10%/1min";
+        environment = {
+          PROXY_URL = loginUrl;
+          CONSUME_DIR = consumeDir;
+          MAX_SECONDS = "21600";
+        };
+        serviceConfig = {
+          Type = "oneshot";
+          User = "root";
+          ExecStart = lib.getExe drain;
+          TimeoutStartSec = "7h";
+        };
+      };
+
+      # ── Nextcloud inbox feeder ──────────────────────────────────────────────
+      paperless-inbox-watch = {
+        description = "Feed the Nextcloud inbox folders into Paperless";
+        path = with pkgs; [
+          coreutils
+          findutils
+          gnugrep
+        ];
+        environment = {
+          PAPERLESS_INBOXES = ncInboxes;
+          PAPERLESS_INBOX_DEST = consumeDir;
+        };
+        preStart = carryState "/var/lib/papra-inbox-watch/seen" "/var/lib/paperless-inbox-watch/seen";
+        serviceConfig = {
+          Type = "oneshot";
+          User = "root";
+          ExecStart = "${pkgs.bash}/bin/bash ${../scripts/paperless-inbox-watch.sh}";
+          StateDirectory = "paperless-inbox-watch";
+        };
+      };
+
+      # ── Proton label feeder (hydroxide IMAP) ────────────────────────────────
+      # Mail Nico labels `papra` in Proton; travel-cal-sync files the rest.
+      paperless-proton-poll = {
+        description = "Feed Proton mail labelled papra into Paperless";
+        after = [
+          "hydroxide.service"
+          "network-online.target"
+        ];
+        wants = [ "network-online.target" ];
+        unitConfig.ConditionMemoryPressure = "10%/1min";
+        environment.PAPERLESS_PROTON_DEST = consumeDir;
+        preStart = carryState "/var/lib/papra-proton-poll/seen" "/var/lib/paperless-proton-poll/seen";
+        serviceConfig = {
+          Type = "oneshot";
+          User = "root";
+          ExecStart = "${pkgs.nicos-scripts}/bin/paperless-proton-poll";
+          StateDirectory = "paperless-proton-poll";
+        };
+      };
+
+      # ── Read-only Nextcloud archive of the originals ───────────────────────
+      # files_external is in nextcloud.nix's appsToKeep.
+      paperless-nc-archive-mount = {
+        description = "Mount the Paperless originals into Nextcloud, read-only";
+        wantedBy = [ "multi-user.target" ];
+        after = [
+          "nextcloud-setup.service"
+          "systemd-tmpfiles-setup.service"
+        ];
+        requires = [ "nextcloud-setup.service" ];
+        environment = {
+          OCC = occ;
+          ARCHIVE_DIR = originalsDir;
+          ARCHIVE_MOUNT = archiveMount;
+          NC_USER = ncUser;
+          STALE_MOUNTS = "PAPRA ARCHIVE";
+        };
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          User = "root";
+          ExecStart = lib.getExe archiveMountScript;
+        };
+      };
+    }
+  ];
+
+  systemd.timers = {
+    paperless-drain = {
+      description = "Fetch Paperless mail and drain its queue";
+      wantedBy = [ "timers.target" ];
+      timerConfig = {
+        OnBootSec = "10min";
+        # Bills can wait; each run starts Django once for the mail fetch.
+        OnUnitActiveSec = "30min";
+        Persistent = true;
+      };
+    };
+    paperless-inbox-watch = {
+      description = "Poll the Nextcloud inbox folders";
+      wantedBy = [ "timers.target" ];
+      timerConfig = {
+        OnBootSec = "3min";
+        OnUnitActiveSec = "2min";
+        Persistent = true;
+      };
+    };
+    paperless-proton-poll = {
+      description = "Poll Proton for mail labelled papra";
+      wantedBy = [ "timers.target" ];
+      timerConfig = {
+        OnBootSec = "4min";
+        # Each run peaks at ~277 MiB and keeps hydroxide awake.
+        OnUnitActiveSec = "30min";
+        Persistent = true;
+      };
+    };
+  };
+
+  # nextcloud reads the originals through the group bit; nothing writes there
+  # but paperless.
+  users.users.nextcloud.extraGroups = [ "paperless" ];
+
+  systemd.tmpfiles.settings."10-paperless-root" = {
+    "${root}".d = {
+      user = "paperless";
+      group = "paperless";
+      mode = "0750";
+    };
+  };
+
+  nic.sso.clients.paperless = {
+    name = "Paperless";
+    callbackUrls = [ "${appUrl}/accounts/oidc/pocket-id/login/callback/" ];
+    launchUrl = appUrl;
+    secretGroup = "root"; # read by the root ExecStartPre
+  };
+
+  # ── Socket-activated idle sleep (hosts/rpi5/lib/socket-activate.nix) ───────
+  # The whole stack sleeps with the web tier; paperless-drain wakes it for mail
+  # and queued work. A cold start runs migrations first, hence the long probe.
+  services.socketActivate.paperless = {
+    enable = true;
+    realUnit = "paperless-web.service";
+    listen = [ "127.0.0.1:${toString proxyPort}" ];
+    backend = "127.0.0.1:${toString backendPort}";
+    idleSec = 600;
+    readyProbe = {
+      url = "http://127.0.0.1:${toString backendPort}/accounts/login/";
+      expectStatus = 200;
+      timeoutSec = 600;
+    };
+    workers = {
+      "paperless-task-queue.service".policy = "sleepWith";
+      "paperless-consumer.service".policy = "sleepWith";
+      "paperless-scheduler.service".policy = "sleepWith";
+    };
+  };
+
+  nic.services.paperless = {
+    backup = [
+      "postgres"
+      "mnt-data"
+    ];
+    postgresDatabases = [ "paperless" ];
+    appUnits = map (u: "${u}.service") stackUnits;
+
+    public = {
+      order = 80;
+      port = externalPort;
+      backend = proxyUrl;
+      tile = {
+        name = "Paperless";
+        icon = "paperless-ngx.svg";
+        group = "Docs & media";
+        description = "Document archive (bills, payslips, tax)";
+        # Read from Postgres (:8087/paperless), so the hourly poll never wakes it.
+        widget = {
+          type = "customapi";
+          url = "http://127.0.0.1:8087/paperless";
+          refreshInterval = 3600000;
+          mappings = [
+            {
+              field = "documents";
+              label = "Documents";
+              format = "number";
+            }
+            {
+              field = "tags";
+              label = "Tags";
+              format = "number";
+            }
+            {
+              field = "pages";
+              label = "Pages";
+              format = "number";
+            }
+          ];
+        };
+      };
+    };
+  };
+}

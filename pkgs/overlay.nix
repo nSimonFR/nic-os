@@ -57,7 +57,7 @@ inputs: final: _prev: {
   # nicos-scripts — this repo's own Python: one package holding the shared
   # library plus a console script per unit (bin/homepage-stats, bin/spotify-to-ryot,
   # …), with its pytest suite in checkPhase.
-  # Consumers: rpi5 units (papra, moxfield-sync,
+  # Consumers: rpi5 units (paperless, moxfield-sync,
   # travel-cal-sync, homepage, claude-notify-aggregator,
   # ryot connectors), and
   # `nix build .#nicos-scripts` — which is also the flake check.
