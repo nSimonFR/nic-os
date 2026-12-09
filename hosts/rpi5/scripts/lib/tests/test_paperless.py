@@ -202,7 +202,9 @@ def test_live_documents_are_uploaded_with_their_tags_type_and_date(tmp_path):
     assert sorted(by_name) == ["bill__1.pdf", "passport.pdf"]  # d3 is deleted
     bill = by_name["bill__1.pdf"]
     assert bill["title"] == "bill" and bill["created"] == "2018-07-02"
-    assert bill["tags"] == tags["Facture"]["id"]
+    bill_tags = [v for k, v in client.uploads[0][2] if k == "tags"]
+    assert bill_tags == [tags["Facture"]["id"], tags["no-ai"]["id"]]
+    assert tags["no-ai"]["matching_algorithm"] == 0
     assert bill["document_type"] == types["Facture"]["id"]
     assert bill["storage_path"] is None
     assert by_name["passport.pdf"]["storage_path"] == undated["id"]
@@ -354,18 +356,25 @@ def test_mail_accounts_rules_and_the_ai_workflow_are_created(tmp_path):
     assert rule["filter_from"] == "shop.example" and rule["action"] == 5
     assert rule["folder"] == "[Gmail]/Tous les messages"
     flow = client.by_name("/api/workflows/")[setup.AI_WORKFLOW]
-    assert flow["triggers"][0]["sources"] == [1, 3, 4]  # never the API import
+    no_ai = client.by_name("/api/tags/")["no-ai"]["id"]
+    assert flow["triggers"] == [{"type": 2, "filter_has_not_tags": [no_ai]}]
     assert flow["actions"][0]["ai_create_missing"] is False
 
 
 def test_existing_objects_are_patched_and_the_workflow_left_alone(tmp_path):
     pw = tmp_path / "pw"
     pw.write_text("new")
+    flow = {
+        "id": 3,
+        "name": setup.AI_WORKFLOW,
+        "triggers": [{"type": 2, "filter_has_not_tags": [7]}],
+    }
     client = FakePaperless(
         {
             "/api/mail_accounts/": [{"id": 1, "name": "gmail"}],
             "/api/mail_rules/": [{"id": 2, "name": "Shop"}],
-            "/api/workflows/": [{"id": 3, "name": setup.AI_WORKFLOW}],
+            "/api/tags/": [{"id": 7, "name": "no-ai"}],
+            "/api/workflows/": [flow],
         }
     )
     mail = {
@@ -384,6 +393,21 @@ def test_existing_objects_are_patched_and_the_workflow_left_alone(tmp_path):
     ]
     assert client.patched[1][1]["account"] == 1
     assert len(client.objects["/api/workflows/"]) == 1
+
+
+def test_a_workflow_without_the_no_ai_filter_is_rewritten():
+    old = {
+        "id": 3,
+        "name": setup.AI_WORKFLOW,
+        "triggers": [{"type": 2, "sources": [1]}],
+    }
+    client = FakePaperless({"/api/workflows/": [old]})
+    setup.reconcile(client, {}, lambda _m: None)
+    no_ai = client.by_name("/api/tags/")["no-ai"]["id"]
+    ((path, payload),) = client.patched
+    assert path == "/api/workflows/3/"
+    assert payload["triggers"] == [{"type": 2, "filter_has_not_tags": [no_ai]}]
+    assert payload["enabled"] is True
 
 
 def test_the_all_mail_folder_is_found_by_its_special_use_flag():

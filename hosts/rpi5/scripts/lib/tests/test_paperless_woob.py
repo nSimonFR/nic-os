@@ -77,6 +77,8 @@ def test_new_documents_are_uploaded_once_with_their_metadata(tmp_path):
     assert f["correspondent"] == corr["id"]
     assert corr["matching_algorithm"] == 6
     assert f["document_type"] == client.by_name("/api/document_types/")["Facture"]["id"]
+    no_ai = client.by_name("/api/tags/")["no-ai"]
+    assert f["tags"] == no_ai["id"] and no_ai["matching_algorithm"] == 0
 
     code, client2, _ = run(
         [b], {"sosh": FakeModule([doc("f1", dt.date(2026, 11, 5))])}, tmp_path

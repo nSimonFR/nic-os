@@ -30,7 +30,7 @@ import os
 import sys
 from dataclasses import dataclass
 
-from .api import Paperless
+from .api import Paperless, no_ai_tag
 
 # Errors that need Nico (wrong password, 2FA, a form to accept on the site),
 # as opposed to a module or site bug. Matched by name: woob is imported lazily.
@@ -161,6 +161,7 @@ def collect(backend, module, client, sent, ids, log, dry=False):
                 ("created", day.isoformat() if day else None),
                 ("correspondent", ids().get("correspondent")),
                 ("document_type", ids().get("document_type")),
+                ("tags", ids()["no_ai"]),  # the bank's own metadata, no LLM
             ]
             client.upload(name, data, fields)
             sent.add(key)
@@ -170,10 +171,13 @@ def collect(backend, module, client, sent, ids, log, dry=False):
 
 
 def object_ids(client, backend, cache):
-    """Correspondent and type ids, created on first use (MATCH_AUTO)."""
-    ids = {}
+    """Correspondent and type ids, created on first use (MATCH_AUTO), and the
+    no-AI tag's."""
     if backend.name in cache:
         return cache[backend.name]
+    if "no_ai" not in cache:
+        cache["no_ai"] = no_ai_tag(client)
+    ids = {"no_ai": cache["no_ai"]}
     for field, endpoint in (
         ("correspondent", "/api/correspondents/"),
         ("document_type", "/api/document_types/"),

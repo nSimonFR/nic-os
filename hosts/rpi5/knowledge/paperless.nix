@@ -174,9 +174,10 @@ in
       PAPERLESS_OCR_CLEAN = "none";
       PAPERLESS_ENABLE_NLTK = false;
 
-      # The Nextcloud archive tree: <Type>/<Year>/<Title>. Identity-like types use
+      # The Nextcloud archive tree: <Type>/<Year>/<Title>; no type yet (the AI
+      # failed or is pending) files under "À classer". Identity-like types use
       # the "Sans année" storage path (paperless-import-papra) instead.
-      PAPERLESS_FILENAME_FORMAT = "{{ document_type }}/{{ created_year }}/{{ title }}";
+      PAPERLESS_FILENAME_FORMAT = ''{% if document_type == "none" %}À classer{% else %}{{ document_type }}{% endif %}/{{ created_year }}/{{ title }}'';
       PAPERLESS_FILENAME_FORMAT_REMOVE_NONE = true;
 
       # paperless-drain fetches mail: beat only ticks while the stack is awake.
