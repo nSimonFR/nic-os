@@ -66,7 +66,7 @@ nav a { display: inline-flex; align-items: center; gap: 7px; transition: color .
 nav a:hover, nav a:focus-visible { color: var(--text); outline: none; }
 nav .icon { width: 15px; height: 15px; }
 .search { grid-column: 1 / -1; position: relative; display: flex; align-items: center; }
-.search svg { position: absolute; left: 16px; width: 17px; height: 17px; color: var(--faint); pointer-events: none; }
+.search > svg { position: absolute; left: 16px; width: 17px; height: 17px; color: var(--faint); pointer-events: none; }
 .search input {
   flex: 1; min-width: 0; height: 50px; padding: 0 52px 0 46px; font: inherit; font-size: 16px; color: var(--text);
   background: var(--field); border: 1px solid transparent; border-radius: 12px; transition: border-color .15s, background .15s;
@@ -141,6 +141,33 @@ a.row:hover .name::after, a.row:focus-visible .name::after { opacity: 1; }
   .info { align-self: center; }
   .stats { grid-column: 2; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 }
+/* Finding a service: typing in the search field lists the services whose name
+   or description matches, above a last line that searches the web; the rows
+   that do not match fade. Enter opens the highlighted line. */
+.results {
+  position: absolute; left: 0; right: 0; top: calc(100% + 8px); z-index: 10; padding: 6px;
+  background: var(--bg); border: 1px solid var(--edge); border-radius: 12px;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, .45);
+}
+.results[hidden] { display: none; }
+.hit {
+  display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; align-items: center; gap: 12px;
+  padding: 8px 10px; border-radius: 8px; color: var(--muted); font-size: 14px; cursor: pointer;
+}
+.hit b { color: var(--text); font-weight: 550; margin-right: 8px; }
+.hit .icon, .hit .glyph { width: 17px; height: 17px; justify-self: center; }
+.hit .glyph { color: var(--faint); }
+.hit span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hit mark { background: none; color: var(--text); }
+.hit .go { font-size: 12px; color: var(--faint); visibility: hidden; }
+.hit.on { background: var(--hover); }
+.hit.on .go { visibility: visible; }
+.hit + .hit.web { margin-top: 4px; box-shadow: 0 -1px 0 var(--line); border-radius: 0 0 8px 8px; }
+#groups .row, #groups h2 { transition: opacity .15s; }
+.finding #groups .row:not(.match) { opacity: .25; }
+.finding #groups section:not(:has(.match)) h2 { opacity: .25; }
+@media (prefers-color-scheme: light) { .results { box-shadow: 0 18px 48px rgba(0, 0, 0, .12); } }
+@media (max-width: 640px) { .finding #groups .row:not(.match) { display: none; } .finding #groups section:not(:has(.match)) { display: none; } }
 </style>
 </head>
 <body>
@@ -150,8 +177,10 @@ a.row:hover .name::after, a.row:focus-visible .name::after { opacity: 1; }
   <div class="aside"><div id="weather"></div><nav id="links" aria-label="Liens"></nav></div>
   <form class="search" method="get" action="@SEARCH_URL@" target="_blank" role="search">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-    <input name="q" type="search" placeholder="Rechercher" aria-label="Rechercher" autocomplete="off">
+    <input name="q" type="search" placeholder="Rechercher" aria-label="Rechercher" autocomplete="off"
+      role="combobox" aria-controls="results" aria-expanded="false" aria-autocomplete="list">
     <kbd aria-hidden="true">/</kbd>
+    <div class="results" id="results" role="listbox" hidden></div>
   </form>
 </header>
 <div id="groups"></div>
@@ -290,6 +319,7 @@ function row(t) {
 // Quick links go to the header; each theme is a section of rows, stats first
 // and stat-less services last, flowed into two balanced columns on wide screens.
 const root = document.getElementById("groups");
+const services = []; // {t, node, group}, for the search field
 for (const g of cfg.groups) {
   if (!g.header) {
     const nav = document.getElementById("links");
@@ -304,7 +334,11 @@ for (const g of cfg.groups) {
   const sec = el("section");
   sec.append(el("h2", null, g.name));
   const tiles = [...g.tiles.filter((t) => t.widget), ...g.tiles.filter((t) => !t.widget)];
-  tiles.forEach((t) => sec.append(row(t)));
+  tiles.forEach((t) => {
+    const node = row(t);
+    sec.append(node);
+    if (t.href) services.push({ t, node, group: g.name });
+  });
   root.append(sec);
 }
 
@@ -313,6 +347,100 @@ const q = document.querySelector(".search input");
 document.addEventListener("keydown", (e) => {
   if (e.key === "/" && document.activeElement !== q && !e.metaKey && !e.ctrlKey) { e.preventDefault(); q.focus(); }
 });
+
+// The search field finds services before it searches the web. A word that
+// starts a service's name or a word of its description or theme matches,
+// accents and case aside. A one-word query opens the first service on Enter;
+// a query with a space is a web search first, so "nix flakes" never opens a
+// service that merely mentions Nix.
+const form = document.querySelector(".search");
+const list = document.getElementById("results");
+const fold = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const words = (s) => fold(s).split(/[^a-z0-9]+/).filter(Boolean);
+for (const s of services) {
+  s.name = words(s.t.name);
+  s.rest = words(`${s.t.description || ""} ${s.group}`);
+}
+function score(s, terms) {
+  let total = 0;
+  for (const w of terms) {
+    if (fold(s.t.name).startsWith(w)) total += 3;
+    else if (s.name.some((n) => n.startsWith(w))) total += 2;
+    else if (w.length >= 3 && s.rest.some((n) => n.startsWith(w))) total += 1;
+    else return 0;
+  }
+  return total;
+}
+// Wraps the first match of a query word in <mark>, on the original text.
+function marked(text, terms) {
+  const span = el("span");
+  const f = fold(text);
+  let at = -1, len = 0;
+  for (const w of terms) {
+    const m = f.match(new RegExp(`(^|[^a-z0-9])(${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`));
+    if (m) { at = m.index + m[1].length; len = w.length; break; }
+  }
+  if (at < 0) { span.textContent = text; return span; }
+  span.append(text.slice(0, at), el("mark", null, text.slice(at, at + len)), text.slice(at + len));
+  return span;
+}
+let hits = [], on = 0;
+function show(i) {
+  on = (i + hits.length) % hits.length;
+  hits.forEach((h, k) => {
+    h.el.classList.toggle("on", k === on);
+    h.el.setAttribute("aria-selected", k === on);
+  });
+}
+function find() {
+  const query = q.value.trim();
+  const terms = words(query);
+  for (const s of services) s.node.classList.remove("match");
+  list.replaceChildren();
+  hits = [];
+  if (!terms.length) { document.body.classList.remove("finding"); list.hidden = true; q.setAttribute("aria-expanded", "false"); return; }
+  const found = services.map((s) => [score(s, terms), s]).filter(([n]) => n)
+    .sort((a, b) => b[0] - a[0]).slice(0, 6).map(([, s]) => s);
+  for (const s of services) if (found.includes(s)) s.node.classList.add("match");
+  // Fade the rest only when something matched; a web search leaves the page be.
+  document.body.classList.toggle("finding", found.length > 0);
+  for (const s of found) {
+    const h = el("a", "hit");
+    h.href = s.t.href; h.target = "_blank"; h.rel = "noopener"; h.setAttribute("role", "option");
+    const label = el("span");
+    label.append(el("b", null, s.t.name), marked(s.t.description || s.group, terms));
+    h.append(logo(s.t), label, el("span", "go", "↵ ouvrir"));
+    hits.push({ el: h, href: s.t.href });
+  }
+  const web = el("div", "hit web");
+  web.setAttribute("role", "option");
+  const glyph = form.querySelector("svg").cloneNode(true);
+  glyph.setAttribute("class", "glyph");
+  const label = el("span");
+  label.append(el("b", null, query), "sur le web");
+  web.append(glyph, label, el("span", "go", "↵ chercher"));
+  web.addEventListener("click", () => form.submit());
+  hits.push({ el: web, href: null });
+  list.append(...hits.map((h) => h.el));
+  list.hidden = false;
+  q.setAttribute("aria-expanded", "true");
+  show(/\s/.test(query) ? hits.length - 1 : 0);
+}
+function close() { q.value = ""; find(); }
+q.addEventListener("input", find);
+q.addEventListener("keydown", (e) => {
+  if (list.hidden) return;
+  if (e.key === "ArrowDown") { e.preventDefault(); show(on + 1); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); show(on - 1); }
+  else if (e.key === "Escape") { e.preventDefault(); close(); }
+});
+form.addEventListener("submit", (e) => {
+  const h = hits[on];
+  if (h && h.href) { e.preventDefault(); window.open(h.href, "_blank", "noopener"); close(); }
+});
+list.addEventListener("click", (e) => { if (e.target.closest("a.hit")) setTimeout(close, 0); });
+document.addEventListener("click", (e) => { if (!form.contains(e.target)) list.hidden = true; });
+q.addEventListener("focus", () => { if (q.value.trim()) find(); });
 
 function fill(key, data) {
   for (const { m, b, small } of statCells[key] || []) {
