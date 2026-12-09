@@ -20,7 +20,7 @@ in
   # Prometheus counters (since the last restart) — see fetch_blocky.
   nic.externalTiles = [
     {
-      order = 345;
+      order = 920;
       tile = {
         name = "Blocky";
         icon = "blocky.svg";

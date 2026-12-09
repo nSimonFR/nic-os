@@ -1023,6 +1023,8 @@ in
           icon = "mdi-robot-outline";
           group = "Dev & AI";
           description = "Linear coding-agent (cyrusagents/cyrus)";
+          # No page to open: an API gateway / webhook receiver.
+          link = false;
         };
       };
     };

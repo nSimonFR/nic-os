@@ -355,6 +355,8 @@ in
         icon = "mdi-brain";
         group = "Dev & AI";
         description = "LLM gateway (OpenAI + Gemini + Anthropic + native Codex)";
+        # No page to open: an API gateway / webhook receiver.
+        link = false;
       };
     };
   };

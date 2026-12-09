@@ -159,6 +159,16 @@ let
         example = "/mine-dashboard/";
       };
 
+      link = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = ''
+          Whether the tile opens its service. false for a backend with no page
+          a person reads (an API gateway, a webhook receiver): the tile still
+          renders, without a link.
+        '';
+      };
+
       widget = lib.mkOption {
         type = lib.types.nullOr lib.types.attrs;
         default = null;

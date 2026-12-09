@@ -49,8 +49,8 @@ a { color: inherit; text-decoration: none; }
 main { max-width: 1360px; margin: 0 auto; padding: 64px 40px 80px; }
 @media (max-width: 640px) { main { padding: 36px 16px 56px; } }
 
-/* Header: the time and date on the left, weather and quick links on the right,
-   the search field across both. */
+/* Header: the time and date on the left; on the right the search button,
+   the weather and the quick links. */
 header { display: grid; grid-template-columns: 1fr auto; gap: 36px 48px; align-items: end; }
 #clock strong {
   display: block; font-size: 84px; line-height: 0.9; font-weight: 600;
@@ -65,31 +65,52 @@ nav { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px 20px; 
 nav a { display: inline-flex; align-items: center; gap: 7px; transition: color .15s; }
 nav a:hover, nav a:focus-visible { color: var(--text); outline: none; }
 nav .icon { width: 15px; height: 15px; }
-.search { grid-column: 1 / -1; position: relative; display: flex; align-items: center; }
-.search > svg { position: absolute; left: 16px; width: 17px; height: 17px; color: var(--faint); pointer-events: none; }
-.search input {
-  flex: 1; min-width: 0; height: 50px; padding: 0 52px 0 46px; font: inherit; font-size: 16px; color: var(--text);
-  background: var(--field); border: 1px solid transparent; border-radius: 12px; transition: border-color .15s, background .15s;
-}
-.search input::placeholder { color: var(--faint); }
-.search input:focus { outline: none; background: var(--bg); border-color: var(--edge); }
-.search kbd {
-  position: absolute; right: 14px; min-width: 22px; height: 22px; padding: 0 6px; display: grid; place-items: center;
+kbd {
+  min-width: 22px; height: 22px; padding: 0 6px; display: grid; place-items: center;
   font-family: inherit; font-size: 12px; font-weight: 500; line-height: 1; color: var(--faint); border: 1px solid var(--edge); border-radius: 6px;
 }
-.search input:focus + kbd { visibility: hidden; }
+.find {
+  display: flex; align-items: center; gap: 9px; width: 240px; height: 36px; padding: 0 7px 0 12px;
+  font: inherit; font-size: 14px; color: var(--faint); background: var(--field); border: 1px solid transparent;
+  border-radius: 9px; cursor: pointer; transition: border-color .15s, color .15s;
+}
+.find svg { width: 15px; height: 15px; flex: none; }
+.find span { flex: 1; text-align: left; }
+.find:hover, .find:focus-visible { color: var(--muted); border-color: var(--edge); outline: none; }
 @media (max-width: 760px) {
   header { grid-template-columns: 1fr; gap: 24px; }
   .aside { align-items: flex-start; flex-direction: column-reverse; }
   nav { justify-content: flex-start; }
   #clock strong { font-size: 68px; }
-  .search kbd { display: none; }
+  .find { width: 100%; }
+  .find kbd { display: none; }
 }
 
-/* The day band: yesterday's journal, the week ahead, the last tracks. One
-   strip between hairlines, three columns divided by hairlines, yesterday wider. */
+/* The search palette: opened by the button, "/" or Cmd/Ctrl+K. It lists the
+   services whose name or description matches above a last line that searches
+   the web; Enter opens the highlighted line, Escape closes it. */
+#palette {
+  width: min(620px, calc(100vw - 32px)); max-height: 70vh; margin: 14vh auto auto; padding: 0;
+  color: var(--text); background: var(--bg); border: 1px solid var(--edge); border-radius: 14px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, .5);
+}
+#palette::backdrop { background: rgba(0, 0, 0, .5); }
+@media (prefers-color-scheme: light) { #palette { box-shadow: 0 24px 64px rgba(0, 0, 0, .14); } #palette::backdrop { background: rgba(0, 0, 0, .18); } }
+.search > label { display: flex; align-items: center; gap: 12px; padding: 0 14px 0 18px; }
+.search > label svg { width: 17px; height: 17px; flex: none; color: var(--faint); }
+.search input {
+  flex: 1; min-width: 0; height: 56px; padding: 0; font: inherit; font-size: 17px; color: var(--text);
+  background: none; border: 0; outline: none;
+}
+.search input::placeholder { color: var(--faint); }
+.search input::-webkit-search-cancel-button { display: none; }
+@media (max-width: 760px) { #palette { margin-top: 12px; } .search kbd { display: none; } }
+
+/* The day band: the week ahead, the last tracks, yesterday's journal. One
+   strip between hairlines, three columns divided by hairlines, yesterday wider
+   and last. */
 #today { display: none; margin-top: 44px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-#today.on { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr); }
+#today.on { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.5fr); }
 .col { min-width: 0; padding: 26px 36px 30px; }
 .col:first-child { padding-left: 0; }
 .col:last-child { padding-right: 0; }
@@ -115,7 +136,17 @@ nav .icon { width: 15px; height: 15px; }
 .streaks b { font-weight: 550; color: var(--text); }
 
 .list { display: grid; }
-.item { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 14px; padding: 11px 0; border-top: 1px solid var(--line); }
+.item { position: relative; display: grid; grid-template-columns: 62px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 11px 0; border-top: 1px solid var(--line); }
+/* The whole line opens Calino; the camera opens the call. */
+.item .open { position: absolute; inset: 0; }
+.item .open:focus-visible { outline: none; }
+.item:has(.open:hover) .title, .item:has(.open:focus-visible) .title { text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 3px; }
+.meet {
+  position: relative; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px;
+  color: var(--muted); background: var(--chip); transition: color .15s, background .15s;
+}
+.meet svg { width: 15px; height: 15px; }
+.meet:hover, .meet:focus-visible { color: var(--text); background: var(--edge); outline: none; }
 .item:first-child { border-top: 0; padding-top: 0; }
 .item .when b { display: block; font-size: 15px; font-weight: 550; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .item .when span, .what .sub { display: block; margin-top: 1px; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -146,8 +177,8 @@ a.track:focus-visible { outline: none; }
 .track time { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
 @media (min-width: 761px) and (max-width: 1179px) {
   #today.on { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .col:first-child { grid-column: 1 / -1; padding-right: 0; border-bottom: 1px solid var(--line); }
-  .col:nth-child(2) { padding-left: 0; border-left: 0; }
+  #listening { padding-right: 0; }
+  #yesterday { grid-column: 1 / -1; padding-left: 0; border-left: 0; border-top: 1px solid var(--line); }
 }
 @media (max-width: 760px) {
   #today.on { grid-template-columns: minmax(0, 1fr); margin-top: 32px; }
@@ -159,14 +190,17 @@ a.track:focus-visible { outline: none; }
 }
 
 /* Themes: a heading, then one row per service. Rows line their stats up in
-   three columns, so a section reads like a small table. */
-#groups { margin-top: 56px; }
+   three columns, so a section reads like a small table. Headings and rows are
+   all one slot tall, so the two columns share one grid and their rows line up
+   side by side whatever the sections hold. */
+#groups { --slot: 66px; margin-top: 16px; }
 @media (min-width: 1180px) { #groups { columns: 2; column-gap: 72px; } }
-section { break-inside: avoid; padding-bottom: 48px; }
-h2 { margin: 0 0 8px; font-size: 21px; font-weight: 600; letter-spacing: -0.025em; line-height: 1.2; }
+section { break-inside: avoid; }
+h2 { margin: 0; font-size: 21px; font-weight: 600; letter-spacing: -0.025em; line-height: 1.2; }
+#groups h2 { height: var(--slot); display: flex; align-items: flex-end; padding-bottom: 12px; }
 .row {
   position: relative; display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center;
-  gap: 10px 16px; margin: 0 -12px; padding: 13px 12px; border-radius: 10px; transition: background .15s;
+  gap: 10px 16px; height: var(--slot); margin: 0 -12px; padding: 0 12px; border-radius: 10px; transition: background .15s;
 }
 .row::before, .row:last-child::after {
   content: ""; position: absolute; left: 12px; right: 12px; top: 0; height: 1px; background: var(--line);
@@ -209,18 +243,12 @@ a.row:hover .name::after, a.row:focus-visible .name::after { opacity: 1; }
 .row.bare .info { grid-column: 2 / -1; }
 @media (min-width: 761px) and (max-width: 1179px) { .stats { grid-template-columns: repeat(3, 136px); gap: 20px; } }
 @media (max-width: 640px) {
-  .row { grid-template-columns: 34px minmax(0, 1fr); align-items: start; padding: 14px 12px; }
+  section { padding-bottom: 40px; }
+  .row { grid-template-columns: 34px minmax(0, 1fr); align-items: start; height: auto; padding: 14px 12px; }
   .info { align-self: center; }
   .stats { grid-column: 2; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 }
-/* Finding a service: typing in the search field lists the services whose name
-   or description matches, above a last line that searches the web; the rows
-   that do not match fade. Enter opens the highlighted line. */
-.results {
-  position: absolute; left: 0; right: 0; top: calc(100% + 8px); z-index: 10; padding: 6px;
-  background: var(--bg); border: 1px solid var(--edge); border-radius: 12px;
-  box-shadow: 0 18px 48px rgba(0, 0, 0, .45);
-}
+.results { padding: 6px; border-top: 1px solid var(--line); }
 .results[hidden] { display: none; }
 .hit {
   display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; align-items: center; gap: 12px;
@@ -235,11 +263,6 @@ a.row:hover .name::after, a.row:focus-visible .name::after { opacity: 1; }
 .hit.on { background: var(--hover); }
 .hit.on .go { visibility: visible; }
 .hit + .hit.web { margin-top: 4px; box-shadow: 0 -1px 0 var(--line); border-radius: 0 0 8px 8px; }
-#groups .row, #groups h2 { transition: opacity .15s; }
-.finding #groups .row:not(.match) { opacity: .25; }
-.finding #groups section:not(:has(.match)) h2 { opacity: .25; }
-@media (prefers-color-scheme: light) { .results { box-shadow: 0 18px 48px rgba(0, 0, 0, .12); } }
-@media (max-width: 640px) { .finding #groups .row:not(.match) { display: none; } .finding #groups section:not(:has(.match)) { display: none; } }
 /* Écoute and Jeux: two table-like lines under the services, a rolling 7 days
    ending today. Name and dates, total and a bar per day, then the top five. */
 #week { margin-top: 8px; border-bottom: 1px solid var(--line); }
@@ -272,19 +295,29 @@ a.top:hover b, a.top:focus-visible b { text-decoration: underline; text-decorati
 <main>
 <header>
   <div id="clock"></div>
-  <div class="aside"><div id="weather"></div><nav id="links" aria-label="Liens"></nav></div>
+  <div class="aside">
+    <button type="button" class="find" id="find" aria-haspopup="dialog" aria-controls="palette">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Rechercher</span><kbd aria-hidden="true">/</kbd>
+    </button>
+    <div id="weather"></div>
+    <nav id="links" aria-label="Liens"></nav>
+  </div>
+</header>
+<dialog id="palette" aria-label="Rechercher">
   <form class="search" method="get" action="@SEARCH_URL@" target="_blank" role="search">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-    <input name="q" type="search" placeholder="Rechercher" aria-label="Rechercher" autocomplete="off"
-      role="combobox" aria-controls="results" aria-expanded="false" aria-autocomplete="list">
-    <kbd aria-hidden="true">/</kbd>
+    <label>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input name="q" type="search" placeholder="Un service, ou une recherche web" aria-label="Rechercher" autocomplete="off"
+        role="combobox" aria-controls="results" aria-expanded="false" aria-autocomplete="list">
+      <kbd aria-hidden="true">esc</kbd>
+    </label>
     <div class="results" id="results" role="listbox" hidden></div>
   </form>
-</header>
+</dialog>
 <div id="today" role="region" aria-label="Aujourd'hui">
-  <div class="col" id="yesterday" hidden></div>
   <div class="col" id="agenda" hidden></div>
   <div class="col" id="listening" hidden></div>
+  <div class="col" id="yesterday" hidden></div>
 </div>
 <div id="groups"></div>
 <div id="week" role="region" aria-label="Écoute et jeux" hidden>
@@ -449,13 +482,22 @@ for (const g of cfg.groups) {
   root.append(sec);
 }
 
-// "/" focuses the search field, as on most search boxes.
+// The palette opens on its button, "/" (as on most search boxes) or Cmd/Ctrl+K.
 const q = document.querySelector(".search input");
+const palette = document.getElementById("palette");
+function openPalette() { if (!palette.open) { palette.showModal(); q.focus(); } }
+document.getElementById("find").addEventListener("click", openPalette);
 document.addEventListener("keydown", (e) => {
-  if (e.key === "/" && document.activeElement !== q && !e.metaKey && !e.ctrlKey) { e.preventDefault(); q.focus(); }
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+  if ((e.key === "/" && !typing && !e.metaKey && !e.ctrlKey) || (e.key === "k" && (e.metaKey || e.ctrlKey))) {
+    e.preventDefault(); openPalette();
+  }
 });
+// A click on the backdrop lands on the dialog itself.
+palette.addEventListener("click", (e) => { if (e.target === palette) palette.close(); });
+palette.addEventListener("close", () => { q.value = ""; find(); });
 
-// The search field finds services before it searches the web. A word that
+// The palette finds services before it searches the web. A word that
 // starts a service's name or a word of its description or theme matches,
 // accents and case aside. A one-word query opens the first service on Enter;
 // a query with a space is a web search first, so "nix flakes" never opens a
@@ -502,15 +544,11 @@ function show(i) {
 function find() {
   const query = q.value.trim();
   const terms = words(query);
-  for (const s of services) s.node.classList.remove("match");
   list.replaceChildren();
   hits = [];
-  if (!terms.length) { document.body.classList.remove("finding"); list.hidden = true; q.setAttribute("aria-expanded", "false"); return; }
+  if (!terms.length) { list.hidden = true; q.setAttribute("aria-expanded", "false"); return; }
   const found = services.map((s) => [score(s, terms), s]).filter(([n]) => n)
-    .sort((a, b) => b[0] - a[0]).slice(0, 6).map(([, s]) => s);
-  for (const s of services) if (found.includes(s)) s.node.classList.add("match");
-  // Fade the rest only when something matched; a web search leaves the page be.
-  document.body.classList.toggle("finding", found.length > 0);
+    .sort((a, b) => b[0] - a[0]).slice(0, 8).map(([, s]) => s);
   for (const s of found) {
     const h = el("a", "hit");
     h.href = s.t.href; h.target = "_blank"; h.rel = "noopener"; h.setAttribute("role", "option");
@@ -521,33 +559,31 @@ function find() {
   }
   const web = el("div", "hit web");
   web.setAttribute("role", "option");
-  const glyph = form.querySelector("svg").cloneNode(true);
+  const glyph = form.querySelector("label svg").cloneNode(true);
   glyph.setAttribute("class", "glyph");
   const label = el("span");
   label.append(el("b", null, query), "sur le web");
   web.append(glyph, label, el("span", "go", "↵ chercher"));
-  web.addEventListener("click", () => form.submit());
+  web.addEventListener("click", () => { show(hits.length - 1); form.requestSubmit(); });
   hits.push({ el: web, href: null });
   list.append(...hits.map((h) => h.el));
   list.hidden = false;
   q.setAttribute("aria-expanded", "true");
   show(/\s/.test(query) ? hits.length - 1 : 0);
 }
-function close() { q.value = ""; find(); }
 q.addEventListener("input", find);
 q.addEventListener("keydown", (e) => {
   if (list.hidden) return;
   if (e.key === "ArrowDown") { e.preventDefault(); show(on + 1); }
   else if (e.key === "ArrowUp") { e.preventDefault(); show(on - 1); }
-  else if (e.key === "Escape") { e.preventDefault(); close(); }
 });
 form.addEventListener("submit", (e) => {
   const h = hits[on];
-  if (h && h.href) { e.preventDefault(); window.open(h.href, "_blank", "noopener"); close(); }
+  if (h && h.href) { e.preventDefault(); window.open(h.href, "_blank", "noopener"); }
+  // The web search goes on in its new tab; either way the palette is done.
+  setTimeout(() => palette.close(), 0);
 });
-list.addEventListener("click", (e) => { if (e.target.closest("a.hit")) setTimeout(close, 0); });
-document.addEventListener("click", (e) => { if (!form.contains(e.target)) list.hidden = true; });
-q.addEventListener("focus", () => { if (q.value.trim()) find(); });
+list.addEventListener("click", (e) => { if (e.target.closest("a.hit")) setTimeout(() => palette.close(), 0); });
 
 function fill(key, data) {
   for (const { m, b, small } of statCells[key] || []) {
@@ -653,7 +689,7 @@ function renderYesterday(d, now) {
 function renderAgenda(d, now) {
   const col = document.getElementById("agenda");
   if (!d || !d.events) return (col.hidden = true);
-  col.replaceChildren(kick("À venir", "7 jours"));
+  col.replaceChildren(kick("À venir", cfg.calinoUrl ? "Calino" : "7 jours", cfg.calinoUrl));
   const events = d.events.map((e) => ({ ...e, s: parseDay(e.start), e: parseDay(e.end) }))
     .filter((e) => e.e > now || (e.all_day && daysFrom(now, e.e) > 0)).slice(0, 4);
   if (!events.length) {
@@ -686,6 +722,20 @@ function renderAgenda(d, now) {
     what.append(el("span", "title", e.title || "Sans titre"), el("span", "sub", sub));
     what.title = e.title;
     it.append(when, what);
+    if (cfg.calinoUrl) {
+      const a = el("a", "open");
+      a.href = cfg.calinoUrl; a.target = "_blank"; a.rel = "noopener";
+      a.setAttribute("aria-label", `${e.title || "Sans titre"}, dans Calino`);
+      it.prepend(a);
+    }
+    if (e.meet) {
+      const m = el("a", "meet");
+      m.href = e.meet; m.target = "_blank"; m.rel = "noopener";
+      m.title = "Rejoindre l'appel";
+      m.setAttribute("aria-label", `Rejoindre l'appel : ${e.title || "Sans titre"}`);
+      m.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="12" height="12" rx="2.5"/><path d="m15 10.5 5-3v9l-5-3"/></svg>';
+      it.append(m);
+    }
     list.append(it);
   }
   col.append(list);
