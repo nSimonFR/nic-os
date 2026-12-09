@@ -182,8 +182,9 @@ let
     inherit groups liveKeys;
     refresh = refreshOf (lib.subtractLists liveKeys widgetKeys);
     liveRefresh = refreshOf liveKeys;
-    # The header band reads stats.py's yesterday/agenda/listening keys at the
-    # liveRefresh pace and links yesterday's entry into Memos.
+    # The header band reads stats.py's agenda/yesterday keys, the bottom lines
+    # its week/listening keys, at the liveRefresh pace; yesterday's entry links
+    # into Memos.
     memosUrl = config.nic.services.memos.public.publicUrl;
     # An agenda line opens Calino, where both calendars are.
     calinoUrl = config.nic.services.calino.public.publicUrl;
