@@ -54,9 +54,8 @@ Apple `12 19` manufacturer payload at the address the unit logs.
 
 Single-player emulated games (list in `per-user-saves.nix`) keep one save per Steam
 account; party games (Mario Kart Wii, Mario Party 6, Melee, Wii Sports, NSMB Wii) stay
-shared. Saves live in `~/Emulation/saves/by-user/<AccountName>/`, which Decky Cloud
-Save syncs. `~/.local/state/nic-per-user-saves/active` links to the logged-in
-account's folder, and the emulators reach the saves through it:
+shared. Saves live in `~/Emulation/saves/by-user/<AccountName>/`.
+`~/.local/state/nic-per-user-saves/active` links to the logged-in account's folder, and the emulators reach the saves through it:
 
 - RetroArch: per-game override `config/<core>/<rom>.cfg` sets the save and state dirs;
 - Dolphin GameCube: per-game `GameSettings/<ID>.ini` sets `GCIFolderAPathOverride`;
@@ -81,8 +80,14 @@ on only for the accounts in `cheevosAccounts`, so other players never unlock on 
 Home Manager's `services.restic` (`save-history.nix`) snapshots `~/Emulation/saves` every
 minute into a local repository, `~/.local/share/save-history`, skipping runs where nothing
 changed; a daily job prunes it: snapshots are kept for 2 days, then hourly for 3 days, daily for a month and
-weekly for 6 months. It is outside `~/Emulation/saves`, so Decky Cloud Save does not
-upload it. Saves reached through a link (emulator folders EmuDeck links in) are not
+weekly for 6 months. Every hour (catching up after sleep, retrying every 10 min while
+offline), `restic-saves-storj` runs `restic copy` to `deck-saves/restic` on Storj: only
+snapshots Storj does not have yet are sent, then it forgets with the same policy
+(`--max-unused unlimited`, so pruning downloads nothing). It uses the rclone remote
+`backend` in `~/.config/rclone/rclone.conf`, a Storj grant for the `deck-saves` bucket
+only, copied by hand from the former Decky Cloud Save plugin (a secret, so not in Nix;
+on a new Deck, create a grant in Storj's console). Offline, the local history keeps
+working and Storj catches up later. Saves reached through a link (emulator folders EmuDeck links in) are not
 followed; the `by-user` folders are real files.
 
 A second RetroArch on the same game (a second press on Play during the EmuDeck launcher's
