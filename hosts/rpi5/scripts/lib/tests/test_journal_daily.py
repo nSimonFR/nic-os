@@ -1,5 +1,6 @@
 import dataclasses
 import json
+import os
 from datetime import date
 
 import pytest
@@ -1871,3 +1872,46 @@ def test_redo_retries_project_notes_cached_empty(tmp_path):
     c = cfg(tmp_path, dispatch_repos=("/r",))
     assert wm.day_notes(c, run, state, day, print, now=after) == []
     assert not calls  # a normal run trusts the cache
+
+
+def test_render_writes_the_memo_map_and_both_homepage_maps_from_one_download(
+    tmp_path, monkeypatch
+):
+    staticmap = pytest.importorskip("staticmap")
+    from PIL import Image
+
+    downloads = []
+
+    def tiles(self, image):  # OSM stand-in: a light grey sheet
+        downloads.append(1)
+        image.paste(Image.new("RGB", image.size, "#e0e0e0"))
+
+    monkeypatch.setattr(staticmap.StaticMap, "_draw_base_layer", tiles)
+    path = str(tmp_path / "day.jpg")
+    wm.render([([(48.85, 2.35), (48.86, 2.36)], "#5b97d3")], path)
+    assert downloads == [1]
+    corner = {
+        name: Image.open(p).convert("L").getpixel((2, 2))
+        for name, p in [
+            ("memos", path),
+            ("black", wm.mono_path(path, "black")),
+            ("white", wm.mono_path(path, "white")),
+        ]
+    }
+    assert corner["black"] < 30 < corner["memos"] < 120 < corner["white"]
+
+
+def test_the_homepage_maps_are_kept_for_a_week(tmp_path):
+    cfg = wm.Config(state_path=str(tmp_path / "days.json"), dry_run=False)
+    for day in range(1, 10):
+        key = f"2026-03-{day:02d}"
+        path = str(tmp_path / f"day-{key}.jpg")
+        for theme in ("black", "white"):
+            open(wm.mono_path(path, theme), "wb").write(theme.encode())
+        wm.keep_mono_maps(cfg, path, key)
+    kept = sorted(os.listdir(tmp_path / "maps"))
+    assert kept[0] == "2026-03-03-black.jpg" and len(kept) == 14
+    # A dry run, or a test renderer that wrote no copies, leaves maps/ alone.
+    wm.keep_mono_maps(wm.Config(state_path=cfg.state_path), path, "2026-03-10")
+    wm.keep_mono_maps(cfg, str(tmp_path / "none.jpg"), "2026-03-11")
+    assert sorted(os.listdir(tmp_path / "maps")) == kept

@@ -1678,10 +1678,9 @@ def _yesterday_facts(sections):
             {"kind": "music", "value": t, "label": f"{n} titres" if n else "musique"}
         )
     if (h := heads.get("🎮 Jeux")) and (t := _head_num(r"(\d+ h \d+|\d+ min)", h)):
-        top = next(
-            (m[1] for l in sections[h] if (m := re.match(r"- \*\*(.+?)\*\*", l))), None
-        )
-        facts.append({"kind": "games", "value": t, "label": top or "jeux"})
+        n = sum(1 for l in sections[h] if re.match(r"- \*\*.+?\*\*", l))
+        label = f"{n} jeu{'x' if n > 1 else ''}" if n else "jeux"
+        facts.append({"kind": "games", "value": t, "label": label})
     if (h := heads.get("📷 Photos")) and (n := _head_num(r"- (\d+)", h)):
         facts.append(
             {"kind": "photos", "value": n, "label": "photos" if n != "1" else "photo"}
@@ -1726,13 +1725,30 @@ def fetch_yesterday(cfg, run):
         (l.strip("*_ ") for l in text.splitlines() if l.strip()), ""
     )
     sections = _sections(text)
+    maps = _map_dir(cfg.journal_state)
+    has_map = all(
+        os.path.exists(os.path.join(maps, f"{days[-1]}-{t}.jpg")) for t in MAP_THEMES
+    )
+    dawarich = re.search(r"\]\((https?://[^)\s]+/map[^)\s]*)\)", text)
     return {
         "date": days[-1],
         "memo": entry["memo"],
         "summary": summary,
         "facts": _yesterday_facts(sections),
         "streaks": _yesterday_streaks(sections),
+        "map": has_map,
+        "dawarich": dawarich[1] if dawarich else None,
     }
+
+
+# journal-daily writes the day's map in the page's two themes into `maps/`
+# beside its state (connectors/journal_daily.py, keep_mono_maps).
+MAP_THEMES = ("black", "white")
+MAP_PATH = re.compile(r"/yesterday-map/(\d{4}-\d\d-\d\d)-(black|white)\.jpg")
+
+
+def _map_dir(journal_state):
+    return os.path.join(os.path.dirname(journal_state), "maps")
 
 
 def _expand_body(start, end):
@@ -2866,6 +2882,22 @@ def make_handler(stats, cfg=None, run=None):
             # a widget touched three places. The stats object already knows every
             # key, so route straight off it; anything else (including /) serves the
             # whole payload.
+            if cfg and (m := MAP_PATH.fullmatch(self.path)):
+                try:
+                    with open(
+                        os.path.join(_map_dir(cfg.journal_state), f"{m[1]}-{m[2]}.jpg"),
+                        "rb",
+                    ) as f:
+                        body = f.read()
+                except OSError:
+                    self.send_error(404)
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", "image/jpeg")
+                self.send_header("Cache-Control", "max-age=86400")
+                self.end_headers()
+                self.wfile.write(body)
+                return
             key = self.path.strip("/")
             if key in LIVE_KEYS and cfg:
                 if time.monotonic() - _live_at.get(key, -1e9) >= LIVE_TTL.get(key, 0):

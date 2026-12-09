@@ -898,28 +898,56 @@ def map_size(tracks, long_side=1000):
     return round(long_side * ratio), long_side
 
 
+# The homepage's two themes (hosts/rpi5/network/homepage/index.html): the map
+# in page black or page white, the route in its text colour. name ->
+# (tile tint from, tile tint to, invert the tiles, page background, text).
+MONO = {
+    "black": ("#09090b", "#6a6a72", True, "#09090b", "#ededf0"),
+    "white": ("#9a9aa2", "#ffffff", False, "#ffffff", "#0d0d10"),
+}
+
+
+def tint(grey, palette):
+    """Greyscale OSM tiles -> one palette: "memos" (Memos' dark card) or a
+    MONO theme."""
+    from PIL import ImageOps  # lazy: Pillow
+
+    if palette == "memos":
+        return ImageOps.colorize(
+            ImageOps.invert(grey),
+            black=DARK_CARD,
+            white=DARK_MUTED_FG,
+            blackpoint=0,
+            whitepoint=255,
+            midpoint=150,
+        )
+    lo, hi, invert, _, _ = MONO[palette]
+    grey = ImageOps.autocontrast(grey, cutoff=1)
+    if invert:
+        return ImageOps.colorize(
+            ImageOps.invert(grey), black=lo, white=hi, midpoint=170
+        )
+    return ImageOps.colorize(grey, black=lo, white=hi, midpoint=90)
+
+
 def dark_map(w, h, padding):
-    """A staticmap.StaticMap whose OSM tiles are greyscaled, inverted and
-    tinted between Memos' card grey and muted text."""
+    """A staticmap.StaticMap whose OSM tiles are greyscaled and tinted in
+    `m.palette` ("memos" by default). The tiles are fetched once: rendering
+    again in another palette reuses them."""
     from PIL import ImageOps  # lazy: Pillow
     from staticmap import StaticMap  # lazy
 
-    class Dark(StaticMap):
-        def _draw_base_layer(self, image):
-            super()._draw_base_layer(image)
-            inverted = ImageOps.invert(ImageOps.grayscale(image))
-            image.paste(
-                ImageOps.colorize(
-                    inverted,
-                    black=DARK_CARD,
-                    white=DARK_MUTED_FG,
-                    blackpoint=0,
-                    whitepoint=255,
-                    midpoint=150,
-                )
-            )
+    class Tinted(StaticMap):
+        palette = "memos"
+        grey = None
 
-    return Dark(
+        def _draw_base_layer(self, image):
+            if self.grey is None or self.grey.size != image.size:
+                super()._draw_base_layer(image)
+                self.grey = ImageOps.grayscale(image)
+            image.paste(tint(self.grey, self.palette))
+
+    return Tinted(
         w,
         h,
         padding_x=padding,
@@ -929,25 +957,9 @@ def dark_map(w, h, padding):
     )
 
 
-def render(lines, path):
-    """Map JPEG in Memos' dark palette: OSM tiles greyscaled, inverted and
-    tinted between its card grey and muted text. `lines` = [(points, colour)]
-    (see `map_lines`), each with a background-coloured casing; start = ring
-    in its colour, end = light dot."""
+def _credit(img, fill):
     from PIL import ImageDraw, ImageFont  # lazy: Pillow
-    from staticmap import CircleMarker, Line  # lazy
 
-    m = dark_map(*map_size([pts for pts, _ in lines]), 60)
-    lines = [([(lon, lat) for lat, lon in pts], c) for pts, c in lines]
-    for ll, color in lines:
-        m.add_line(Line(ll, DARK_BG, 11))
-        m.add_line(Line(ll, color, 6))
-    for ll, color in lines:  # markers above every line
-        m.add_marker(CircleMarker(ll[0], color, 18))
-        m.add_marker(CircleMarker(ll[0], DARK_CARD, 9))
-        m.add_marker(CircleMarker(ll[-1], DARK_BG, 20))
-        m.add_marker(CircleMarker(ll[-1], DARK_FG, 13))
-    img = m.render().convert("RGB")
     draw = ImageDraw.Draw(img)
     try:
         font = ImageFont.load_default(size=13)
@@ -959,10 +971,87 @@ def render(lines, path):
         (img.width - (x1 - x0) - 8, img.height - (y1 - y0) - 8),
         note,
         font=font,
-        fill="#6b7076",
+        fill=fill,
     )
-    # JPEG: a city map was 1.1 MB as PNG, 410 KB as JPEG (Oct 12).
-    img.save(path, "JPEG", quality=85, optimize=True)
+
+
+def mono_path(path, theme):
+    """Where `render` puts the homepage copy of the map at `path`."""
+    return f"{path.removesuffix('.jpg')}-{theme}.jpg"
+
+
+def map_dir(state_path):
+    """Where the homepage's map copies live: `maps/` beside the state file,
+    read by homepage-stats (`/yesterday-map/<day>-<theme>.jpg`)."""
+    return os.path.join(os.path.dirname(state_path), "maps")
+
+
+MAPS_KEPT = 7
+
+
+def keep_mono_maps(cfg, path, key):
+    """Copy `render`'s black and white maps of day `key` into `map_dir`, keeping
+    the last MAPS_KEPT days. A test renderer writes none: nothing to copy."""
+    if not cfg.state_path or cfg.dry_run:
+        return
+    out = map_dir(cfg.state_path)
+    for theme in MONO:
+        src = mono_path(path, theme)
+        if not os.path.exists(src):
+            continue
+        os.makedirs(out, exist_ok=True)
+        with (
+            open(src, "rb") as f,
+            open(os.path.join(out, f"{key}-{theme}.jpg"), "wb") as g,
+        ):
+            g.write(f.read())
+    if os.path.isdir(out):
+        days = sorted(
+            {n[:10] for n in os.listdir(out) if re.match(r"\d{4}-\d\d-\d\d-", n)}
+        )
+        for n in os.listdir(out):
+            if n[:10] in days[:-MAPS_KEPT]:
+                os.remove(os.path.join(out, n))
+
+
+def render(lines, path):
+    """Map JPEG in Memos' dark palette: OSM tiles greyscaled, inverted and
+    tinted between its card grey and muted text. `lines` = [(points, colour)]
+    (see `map_lines`), each with a background-coloured casing; start = ring
+    in its colour, end = light dot. Also writes the homepage's black and white
+    copies beside it (`mono_path`), route and markers in the page's text
+    colour, from the same tiles."""
+    from staticmap import CircleMarker, Line  # lazy
+
+    m = dark_map(*map_size([pts for pts, _ in lines]), 60)
+    lines = [([(lon, lat) for lat, lon in pts], c) for pts, c in lines]
+    themes = [("memos", path, DARK_BG, None, DARK_CARD, DARK_FG, "#6b7076")]
+    themes += [
+        (
+            name,
+            mono_path(path, name),
+            bg,
+            fg,
+            bg,
+            fg,
+            "#6a6a72" if name == "black" else "#9a9aa2",
+        )
+        for name, (_, _, _, bg, fg) in MONO.items()
+    ]
+    for palette, out, casing, route, hole, dot, credit in themes:
+        m.palette, m.lines, m.markers = palette, [], []
+        for ll, color in lines:
+            m.add_line(Line(ll, casing, 11))
+            m.add_line(Line(ll, route or color, 6))
+        for ll, color in lines:  # markers above every line
+            m.add_marker(CircleMarker(ll[0], route or color, 18))
+            m.add_marker(CircleMarker(ll[0], hole, 9))
+            m.add_marker(CircleMarker(ll[-1], casing, 20))
+            m.add_marker(CircleMarker(ll[-1], dot, 13))
+        img = m.render().convert("RGB")
+        _credit(img, credit)
+        # JPEG: a city map was 1.1 MB as PNG, 410 KB as JPEG (Oct 12).
+        img.save(out, "JPEG", quality=85, optimize=True)
 
 
 PASS_W, PASS_MAP_H, PASS_TICKET_H = 1000, 420, 350
@@ -2041,6 +2130,7 @@ def journal_day(
     if lines:
         png_path = f"{tmpdir}/day-{key}.jpg"
         render_fn(lines, png_path)
+        keep_mono_maps(cfg, png_path, key)
         with open(png_path, "rb") as f:
             data = f.read()
         files.append(

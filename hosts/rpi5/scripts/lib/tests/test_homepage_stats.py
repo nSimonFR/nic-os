@@ -1852,6 +1852,7 @@ JOURNAL_ENTRY = (
     "### 🎵 Musique - 40 titres · 2 h 15\n\n"
     "- **Band One** · Song A (2), Song B · 🔥 4ᵉ jour d'affilée\n- **Band Two** · Song C\n\n"
     "### 🎮 Jeux - 1 h 05\n\n- **Some Game** · 20:00-21:05 · 1 h 05 · 🔥 2ᵉ jour d'affilée\n\n"
+    "[Voir la journée dans Dawarich](https://maps.example/map/v2?date=2026-03-02)\n\n"
     "### 🏠 Maison - ⚡ 4,1 kWh\n\n- 🔥 **Chauffage**: 2,3 kWh · Sdb 2,3\n"
 )
 
@@ -1873,7 +1874,8 @@ def test_yesterday_reads_the_last_entry_s_summary_facts_and_streaks(tmp_path):
         # Déplacements (every trip) wins over Vélo.
         {"kind": "km", "value": "14,2 km", "label": "3 trajets"},
         {"kind": "music", "value": "2 h 15", "label": "40 titres"},
-        {"kind": "games", "value": "1 h 05", "label": "Some Game"},
+        # The total over the day's games, not the top one.
+        {"kind": "games", "value": "1 h 05", "label": "1 jeu"},
         {"kind": "photos", "value": "12", "label": "photos"},
     ]
     # The heating line carries a 🔥 too, but it is not a streak.
@@ -1882,6 +1884,39 @@ def test_yesterday_reads_the_last_entry_s_summary_facts_and_streaks(tmp_path):
         {"subject": "Band One", "text": "4ᵉ jour d'affilée"},
         {"subject": "Some Game", "text": "2ᵉ jour d'affilée"},
     ]
+
+
+def test_yesterday_offers_the_day_s_map_and_serves_it(tmp_path):
+    (tmp_path / "days.json").write_text(
+        json.dumps({"2026-03-02": {"memo": "m", "text": JOURNAL_ENTRY}})
+    )
+    cfg = hs.Config(journal_state=str(tmp_path / "days.json"))
+    got = hs.fetch_yesterday(cfg, None)
+    assert (got["map"], got["dawarich"]) == (
+        False,
+        "https://maps.example/map/v2?date=2026-03-02",
+    )
+    (tmp_path / "maps").mkdir()
+    for theme in ("black", "white"):
+        (tmp_path / "maps" / f"2026-03-02-{theme}.jpg").write_bytes(theme.encode())
+    assert hs.fetch_yesterday(cfg, None)["map"] is True
+
+    handler = hs.make_handler(hs.Stats(), cfg, None)
+
+    def get(path):
+        h = handler.__new__(handler)
+        h.path, h.wfile, sent = path, io.BytesIO(), []
+        h.send_response = h.send_error = lambda code, *a: sent.append(code)
+        h.send_header = lambda *a: None
+        h.end_headers = lambda: None
+        h.do_GET()
+        return sent[0], h.wfile.getvalue()
+
+    assert get("/yesterday-map/2026-03-02-white.jpg") == (200, b"white")
+    assert get("/yesterday-map/2026-03-01-white.jpg")[0] == 404
+    # Anything else is a stats key: no way out of maps/.
+    assert get("/yesterday-map/../days.json")[0] == 200
+    assert b"2026-03-02" not in get("/yesterday-map/../days.json")[1]
 
 
 def test_yesterday_prefers_the_stored_summary_and_survives_an_empty_journal(tmp_path):
