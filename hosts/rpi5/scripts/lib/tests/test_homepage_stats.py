@@ -523,7 +523,6 @@ def test_gramps_web_with_no_trees_reports_zero():
 
 
 def test_openknowledge_counts_markdown_outside_dot_dirs_and_assets(tmp_path):
-    import os
 
     old = time.time() - 30 * 86400
     (tmp_path / "Cuisine").mkdir()
@@ -2038,18 +2037,33 @@ def week_cfg(tmp_path):
 
 
 def test_week_totals_per_day_and_ranks_artists_and_games(tmp_path):
-    now = datetime.datetime(2030, 1, 10, 18, 0, tzinfo=zoneinfo.ZoneInfo("Europe/Paris"))
+    now = datetime.datetime(
+        2030, 1, 10, 18, 0, tzinfo=zoneinfo.ZoneInfo("Europe/Paris")
+    )
     row = lambda kind, name, ext, day, plays, minutes, cover="": {  # noqa: E731
-        "kind": kind, "name": name, "ext": ext, "cover": cover, "url": "",
-        "day": day, "plays": plays, "minutes": minutes,
+        "kind": kind,
+        "name": name,
+        "ext": ext,
+        "cover": cover,
+        "url": "",
+        "day": day,
+        "plays": plays,
+        "minutes": minutes,
     }
     rows = [
         row("music", "Song 1", "t1", "2030-01-10", 3, 12, "https://img/1"),
         row("music", "Song 3", "t3", "2030-01-04", 2, 8, "https://img/3"),
         row("music", "Song 2", "t2", "2030-01-09", 4, 14),
         row("music", "Old", "t1", "2030-01-03", 9, 30),  # outside the 7 days
-        row("video-game", "Game A", "", "2030-01-09", 2, 90,
-            "https://images.igdb.com/igdb/image/upload/t_original/ab1.jpg"),
+        row(
+            "video-game",
+            "Game A",
+            "",
+            "2030-01-09",
+            2,
+            90,
+            "https://images.igdb.com/igdb/image/upload/t_original/ab1.jpg",
+        ),
         row("video-game", "Game B", "", "2030-01-10", 1, 120),
     ]
     run = FakeRun([("video-game", json.dumps(rows))])
@@ -2058,11 +2072,17 @@ def test_week_totals_per_day_and_ranks_artists_and_games(tmp_path):
     m = got["music"]
     assert m["minutes"] == [8, 0, 0, 0, 0, 14, 12] and m["total"] == 34
     # Band One gathers t1 and t3 under its first artist; the cover is its most played track's.
-    assert [(a["name"], a["plays"]) for a in m["top"]] == [("Band One", 5), ("Band Two", 4)]
+    assert [(a["name"], a["plays"]) for a in m["top"]] == [
+        ("Band One", 5),
+        ("Band Two", 4),
+    ]
     assert m["top"][0]["cover"] == "https://img/1"
     g = got["games"]
     assert g["total"] == 210 and g["count"] == 2
-    assert [x["name"] for x in g["top"]] == ["Game B", "Game A"]  # ranked by time played
+    assert [x["name"] for x in g["top"]] == [
+        "Game B",
+        "Game A",
+    ]  # ranked by time played
     assert g["top"][1]["cover"].endswith("/t_thumb_2x/ab1.jpg")
     # The window starts at local midnight, in the page's time zone.
     cmd = next(c for c in run.commands if "ryotv2" in c)
@@ -2070,13 +2090,18 @@ def test_week_totals_per_day_and_ranks_artists_and_games(tmp_path):
 
 
 def test_week_says_a_line_is_behind_from_its_connector_unit(tmp_path):
-    now = datetime.datetime(2030, 1, 10, 18, 0, tzinfo=zoneinfo.ZoneInfo("Europe/Paris"))
+    now = datetime.datetime(
+        2030, 1, 10, 18, 0, tzinfo=zoneinfo.ZoneInfo("Europe/Paris")
+    )
     t = int(now.timestamp())
     run = FakeRun(
         [
             ("video-game", "[]"),
             # Ran fine 4 h ago: past spotify-to-ryot's 2 h pace plus slack.
-            ("spotify-to-ryot", f"Result=success\nExecMainExitTimestamp=@{t - 4 * 3600}\n"),
+            (
+                "spotify-to-ryot",
+                f"Result=success\nExecMainExitTimestamp=@{t - 4 * 3600}\n",
+            ),
             # Ran 10 min ago but failed: behind at once.
             ("steam-to-ryot", f"Result=exit-code\nExecMainExitTimestamp=@{t - 600}\n"),
         ]
@@ -2088,7 +2113,9 @@ def test_week_says_a_line_is_behind_from_its_connector_unit(tmp_path):
 
 
 def test_week_line_is_fresh_after_a_recent_successful_run(tmp_path):
-    now = datetime.datetime(2030, 1, 10, 18, 0, tzinfo=zoneinfo.ZoneInfo("Europe/Paris"))
+    now = datetime.datetime(
+        2030, 1, 10, 18, 0, tzinfo=zoneinfo.ZoneInfo("Europe/Paris")
+    )
     t = int(now.timestamp())
     run = FakeRun(
         [
@@ -2103,7 +2130,9 @@ def test_week_line_is_fresh_after_a_recent_successful_run(tmp_path):
 
 def test_live_keys_are_refetched_at_most_once_per_ttl(monkeypatch):
     calls = []
-    monkeypatch.setattr(hs, "run_fetcher", lambda cfg, run, stats, key: calls.append(key))
+    monkeypatch.setattr(
+        hs, "run_fetcher", lambda cfg, run, stats, key: calls.append(key)
+    )
     monkeypatch.setattr(hs, "_live_at", {})
     clock = [1000.0]
     monkeypatch.setattr(hs.time, "monotonic", lambda: clock[0])
@@ -2118,7 +2147,8 @@ def test_live_keys_are_refetched_at_most_once_per_ttl(monkeypatch):
         h.end_headers = lambda: None
         h.do_GET()
 
-    get("/week"); get("/week")
+    get("/week")
+    get("/week")
     clock[0] += hs.LIVE_TTL["week"]
     get("/week")
     assert calls == ["week", "week"]
