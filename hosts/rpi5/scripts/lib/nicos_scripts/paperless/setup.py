@@ -11,19 +11,23 @@ PAPERLESS_MAIL_FILE (agenix: the senders are personal), JSON:
 Env: PAPERLESS_URL  PAPERLESS_USER  PAPERLESS_PASSWORD_FILE  PAPERLESS_MAIL_FILE
 """
 
+import base64
+import imaplib
 import json
 import os
+import re
 import sys
 
 from ..logs import logger
 from ..secrets import env_str, read_secret
 from .api import Paperless
 
-# Every rule defaults to: attachments only, title from the filename, tag the
-# mail "paperless" (a Gmail label; the rule skips mail that already has it),
-# two years back so the first pass picks up past bills.
+# Every rule defaults to: the account's all-mail folder (see all_mail_folder),
+# attachments only, title from the filename, tag the mail "paperless" (a Gmail
+# label; the rule skips mail that already has it), two years back so the first
+# pass picks up past bills.
+FALLBACK_FOLDER = "INBOX"
 RULE_DEFAULTS = {
-    "folder": "[Gmail]/All Mail",
     "maximum_age": 730,
     "action": 5,  # TAG
     "action_parameter": "paperless",
@@ -64,6 +68,45 @@ def ai_workflow():
     }
 
 
+LIST_LINE = re.compile(rb'\((?P<flags>[^)]*)\) (?:"[^"]*"|NIL) (?P<name>.+)$')
+
+
+def all_mail_folder(acc):
+    """The folder flagged \\All (RFC 6154): Gmail localises its name ("[Gmail]/All
+    Mail", "[Gmail]/Tous les messages"…). INBOX when the server has none."""
+    imap = imaplib.IMAP4_SSL(acc["imap_server"], int(acc.get("imap_port", 993)))
+    try:
+        imap.login(acc["username"], acc["password"])
+        _typ, lines = imap.list()
+    finally:
+        try:
+            imap.logout()
+        except Exception:  # noqa: BLE001
+            pass
+    return parse_all_folder(lines or [])
+
+
+def parse_all_folder(lines):
+    for line in lines:
+        m = LIST_LINE.match(line if isinstance(line, bytes) else line.encode())
+        if m and b"\\all" in m["flags"].lower().split():
+            name = m["name"].decode()
+            return utf7_decode(name[1:-1] if name.startswith('"') else name)
+    return FALLBACK_FOLDER
+
+
+def utf7_decode(name):
+    """IMAP's modified UTF-7 (RFC 3501): `&AOk-` is "é", `&-` is "&"."""
+
+    def chunk(m):
+        b64 = m[1].replace(",", "/")
+        if not b64:
+            return "&"
+        return base64.b64decode(b64 + "=" * (-len(b64) % 4)).decode("utf-16-be")
+
+    return re.sub(r"&([A-Za-z0-9+,]*)-", chunk, name)
+
+
 def upsert(client, path, existing, payload, log):
     name = payload["name"]
     if name in existing:
@@ -75,19 +118,29 @@ def upsert(client, path, existing, payload, log):
     return obj["id"]
 
 
-def reconcile(client, mail, log):
+def reconcile(client, mail, log, find_folder=all_mail_folder):
     accounts = client.by_name("/api/mail_accounts/")
-    account_ids = {}
+    account_ids, folders = {}, {}
+    rules_spec = mail.get("rules", [])
     for acc in mail.get("accounts", []):
         acc = dict(acc)
         acc["password"] = read_secret(acc.pop("password_file"))
         account_ids[acc["name"]] = upsert(
             client, "/api/mail_accounts/", accounts, acc, log
         )
+        if any(r["account"] == acc["name"] and "folder" not in r for r in rules_spec):
+            try:
+                folders[acc["name"]] = find_folder(acc)
+            except Exception as e:  # noqa: BLE001 - a rule on INBOX beats no rule
+                log(
+                    f"{acc['name']}: folder lookup failed ({e}), using {FALLBACK_FOLDER}"
+                )
+                folders[acc["name"]] = FALLBACK_FOLDER
 
     rules = client.by_name("/api/mail_rules/")
-    for i, rule in enumerate(mail.get("rules", [])):
-        payload = {**RULE_DEFAULTS, "order": i, **rule}
+    for i, rule in enumerate(rules_spec):
+        folder = folders.get(rule["account"], FALLBACK_FOLDER)
+        payload = {**RULE_DEFAULTS, "folder": folder, "order": i, **rule}
         payload["account"] = account_ids[payload["account"]]
         upsert(client, "/api/mail_rules/", rules, payload, log)
 

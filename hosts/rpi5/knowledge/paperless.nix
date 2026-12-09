@@ -40,6 +40,11 @@ let
   mediaDir = "${root}/media";
   consumeDir = "${root}/consume";
   originalsDir = "${mediaDir}/documents/originals";
+  # Uploads and mail attachments wait here for the worker. Not /tmp: each unit
+  # has its own PrivateTmp, and the stack's is wiped when it sleeps.
+  scratchDir = "/var/lib/paperless/scratch";
+
+  papraIngestion = "/mnt/data/papra/ingestion";
 
   ncUser = "nsimon";
   ncFiles = "/mnt/data/nextcloud/data/${ncUser}/files";
@@ -144,6 +149,11 @@ in
       # Shared Redis; db 4 (sure 2, dawarich 3, gramps-web 6, reactive-resume 7).
       PAPERLESS_REDIS = "redis://${redisHost}:${toString redisPort}/4";
 
+      PAPERLESS_SCRATCH_DIR = scratchDir;
+      # v3 only warns on a known checksum: the Gmail backfill, a re-dropped
+      # inbox file or a retried upload would all file the same bill twice.
+      PAPERLESS_CONSUMER_DELETE_DUPLICATES = true;
+
       PAPERLESS_OCR_LANGUAGE = "fra+eng";
       # One of everything: the Pi has 3.9 GB and OCR is the peak.
       PAPERLESS_TASK_WORKERS = 1;
@@ -230,13 +240,16 @@ in
         };
       };
 
-      # ── One-way Papra import; a no-op once papra's DB is deleted ───────────
+      # ── One-way Papra import, rerun hourly until Paperless confirms every
+      # document; then the `complete` file (or deleting papra's DB) stops it.
       paperless-import-papra = {
         description = "Import the Papra archive into Paperless";
-        wantedBy = [ "multi-user.target" ];
         after = [ "paperless-setup.service" ];
         wants = [ "paperless-setup.service" ];
-        unitConfig.ConditionPathExists = "/var/lib/papra/db.sqlite";
+        unitConfig.ConditionPathExists = [
+          "/var/lib/papra/db.sqlite"
+          "!/var/lib/paperless-import-papra/complete"
+        ];
         environment = apiEnv // {
           PAPRA_DB = "/var/lib/papra/db.sqlite";
           PAPRA_DOCUMENTS_ROOT = "/mnt/data/papra/documents";
@@ -244,9 +257,19 @@ in
           PAPERLESS_IMPORT_STATE = "/var/lib/paperless-import-papra/imported.json";
           PAPERLESS_IMPORT_APPLY = "1";
         };
+        # Files Papra had not ingested yet (it only did so while awake): the
+        # feeders already marked them sent, so hand them to Paperless directly.
+        preStart = ''
+          if [ -d ${papraIngestion} ]; then
+            find ${papraIngestion} -mindepth 2 -maxdepth 2 -type f ! -name '.*' -print0 |
+              while IFS= read -r -d "" f; do
+                chown paperless:paperless "$f"
+                mv -n "$f" ${consumeDir}/ && echo "moved ''${f##*/} to the consume folder"
+              done
+          fi
+        '';
         serviceConfig = {
           Type = "oneshot";
-          RemainAfterExit = true;
           User = "root";
           StateDirectory = "paperless-import-papra";
           ExecStartPre = wake;
@@ -357,6 +380,14 @@ in
         Persistent = true;
       };
     };
+    paperless-import-papra = {
+      description = "Run and check the Papra import";
+      wantedBy = [ "timers.target" ];
+      timerConfig = {
+        OnBootSec = "5min";
+        OnUnitActiveSec = "1h";
+      };
+    };
     paperless-inbox-watch = {
       description = "Poll the Nextcloud inbox folders";
       wantedBy = [ "timers.target" ];
@@ -384,6 +415,11 @@ in
 
   systemd.tmpfiles.settings."10-paperless-root" = {
     "${root}".d = {
+      user = "paperless";
+      group = "paperless";
+      mode = "0750";
+    };
+    "${scratchDir}".d = {
       user = "paperless";
       group = "paperless";
       mode = "0750";
