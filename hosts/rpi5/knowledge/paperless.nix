@@ -225,6 +225,7 @@ in
           RuntimeDirectory = "paperless-sso";
           RuntimeDirectoryMode = "0700";
           ExecStartPre = [ "+${lib.getExe ssoEnv}" ];
+          ExecStartPost = [ "+${pkgs.systemd}/bin/systemctl start --no-block paperless-setup.service" ];
           EnvironmentFile = [ "-${ssoEnvFile}" ];
         };
       };
@@ -238,21 +239,22 @@ in
       paperless-proxy.serviceConfig.TimeoutStartSec = "11min";
 
       # ── DB-only config: mail accounts, mail rules, AI workflow ─────────────
+      # Runs on every wake (paperless-web's ExecStartPost below), never at
+      # boot or on a switch: a oneshot in multi-user.target that waits for a
+      # broken Paperless held the whole activation (and every later deploy).
       paperless-setup = {
         description = "Reconcile Paperless mail rules and workflows";
-        wantedBy = [ "multi-user.target" ];
         after = [ "paperless-proxy.socket" ];
         requires = [ "paperless-proxy.socket" ];
-        restartTriggers = [ config.age.secrets.paperless-mail.file ];
         environment = apiEnv // {
           PAPERLESS_MAIL_FILE = config.age.secrets.paperless-mail.path;
         };
         serviceConfig = {
           Type = "oneshot";
-          RemainAfterExit = true;
           User = "root";
           ExecStartPre = wake;
           ExecStart = "${pkgs.nicos-scripts}/bin/paperless-setup";
+          TimeoutStartSec = "20min";
         };
       };
 
