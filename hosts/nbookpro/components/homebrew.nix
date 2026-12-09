@@ -47,6 +47,7 @@ in
 
     casks = [
       "bitwarden"
+      "blackhole-2ch" # virtual output for meet-headset
       "claude"
       "cmux"
       "grok-build-app"
