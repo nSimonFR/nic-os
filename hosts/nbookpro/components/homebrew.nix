@@ -6,6 +6,13 @@
 }:
 let
   cfg = config.homebrew;
+  # Pkg casks whose installer needs sudo, skipped by activation (brew.env).
+  skippedCasks = [ "nextcloud" ];
+  maxRemovals = 3;
+  brewCleanup = pkgs.writeShellApplication {
+    name = "brew-cleanup";
+    text = builtins.readFile ../scripts/brew-cleanup.sh;
+  };
 in
 {
   homebrew = {
@@ -77,10 +84,10 @@ in
       "sikarugir"
       "slack"
       "steam"
-      "t3-code"
       "spotify"
       "telegram"
-      "thaw"
+      # Beta channel: a 3.0 layout is ignored by the stable 2.x app.
+      "thaw@beta"
       "transmission"
       "warp"
       "webtorrent"
@@ -98,16 +105,52 @@ in
     };
   };
 
-  # Replaces onActivation.cleanup = "zap"; same content as nix-darwin's Brewfile,
-  # so the same store path. Non-fatal: cleanup errors on a keg whose tap dropped
-  # its formula (dbt-postgres), and `set -e` then aborted the whole deploy.
+  # Replaces onActivation.cleanup: uninstalls what the Brewfile no longer lists, without
+  # --zap (zap trashes app data; a hand-installed app vanished with it on the next deploy).
+  # More than `maxRemovals` items means a broken Brewfile or an unlisted app, not a
+  # cleanup: it removes nothing and says so. Non-fatal: an error here aborted deploys.
   system.activationScripts.homebrew.text = lib.mkAfter ''
     if [ -f "${cfg.prefix}/bin/brew" ]; then
       PATH="${cfg.prefix}/bin:$PATH" \
       sudo --preserve-env=PATH --user=${lib.escapeShellArg cfg.user} --set-home \
-        env HOMEBREW_NO_AUTO_UPDATE=1 \
-        brew bundle cleanup --file='${pkgs.writeText "Brewfile" cfg.brewfile}' --force --zap \
-        || echo "warning: brew bundle cleanup failed; nothing was removed" >&2
+        ${lib.getExe brewCleanup} '${pkgs.writeText "Brewfile" cfg.brewfile}' ${toString maxRemovals} \
+        || echo "warning: brew cleanup failed; nothing was removed" >&2
     fi
   '';
+
+  # Homebrew 6 refuses to load formulae/casks from non-official taps unless they
+  # are trusted (HOMEBREW_REQUIRE_TAP_TRUST). We deliberately use several third-party
+  # taps (dbt-labs, jorgelbg, jundot, rhettbull, auth0, sikarugir, …), so the
+  # `darwin-rebuild` `brew bundle` step fails on them. Disable the requirement
+  # system-wide via Homebrew's env file — read from /etc (which is set up before the
+  # bundle runs) on every brew invocation, independent of HOME/XDG.
+  # Also skips Mac App Store apps in `brew bundle`: its `mas upgrade` hangs the
+  # deploy; macOS updates them itself. Same for pkg casks (skippedCasks): their
+  # installer needs sudo, which activation cannot answer (deploy #158).
+  # `brew-install-skipped` installs both; they self-update.
+  environment.etc."homebrew/brew.env".text = ''
+    HOMEBREW_NO_REQUIRE_TAP_TRUST=1
+    HOMEBREW_BUNDLE_CASK_SKIP=${lib.concatStringsSep " " skippedCasks}
+    HOMEBREW_BUNDLE_MAS_SKIP=${lib.concatMapStringsSep " " toString (lib.attrValues cfg.masApps)}
+  '';
+
+  # Run once, in a terminal, on a new Mac (after signing in to the App Store).
+  environment.systemPackages = [
+    pkgs.mas
+    (pkgs.writeShellApplication {
+      name = "brew-install-skipped";
+      runtimeInputs = [ pkgs.mas ];
+      text = ''
+        brew=${cfg.prefix}/bin/brew
+        ids=(${lib.concatMapStringsSep " " toString (lib.attrValues cfg.masApps)})
+        casks=(${lib.concatStringsSep " " skippedCasks})
+        for id in "''${ids[@]}"; do
+          mas list | grep -q "^$id " || mas install "$id" || echo "mas install $id failed (signed in to the App Store?)" >&2
+        done
+        for c in "''${casks[@]}"; do
+          "$brew" list --cask "$c" >/dev/null 2>&1 || "$brew" install --cask "$c"
+        done
+      '';
+    })
+  ];
 }
