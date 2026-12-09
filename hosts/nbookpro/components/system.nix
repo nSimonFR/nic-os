@@ -19,7 +19,23 @@
   keyboard = {
     enableKeyMapping = true;
     remapCapsLockToEscape = true;
-    nonUS.remapTilde = true;
+    # AZERTY keyboard and French layout, letters typed where QWERTY has them:
+    # A↔Q, Z↔W, M↔(key right of L). Every other key keeps its AZERTY symbol.
+    userKeyMapping =
+      let
+        key = usage: 30064771072 + usage; # 0x700000000 + HID usage
+        swap = a: b: [
+          {
+            HIDKeyboardModifierMappingSrc = key a;
+            HIDKeyboardModifierMappingDst = key b;
+          }
+          {
+            HIDKeyboardModifierMappingSrc = key b;
+            HIDKeyboardModifierMappingDst = key a;
+          }
+        ];
+      in
+      swap 4 20 ++ swap 29 26 ++ swap 16 51;
   };
 
   defaults = {
