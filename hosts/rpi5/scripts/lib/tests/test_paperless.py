@@ -197,7 +197,8 @@ def test_live_documents_are_uploaded_with_their_tags_type_and_date(tmp_path):
     types = client.by_name("/api/document_types/")
     undated = client.by_name("/api/storage_paths/")["Sans année"]
     assert tags["Facture"]["matching_algorithm"] == 6
-    assert undated["path"] == "{{ document_type }}/{{ title }}"
+    assert undated["path"] == import_papra.UNDATED_FORMAT
+    assert undated["path"].endswith("{% endif %}/{{ title }}")
     by_name = {u[0]: dict(u[2]) for u in client.uploads}
     assert sorted(by_name) == ["bill__1.pdf", "passport.pdf"]  # d3 is deleted
     bill = by_name["bill__1.pdf"]
