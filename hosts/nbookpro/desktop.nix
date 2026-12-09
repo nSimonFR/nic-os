@@ -60,7 +60,11 @@ let
 in
 {
   home.packages = [
-    (withCfg "mac-desktop-setup")
+    # Runs the launchd job, never the script itself: apps opened from a T3 agent's
+    # shell are SIGKILLed by T3 later (seen 09/12, "sent by T3 Code").
+    (pkgs.writeShellScriptBin "mac-desktop-setup" ''
+      exec launchctl kickstart "gui/$(id -u)/org.nix-community.home.desktop-setup"
+    '')
     (withCfg "mac-doctor")
     # Run on both Macs and diff: every line copied or dropped on purpose.
     (pkgs.writeShellScriptBin "mac-app-inventory" ''
