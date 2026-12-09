@@ -10,6 +10,7 @@
     ./flatpak.nix
     ./ge-proton-update.nix
     ./per-user-saves.nix
+    ./retroarch-single-instance.nix
     ./wifivault.nix
   ];
 
