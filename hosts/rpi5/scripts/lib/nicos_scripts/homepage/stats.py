@@ -146,6 +146,7 @@ class Config:
     sqlite: str = "sqlite3"
     psql: str = "psql"
     runuser: str = "runuser"
+    systemctl: str = "systemctl"
 
     env_file: str = "/run/homepage-stats/env"
 
@@ -257,6 +258,7 @@ class Config:
             sqlite=s("SQLITE_BIN", "sqlite3"),
             psql=s("PSQL_BIN", "psql"),
             runuser=s("RUNUSER_BIN", "runuser"),
+            systemctl=s("SYSTEMCTL_BIN", "systemctl"),
             env_file=s("HOMEPAGE_ENV_FILE", "/run/homepage-stats/env"),
             karakeep_db=s("KARAKEEP_DB", cls.karakeep_db),
             gramps_trees_glob=s("GRAMPS_TREES_GLOB", cls.gramps_trees_glob),
@@ -342,6 +344,7 @@ class Stats:
         "yesterday",
         "agenda",
         "listening",
+        "week",
     )
 
     def __init__(self):
@@ -2291,12 +2294,137 @@ def fetch_hermes(cfg, run):
     }
 
 
+# ── the "Écoute" and "Jeux" lines at the bottom of the page ──────────────────
+
+# Every Spotify play and game session of the window, one row per track or game
+# and day. Music minutes are the track's length; a game's are the session's
+# `timeSpent`. Sessions logged without hours (steam-to-ryot's UNTIMED_ON,
+# `startedOn` set) keep their day but not their time, as in journal-daily.
+WEEK_SQL = """
+WITH ev AS (
+  SELECT e.entity_schema_slug AS kind, e.name, coalesce(e.external_id, '') AS ext,
+         coalesce(e.properties->'images'->1->>'url', e.properties->'images'->0->>'url', '') AS cover,
+         coalesce(e.properties->>'sourceUrl', '') AS url,
+         to_char(ev.occurred_at AT TIME ZONE '{tz}', 'YYYY-MM-DD') AS day,
+         CASE WHEN e.entity_schema_slug = 'music'
+                THEN coalesce((e.properties->>'duration')::numeric, 0) / 60
+              WHEN ev.properties ? 'startedOn' THEN 0
+              ELSE coalesce((ev.properties->>'timeSpent')::numeric, 0) END AS minutes
+    FROM event ev JOIN entity e ON e.id = ev.entity_id
+   WHERE ev.event_schema_slug = 'complete'
+     AND e.entity_schema_slug IN ('music', 'video-game')
+     AND ev.occurred_at >= '{start}'
+)
+SELECT coalesce(json_agg(t), '[]') FROM (
+  SELECT kind, name, ext, max(cover) AS cover, max(url) AS url, day,
+         count(*) AS plays, round(sum(minutes))::int AS minutes
+    FROM ev GROUP BY kind, name, ext, day
+) t;
+"""
+
+# Past this, a line says when its connector last ran: spotify-to-ryot runs every
+# 2 h, steam-to-ryot every 5 min. A failed last run says so at once.
+WEEK_STALE_S = {"music": 3 * 3600, "games": 3600}
+
+
+def _thumb(url):
+    """A 36 px tile's image: IGDB's 180 px crop, not the multi-MB original."""
+    return re.sub(r"/t_[a-z0-9_]+/", "/t_thumb_2x/", url) if "images.igdb.com" in url else url
+
+
+def unit_last_run(cfg, run, unit):
+    """(epoch the oneshot `unit` last finished, whether it succeeded), or (None, False).
+
+    The connectors' state files are no clock: spotify-to-ryot rewrites its cursor
+    only when there are new plays, so a quiet evening looks like a broken sync.
+    """
+    try:
+        out = run([cfg.systemctl, "show", "--timestamp=unix", "-p", "Result",
+                   "-p", "ExecMainExitTimestamp", unit])
+    except Exception:  # noqa: BLE001 — no systemd (tests, a dev box): unknown
+        return None, False
+    props = dict(l.split("=", 1) for l in out.splitlines() if "=" in l)
+    at = props.get("ExecMainExitTimestamp", "").lstrip("@")
+    return (int(at) if at.isdigit() else None), props.get("Result") == "success"
+
+
+def fetch_week(cfg, run, now=None, days=7, top=5):
+    """The last `days` days of listening and playing, today included.
+
+    Per line: minutes per day (oldest first), the total, and the top artists or
+    games with a cover. `synced` is when the line's connector last finished, so
+    the page can say a line is behind; `stale` is that judgement.
+    """
+    now = now or datetime.datetime.now().astimezone()
+    first = now.date() - datetime.timedelta(days=days - 1)
+    span = [(first + datetime.timedelta(days=i)).isoformat() for i in range(days)]
+    start = datetime.datetime.combine(first, datetime.time.min, tzinfo=now.tzinfo)
+    tz = getattr(now.tzinfo, "key", None) or "Europe/Paris"
+    rows = json.loads(
+        pg_superuser(cfg, run, "ryotv2", WEEK_SQL.format(tz=tz, start=start.isoformat()))
+        or "[]"
+    )
+    try:
+        with open(cfg.spotify_artists) as f:
+            artists = json.load(f)
+    except FileNotFoundError:
+        artists = {}
+
+    out = {"days": span}
+    for line, kind, state in (
+        ("music", "music", "spotify-to-ryot.service"),
+        ("games", "video-game", "steam-to-ryot.service"),
+    ):
+        per_day = dict.fromkeys(span, 0)
+        groups = {}
+        for r in rows:
+            if r["kind"] != kind or r["day"] not in per_day:
+                continue
+            per_day[r["day"]] += r["minutes"]
+            # A track counts for its first artist; a game for itself.
+            if kind == "music":
+                name = (artists.get(r["ext"]) or "").split(", ")[0] or "Artiste inconnu"
+            else:
+                name = r["name"]
+            g = groups.setdefault(
+                name, {"name": name, "plays": 0, "minutes": 0, "best": -1}
+            )
+            g["plays"] += r["plays"]
+            g["minutes"] += r["minutes"]
+            # The cover of the artist's most played track, or of the game.
+            if r["cover"] and r["plays"] > g["best"]:
+                g.update(best=r["plays"], cover=_thumb(r["cover"]), url=r["url"])
+        rank = "plays" if kind == "music" else "minutes"
+        ranked = sorted(groups.values(), key=lambda g: (-g[rank], g["name"]))
+        at, ok = unit_last_run(cfg, run, state)
+        out[line] = {
+            "minutes": [per_day[d] for d in span],
+            "total": sum(per_day.values()),
+            "plays": sum(g["plays"] for g in groups.values()),
+            "count": len(groups),
+            "top": [
+                {k: g.get(k, "") for k in ("name", "plays", "minutes", "cover", "url")}
+                for g in ranked[:top]
+            ],
+            "synced": at,
+            "stale": not ok or at is None or now.timestamp() - at > WEEK_STALE_S[line],
+        }
+    return out
+
+
 # Fetched on every request instead of daily: a cheap local read whose value
 # changes once a day at a known time (journal-daily, 08:00) — or, for blocky,
 # a counter that resets on every restart, so only a live read means anything.
-# The header band's three are minutes-fresh; agenda costs one CalDAV REPORT
-# per event calendar against always-on Nextcloud, at the page's 5 min pace.
-LIVE_KEYS = {"memos", "blocky", "yesterday", "agenda", "listening"}
+# The header band's three and the week lines are minutes-fresh; LIVE_TTL caps
+# how often each is refetched, since agenda costs one CalDAV REPORT per event
+# calendar against always-on Nextcloud.
+LIVE_KEYS = {"memos", "blocky", "yesterday", "agenda", "listening", "week"}
+
+# A live key is refetched on request at most this often (seconds), so several
+# open tabs or a reload do not each send a CalDAV REPORT or a Postgres query.
+# The page polls every 5 min and again when it comes back to the foreground.
+LIVE_TTL = {"agenda": 300, "week": 120, "listening": 60, "yesterday": 300}
+_live_at = {}
 
 FETCHERS = {
     "sure": fetch_sure,
@@ -2329,6 +2457,7 @@ FETCHERS = {
     "yesterday": fetch_yesterday,
     "agenda": fetch_agenda,
     "listening": fetch_listening,
+    "week": fetch_week,
 }
 
 # NOTE: every published key must have a fetcher and vice versa. The two used to be
@@ -2467,7 +2596,9 @@ def make_handler(stats, cfg=None, run=None):
             # whole payload.
             key = self.path.strip("/")
             if key in LIVE_KEYS and cfg:
-                run_fetcher(cfg, run, stats, key)
+                if time.monotonic() - _live_at.get(key, -1e9) >= LIVE_TTL.get(key, 0):
+                    run_fetcher(cfg, run, stats, key)
+                    _live_at[key] = time.monotonic()
             data = stats.get(key) if key in stats else stats.snapshot()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")

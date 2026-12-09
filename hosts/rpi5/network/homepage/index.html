@@ -240,6 +240,32 @@ a.row:hover .name::after, a.row:focus-visible .name::after { opacity: 1; }
 .finding #groups section:not(:has(.match)) h2 { opacity: .25; }
 @media (prefers-color-scheme: light) { .results { box-shadow: 0 18px 48px rgba(0, 0, 0, .12); } }
 @media (max-width: 640px) { .finding #groups .row:not(.match) { display: none; } .finding #groups section:not(:has(.match)) { display: none; } }
+/* Écoute and Jeux: two table-like lines under the services, a rolling 7 days
+   ending today. Name and dates, total and a bar per day, then the top five. */
+#week { margin-top: 8px; border-bottom: 1px solid var(--line); }
+#week[hidden] { display: none; }
+.wk { display: grid; grid-template-columns: 200px 250px minmax(0, 1fr); gap: 40px; align-items: center; padding: 16px 0; border-top: 1px solid var(--line); }
+.wk[hidden] { display: none; }
+.wk h2 { margin: 0; font-size: 17px; }
+.wk .range { display: block; margin-top: 3px; font-size: 12px; line-height: 1.35; color: var(--muted); }
+.wk .late { display: block; margin-top: 2px; font-size: 12px; color: var(--faint); }
+.wk .sum { display: flex; align-items: center; gap: 24px; }
+.wk .sum b { display: block; font-size: 16px; font-weight: 550; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wk .sum span { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.bars { display: grid; grid-template-columns: repeat(7, 11px); column-gap: 5px; align-items: end; }
+.bars i { display: block; width: 7px; justify-self: center; border-radius: 2px; background: var(--muted); opacity: .5; }
+.bars i.today { background: var(--text); opacity: .9; }
+.bars small { font-size: 10px; color: var(--faint); text-align: center; line-height: 1; margin-top: 4px; }
+.bars small.today { color: var(--text); }
+.tops { display: flex; gap: 28px; min-width: 0; overflow: hidden; }
+.top[hidden] { display: none; }
+.top { display: flex; align-items: center; gap: 10px; min-width: 0; flex: none; }
+.top .cover { width: 36px; height: 36px; flex: none; }
+.top b { display: block; font-size: 13px; font-weight: 550; white-space: nowrap; max-width: 15ch; overflow: hidden; text-overflow: ellipsis; }
+.top span { display: block; font-size: 12px; color: var(--muted); white-space: nowrap; }
+a.top:hover b, a.top:focus-visible b { text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 3px; outline: none; }
+@media (max-width: 1179px) { .wk { grid-template-columns: 160px minmax(0, 1fr); } .tops { grid-column: 1 / -1; } }
+@media (max-width: 640px) { .wk { grid-template-columns: minmax(0, 1fr); gap: 14px; } .tops { flex-wrap: wrap; gap: 14px 20px; } .top { width: calc(50% - 10px); } }
 </style>
 </head>
 <body>
@@ -261,6 +287,10 @@ a.row:hover .name::after, a.row:focus-visible .name::after { opacity: 1; }
   <div class="col" id="listening" hidden></div>
 </div>
 <div id="groups"></div>
+<div id="week" role="region" aria-label="Écoute et jeux" hidden>
+  <div class="wk" id="wk-music" hidden></div>
+  <div class="wk" id="wk-games" hidden></div>
+</div>
 </main>
 <script type="application/json" id="config">@CONFIG@</script>
 <script>
@@ -693,14 +723,77 @@ function renderBand() {
   renderYesterday(band.yesterday, now);
   renderAgenda(band.agenda, now);
   renderListening(band.listening, now);
+  renderWeek();
   const on = ["yesterday", "agenda", "listening"].some((k) => !document.getElementById(k).hidden);
   document.getElementById("today").classList.toggle("on", on);
 }
+let lastLive = 0;
 async function refreshBand() {
-  await Promise.all(["yesterday", "agenda", "listening"].map(async (key) => {
+  lastLive = Date.now();
+  await Promise.all(["yesterday", "agenda", "listening", "week"].map(async (key) => {
     try { band[key] = await getJSON("stats/" + key); } catch (e) { /* keep */ }
   }));
   renderBand();
+}
+
+// ── Écoute and Jeux, the last 7 days ─────────────────────────────────────────
+const dayLetter = new Intl.DateTimeFormat("fr", { weekday: "narrow" });
+const dayMonth = new Intl.DateTimeFormat("fr", { day: "numeric", month: "short" });
+function renderWeekLine(id, title, source, d, days, unit) {
+  const line = document.getElementById(id);
+  if (!d || !d.top || !d.top.length) return (line.hidden = true);
+  const first = parseDay(days[0]), last = parseDay(days[days.length - 1]);
+  const head = el("div");
+  head.append(el("h2", null, title),
+    el("span", "range", source), el("span", "range", `${dayMonth.format(first)} → aujourd'hui`));
+  if (d.stale && d.synced) {
+    const at = new Date(d.synced * 1000);
+    head.append(el("span", "late", `synchro ${daysFrom(at, new Date()) ? shortDay.format(at) + " " : ""}${hm(at)}`));
+  }
+  head.title = d.synced ? `${source}, synchronisé à ${hm(new Date(d.synced * 1000))}` : source;
+  const sum = el("div", "sum");
+  const tot = el("div");
+  tot.append(el("b", null, span(d.total * 6e4)), el("span", null, unit(d)));
+  const bars = el("div", "bars");
+  const max = Math.max(1, ...d.minutes);
+  d.minutes.forEach((m, i) => {
+    const b = el("i", i === days.length - 1 ? "today" : null);
+    b.style.height = `${Math.max(2, Math.round(m / max * 32))}px`;
+    b.title = `${shortDay.format(parseDay(days[i]))} · ${m ? span(m * 6e4) : "rien"}`;
+    bars.append(b);
+  });
+  days.forEach((day, i) => bars.append(el("small", i === days.length - 1 ? "today" : null, dayLetter.format(parseDay(day)))));
+  sum.append(tot, bars);
+  const tops = el("div", "tops");
+  for (const t of d.top) {
+    const a = el(t.url ? "a" : "div", "top");
+    if (t.url) { a.href = t.url; a.target = "_blank"; a.rel = "noopener"; }
+    const cover = el("span", "cover");
+    if (t.cover) cover.style.backgroundImage = `url("${t.cover}")`;
+    cover.setAttribute("aria-hidden", "true");
+    const what = el("span");
+    what.append(el("b", null, t.name), el("span", null, id === "wk-music" ? `${t.plays} écoute${t.plays > 1 ? "s" : ""}` : span(t.minutes * 6e4)));
+    a.title = t.name;
+    a.append(cover, what);
+    tops.append(a);
+  }
+  line.replaceChildren(head, sum, tops);
+  line.hidden = false;
+  fitTops(tops);
+}
+// Drops the last items that do not fit the line rather than clipping one.
+function fitTops(tops) {
+  [...tops.children].forEach((c) => (c.hidden = false));
+  const kids = [...tops.children];
+  while (kids.length > 1 && tops.scrollWidth > tops.clientWidth) kids.pop().hidden = true;
+}
+addEventListener("resize", () => document.querySelectorAll(".tops").forEach(fitTops));
+function renderWeek() {
+  const w = band.week;
+  if (!w || !w.days) return;
+  renderWeekLine("wk-music", "Écoute", "Spotify", w.music, w.days, (d) => `${d.plays} titres`);
+  renderWeekLine("wk-games", "Jeux", "Steam et émulateurs", w.games, w.days, (d) => `${d.count} jeu${d.count > 1 ? "x" : ""}`);
+  document.getElementById("week").hidden = document.getElementById("wk-music").hidden && document.getElementById("wk-games").hidden;
 }
 
 // WMO weather codes, as Open-Meteo returns them.
@@ -723,6 +816,13 @@ weather(); setInterval(weather, cfg.weather.refresh);
 refreshAll(); setInterval(refreshAll, cfg.refresh);
 refreshLive(); setInterval(refreshLive, cfg.liveRefresh);
 refreshBand(); setInterval(refreshBand, cfg.liveRefresh); setInterval(renderBand, 60000);
+
+// A tab left in the background is throttled, so its timers fall hours behind.
+// Coming back to it re-reads everything when the last read is over 5 min old.
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden || Date.now() - lastLive < 3e5) return;
+  tick(); weather(); refreshAll(); refreshLive(); refreshBand();
+});
 </script>
 </body>
 </html>
