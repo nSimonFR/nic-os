@@ -30,7 +30,7 @@ Compare the live score to the same hour's usual value to say busier/quieter than
 Traps:
 - The query is a Google search: name + city (or street) so the panel is the right
   place. If it says "No Google knowledge panel", retry once with the address
-  (`goplaces resolve "<name>" --json` gives it); don't loop.
+  (`codemode.places_maps_search_places` gives it); don't loop.
 - No `Live:` score means closed or no live data right now; fall back to the
   usual value for the current hour and say so.
 - Free plan: 250 searches/month, each call spends one. Don't poll or batch; one
