@@ -137,6 +137,21 @@ in
     skhdConfig = builtins.readFile ./dotfiles/skhdrc;
   };
 
+  # nix-darwin applies the key mapping only at activation: the internal keyboard
+  # came back unmapped after a wake (09/12). Reapply it at login and every minute.
+  launchd.user.agents.keyboard-remap.serviceConfig = {
+    ProgramArguments = [
+      "/usr/bin/hidutil"
+      "property"
+      "--set"
+      # Includes Caps Lock → Escape (remapCapsLockToEscape adds it to this list).
+      (builtins.toJSON { UserKeyMapping = config.system.keyboard.userKeyMapping; })
+    ];
+    RunAtLoad = true;
+    StartInterval = 60;
+    StandardOutPath = "/dev/null";
+  };
+
   launchd.daemons."start-programs".serviceConfig = {
     ProgramArguments = [
       "open"
