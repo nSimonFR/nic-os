@@ -8,6 +8,68 @@
   lib,
   ...
 }:
+let
+  # tailmux settings; launchd.daemons.tailmux reads them from the store.
+  tailmuxConfig = pkgs.writeText "tailmux-config.json" (
+    builtins.toJSON {
+      hostname = "nbookpro";
+      # Same ports as the old tailscaled, for anything still set to use a proxy.
+      socks5 = "127.0.0.1:1055";
+      http = "127.0.0.1:1056";
+      direct = true;
+      tailnets = [
+        # Listed first: bare hostnames (`ssh rpi5`) try tailnets in this order.
+        {
+          name = "personal";
+          # Explicit: tailmux writes a missing `state` back into the config at start.
+          state = "personal";
+          # Kept from the former Tailscale-app node: rpi5 reaches this Mac by this
+          # name and by its IP (100.78.185.89, pinned in the admin console).
+          hostname = "macbook-pro-appleosx-15";
+          # tailmux nodes only accept what is forwarded here (TCP and HTTP(S); no
+          # UDP, so no mosh, and no Funnel).
+          serve = [
+            {
+              port = 22;
+              tcp = "22";
+            } # ssh, pbpaste from rpi5
+            {
+              port = 8787;
+              tcp = "8787";
+            } # linear-t3-relay nsimon, via rpi5's path-mux
+            {
+              port = 8788;
+              tcp = "8788";
+            } # linear-t3-relay work
+            {
+              port = 8443;
+              https = "8000";
+            } # rpi5 tiny-llm-gate
+            {
+              port = 8910;
+              https = "3773";
+            } # T3 Code
+            {
+              port = 29345;
+              tcp = "29345";
+            } # mautrix-imessage appservice, pushed to by rpi5's Tuwunel
+            {
+              port = 1716;
+              tcp = "1716";
+            } # KDE Connect: peers answer the Mac's UDP hello on this port (shared/kdeconnect-home.nix)
+          ];
+        }
+        {
+          name = "work";
+          state = "work";
+        }
+      ];
+      tun.enabled = true;
+      # Upgrades go through `brew upgrade`, not a root daemon pulling releases.
+      updates.auto = false;
+    }
+  );
+in
 {
   imports = [
     ./components/homebrew.nix
@@ -118,78 +180,19 @@
   # and routes its peers and subnets into its own utun, so apps need no proxy.
   # Status: `tailmux status`; re-apply routes and DNS: `tailmux repair`.
   # State (node key): /opt/homebrew/var/lib/tailmux/<state>.
-  # Settings changed from the menu bar are written back to this file, replacing
-  # nix's symlink and failing the next activation: change them here instead.
-  environment.etc."tailmux/config.json".text = builtins.toJSON {
-    hostname = "nbookpro";
-    # Same ports as the old tailscaled, for anything still set to use a proxy.
-    socks5 = "127.0.0.1:1055";
-    http = "127.0.0.1:1056";
-    direct = true;
-    tailnets = [
-      # Listed first: bare hostnames (`ssh rpi5`) try tailnets in this order.
-      {
-        name = "personal";
-        # Explicit: tailmux writes a missing `state` back into the config at start.
-        state = "personal";
-        # Kept from the former Tailscale-app node: rpi5 reaches this Mac by this
-        # name and by its IP (100.78.185.89, pinned in the admin console).
-        hostname = "macbook-pro-appleosx-15";
-        # tailmux nodes only accept what is forwarded here (TCP and HTTP(S); no
-        # UDP, so no mosh, and no Funnel).
-        serve = [
-          {
-            port = 22;
-            tcp = "22";
-          } # ssh, pbpaste from rpi5
-          {
-            port = 8787;
-            tcp = "8787";
-          } # linear-t3-relay nsimon, via rpi5's path-mux
-          {
-            port = 8788;
-            tcp = "8788";
-          } # linear-t3-relay work
-          {
-            port = 8443;
-            https = "8000";
-          } # rpi5 tiny-llm-gate
-          {
-            port = 8910;
-            https = "3773";
-          } # T3 Code
-          {
-            port = 29345;
-            tcp = "29345";
-          } # mautrix-imessage appservice, pushed to by rpi5's Tuwunel
-          {
-            port = 1716;
-            tcp = "1716";
-          } # KDE Connect: peers answer the Mac's UDP hello on this port (shared/kdeconnect-home.nix)
-        ];
-      }
-      {
-        name = "work";
-        state = "work";
-      }
-    ];
-    tun.enabled = true;
-    # Upgrades go through `brew upgrade`, not a root daemon pulling releases.
-    updates.auto = false;
-  };
+  # The daemon reads its config from the store, not /etc: a restart during
+  # activation once found /etc/tailmux/config.json missing and left DNS down.
+  # Menu-bar settings can't be saved there (read-only): edit tailmuxConfig above.
   launchd.daemons."tailmux" = {
     serviceConfig = {
+      # A new config is a new path, so the plist changes and activation
+      # reloads the daemon (it reads its config at start only).
       ProgramArguments = [
         "/opt/homebrew/opt/tailmux/bin/tailmux"
         "up"
         "-config"
-        "/etc/tailmux/config.json"
+        "${tailmuxConfig}"
       ];
-      # tailmux reads its config at start only; a new hash changes the plist,
-      # so activation reloads the daemon.
-      EnvironmentVariables.TAILMUX_CONFIG_SHA256 =
-        builtins.hashString "sha256"
-          config.environment.etc."tailmux/config.json".text;
       RunAtLoad = true;
       KeepAlive = true;
       StandardErrorPath = "/var/log/tailmux.log";
