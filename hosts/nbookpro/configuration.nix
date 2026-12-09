@@ -98,6 +98,8 @@ in
   };
 
   networking = {
+    # Without it macOS shows "MacBook Pro de <first name>" in Finder, AirDrop and Sharing.
+    computerName = hostname;
     hostName = hostname;
     localHostName = hostname;
     knownNetworkServices = [
