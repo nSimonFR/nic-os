@@ -230,6 +230,10 @@
     restic-password = {
       file = ./secrets/restic-password.age;
     };
+    restic-deck-saves = {
+      file = ../../shared/restic-deck-saves.age;
+      owner = "restic";
+    };
     gramps-web-secret = {
       file = ./secrets/gramps-web-secret.age;
       owner = "gramps-web";

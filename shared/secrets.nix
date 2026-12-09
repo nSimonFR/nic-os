@@ -62,4 +62,12 @@ in
     nsimon-ed25519
     steamdeck-deck
   ];
+  # Repository password of the Deck's game-save history on rpi5's rest-server
+  # (hosts/steamdeck/save-history.nix, hosts/rpi5/platform/deck-saves.nix).
+  "restic-deck-saves.age".publicKeys = [
+    nsimon-age
+    nsimon-ed25519
+    steamdeck-deck
+    rpi5-host
+  ];
 }

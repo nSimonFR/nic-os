@@ -82,7 +82,11 @@ Home Manager's `services.restic` (`save-history.nix`) snapshots `~/Emulation/sav
 minute into a local repository, `~/.local/share/save-history`, skipping runs where nothing
 changed; snapshots are kept for 2 days, then hourly for 3 days, daily for a month and
 weekly for 6 months. It is outside `~/Emulation/saves`, so Decky Cloud Save does not
-upload it. Saves reached through a link (emulator folders EmuDeck links in) are not
+upload it. A second job, `saves-rpi5`, pushes a snapshot every hour (catching up after
+sleep) to restic's rest-server on rpi5 (`hosts/rpi5/platform/deck-saves.nix`, tailnet
+port 8110, append-only: the Deck cannot delete there; rpi5 prunes at 04:00). That
+repository is on `/mnt/data`, so rpi5's nightly Storj backup takes it off-site. Its
+password is `shared/restic-deck-saves.age`, read with the Deck's SSH key. Saves reached through a link (emulator folders EmuDeck links in) are not
 followed; the `by-user` folders are real files.
 
 A second RetroArch on the same game (a second press on Play during the EmuDeck launcher's
@@ -90,7 +94,7 @@ A second RetroArch on the same game (a second press on Play during the EmuDeck l
 bring a save back, quit the game, then:
 
 ```sh
-restic-saves snapshots                                    # pick one by time
+restic-saves snapshots            # local history; restic-saves-rpi5 for the copy on rpi5
 restic-saves restore <id> --target /tmp/r --include '/by-user/<account>/retroarch/saves/<game>.srm'
 ```
 

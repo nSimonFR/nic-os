@@ -12,5 +12,6 @@
     ./psi-oom.nix # kernel OOM kill on a PSI memory stall, before the watchdog resets
     ./mem-reclaim.nix # proactive memory.reclaim of idle units, so psi-oom has less to do
     ./storj-backup.nix
+    ./deck-saves.nix # rest-server for the Deck's game-save history
   ];
 }
