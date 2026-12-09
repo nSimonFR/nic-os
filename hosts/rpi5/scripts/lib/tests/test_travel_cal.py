@@ -1,5 +1,3 @@
-import json
-
 """travel-cal-sync: the parts that decide what lands in your calendar.
 
 Weighted towards the logic that was only observable by reading the resulting
@@ -10,6 +8,7 @@ failure split that decides whether a message is retried.
 """
 
 import email
+import json
 from datetime import date, datetime, timezone
 
 import pytest
