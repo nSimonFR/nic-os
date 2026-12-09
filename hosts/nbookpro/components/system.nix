@@ -34,8 +34,8 @@
       show-recents = false;
       tilesize = 67;
       launchanim = false;
-      # Copied from the old Mac (09/12). The company MDM profile (static-only) hides these
-      # until IT lifts it; the next deploy then shows them.
+      # Copied from the old Mac (09/12). An MDM Dock profile with static-only hides these
+      # until it is lifted; the next deploy then shows them.
       persistent-apps = [
         "/System/Applications/Preview.app"
         "/Applications/Zen.app"
@@ -130,6 +130,42 @@
         AutomaticDownload = 1;
         # Install System data files & security updates
         CriticalUpdateInstall = 1;
+      };
+
+      # Menu bar manager. Its layout lives in the same domain but is per-machine
+      # (it names every menu-bar item): copy the plist when moving Macs.
+      "com.stonerl.Thaw" = {
+        UpdateChannel = "beta";
+        AllowsBetaUpdates = true;
+        SUAutomaticallyUpdate = true;
+        EnableAlwaysHiddenSection = true;
+        UseDoubleClickToShowAlwaysHiddenSection = true;
+        UseOptionClickToShowAlwaysHiddenSection = true;
+        NewItemsSection = "hidden";
+        SimpleMode = false;
+      };
+
+      # Clipboard history (sandboxed: `defaults` writes into its container). The
+      # history itself stays in the app's database, out of this repo.
+      "org.p0deje.Maccy" = {
+        KeyboardShortcuts_popup = ''{"carbonKeyCode":9,"carbonModifiers":768}''; # ⇧⌘V
+        KeyboardShortcuts_pin = ''{"carbonKeyCode":35,"carbonModifiers":2048}''; # ⌥P
+        KeyboardShortcuts_delete = ''{"carbonKeyCode":51,"carbonModifiers":2048}''; # ⌥⌫
+        pasteByDefault = true;
+        historySize = 999;
+        popupPosition = "cursor";
+        searchMode = "mixed";
+        highlightMatch = "bold";
+        menuIcon = "clipboard";
+        showApplicationIcons = true;
+        showSearch = true;
+        showFooter = true;
+        showTitle = true;
+        showSpecialSymbols = true;
+        showRecentCopyInMenuBar = false;
+        imageMaxHeight = 40;
+        maxMenuItemLength = 50;
+        previewWidth = 400.0;
       };
 
       "com.apple.TimeMachine".DoNotOfferNewDisksForBackup = true;

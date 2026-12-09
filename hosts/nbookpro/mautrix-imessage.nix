@@ -5,13 +5,16 @@
 # listens on loopback; tailmux's `serve` entry for the port (configuration.nix)
 # is what the tailnet address reaches.
 #
-# Needs, by hand and once (macOS gates them on the exact binary, so a new store
-# path after a bump asks again; `mautrix-imessage -p` only tests the terminal
-# you run it from, so check the launchd agent with `lsof -c mautrix-imessage`
-# showing chat.db open):
+# launchd runs a copy of the binary at a fixed path,
+# ~/.local/libexec/mautrix-imessage/mautrix-imessage, with no wrapper script: TCC
+# blamed a wrapper's nix bash, so a grant on the binary stayed denied (09/12).
+# desktop.nix signs the copy with the local identity, so grants survive upgrades.
+#
+# Needs, by hand and once (`mautrix-imessage -p` only tests the terminal you run
+# it from; check the agent with `lsof -c mautrix-imessage` showing chat.db open,
+# or `mac-doctor`):
 #   - signed in to Messages.app
-#   - Full Disk Access for the nix bash that runs the launchd wrapper (TCC
-#     blames it, not the binary; the toggle on the binary alone stays denied)
+#   - Full Disk Access for the copy above (⌘⇧G in the file picker)
 #   - Contacts, and Automation → Messages, on first prompt
 # Normal Mac mode, SIP stays on: Matrix → iMessage carries text and attachments
 # only (no replies, reactions, edits, read receipts).
@@ -66,37 +69,61 @@ let
     };
   };
 
-  run = pkgs.writeShellApplication {
-    name = "mautrix-imessage-run";
+  bin = "${home}/.local/libexec/mautrix-imessage/mautrix-imessage";
+  configTemplate = (pkgs.formats.yaml { }).generate "mautrix-imessage.yaml" settings;
+
+  # Writes config.yaml with the tokens filled in, and refreshes the binary copy only
+  # when it changed (a copy keeps its signature, so its grants, between deploys).
+  prepare = pkgs.writeShellApplication {
+    name = "mautrix-imessage-prepare";
     runtimeInputs = [
       pkgs.age
       pkgs.envsubst
       pkgs.coreutils
-      pkgs.ffmpeg-headless # voice notes: Matrix opus → CAF
+      pkgs.diffutils
     ];
     text = ''
       umask 077
-      mkdir -p "${stateDir}"
-      cd "${stateDir}"
-      # Decrypted from the ciphertext this build holds, in memory: reading the
-      # agenix-mounted file could race a rotation's activation and keep the old pair.
-      # The path also makes the plist change, and so restart the agent, on rotation.
+      mkdir -p "${stateDir}" "$(dirname "${bin}")"
+      # Decrypted from the ciphertext this build holds: reading the agenix-mounted
+      # file could race a rotation's activation and keep the old pair.
       tokens=$(age -d -i "${identity}" ${tokensFile})
       set -a
       eval "$tokens"
       set +a
-      envsubst < ${(pkgs.formats.yaml { }).generate "mautrix-imessage.yaml" settings} > config.yaml
-      exec ${lib.getExe package} -c config.yaml
+      envsubst < ${configTemplate} > "${stateDir}/config.yaml.new"
+      mv "${stateDir}/config.yaml.new" "${stateDir}/config.yaml"
+      if ! cmp -s ${lib.getExe package} "${bin}"; then
+        install -m 755 ${lib.getExe package} "${bin}.new"
+        mv "${bin}.new" "${bin}"
+      fi
     '';
   };
 in
 {
   home.packages = [ package ];
 
+  home.activation.mautrixImessage = lib.hm.dag.entryBefore [ "setupLaunchAgents" ] ''
+    run ${lib.getExe prepare}
+  '';
+
   launchd.agents.mautrix-imessage = {
     enable = true;
     config = {
-      ProgramArguments = [ "${run}/bin/mautrix-imessage-run" ];
+      ProgramArguments = [
+        bin
+        "-c"
+        "config.yaml"
+      ];
+      WorkingDirectory = stateDir;
+      EnvironmentVariables = {
+        PATH = "${pkgs.ffmpeg-headless}/bin:/usr/bin:/bin"; # voice notes: Matrix opus → CAF
+        # Not read by the bridge: they change the plist, so a new binary, config or
+        # token pair restarts the agent.
+        NIC_PACKAGE = "${package}";
+        NIC_CONFIG = "${configTemplate}";
+        NIC_TOKENS = builtins.hashFile "sha256" tokensFile;
+      };
       RunAtLoad = true;
       KeepAlive = true;
       ThrottleInterval = 30; # retry pace while off the tailnet

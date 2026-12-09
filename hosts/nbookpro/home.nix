@@ -11,6 +11,7 @@
     ./applications-patch.nix
     ./linear-t3-relay.nix
     ./mautrix-imessage.nix
+    ./desktop.nix
     ./entire-brain.nix
     ./sudo-agent-forward.nix
     ../../home/agent-vault.nix
