@@ -1874,7 +1874,7 @@ def test_redo_retries_project_notes_cached_empty(tmp_path):
     assert not calls  # a normal run trusts the cache
 
 
-def test_render_writes_the_memo_map_and_both_homepage_maps_from_one_download(
+def test_render_writes_both_themes_from_one_download_and_the_memo_gets_black(
     tmp_path, monkeypatch
 ):
     staticmap = pytest.importorskip("staticmap")
@@ -1890,15 +1890,10 @@ def test_render_writes_the_memo_map_and_both_homepage_maps_from_one_download(
     path = str(tmp_path / "day.jpg")
     wm.render([([(48.85, 2.35), (48.86, 2.36)], "#5b97d3")], path)
     assert downloads == [1]
-    corner = {
-        name: Image.open(p).convert("L").getpixel((2, 2))
-        for name, p in [
-            ("memos", path),
-            ("black", wm.mono_path(path, "black")),
-            ("white", wm.mono_path(path, "white")),
-        ]
-    }
-    assert corner["black"] < 30 < corner["memos"] < 120 < corner["white"]
+    black, white = (wm.mono_path(path, t) for t in ("black", "white"))
+    corner = lambda p: Image.open(p).convert("L").getpixel((2, 2))  # noqa: E731
+    assert corner(black) < 30 and corner(white) > 200
+    assert open(path, "rb").read() == open(black, "rb").read()
 
 
 def test_the_homepage_maps_are_kept_for_a_week(tmp_path):

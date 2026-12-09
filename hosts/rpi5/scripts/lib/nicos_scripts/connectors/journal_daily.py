@@ -898,18 +898,20 @@ def map_size(tracks, long_side=1000):
     return round(long_side * ratio), long_side
 
 
-# The homepage's two themes (hosts/rpi5/network/homepage/index.html): the map
-# in page black or page white, the route in its text colour. name ->
-# (tile tint from, tile tint to, invert the tiles, page background, text).
+# A day's map comes in two themes, the homepage's page black and page white
+# (hosts/rpi5/network/homepage/index.html): the homepage follows the browser's
+# theme, the memo gets MEMO_THEME (Memos is used in dark mode). name ->
+# (tile tint from, tile tint to, invert the tiles, background, text, credit).
 MONO = {
-    "black": ("#09090b", "#6a6a72", True, "#09090b", "#ededf0"),
-    "white": ("#9a9aa2", "#ffffff", False, "#ffffff", "#0d0d10"),
+    "black": ("#09090b", "#6a6a72", True, "#09090b", "#ededf0", "#6a6a72"),
+    "white": ("#9a9aa2", "#ffffff", False, "#ffffff", "#0d0d10", "#9a9aa2"),
 }
+MEMO_THEME = "black"
 
 
 def tint(grey, palette):
-    """Greyscale OSM tiles -> one palette: "memos" (Memos' dark card) or a
-    MONO theme."""
+    """Greyscale OSM tiles -> one palette: a MONO theme, or "memos" (Memos'
+    dark card grey) for the boarding pass, which sits on that card."""
     from PIL import ImageOps  # lazy: Pillow
 
     if palette == "memos":
@@ -921,7 +923,7 @@ def tint(grey, palette):
             whitepoint=255,
             midpoint=150,
         )
-    lo, hi, invert, _, _ = MONO[palette]
+    lo, hi, invert = MONO[palette][:3]
     grey = ImageOps.autocontrast(grey, cutoff=1)
     if invert:
         return ImageOps.colorize(
@@ -976,7 +978,7 @@ def _credit(img, fill):
 
 
 def mono_path(path, theme):
-    """Where `render` puts the homepage copy of the map at `path`."""
+    """Where `render` puts the map at `path` in `theme`."""
     return f"{path.removesuffix('.jpg')}-{theme}.jpg"
 
 
@@ -990,7 +992,7 @@ MAPS_KEPT = 7
 
 
 def keep_mono_maps(cfg, path, key):
-    """Copy `render`'s black and white maps of day `key` into `map_dir`, keeping
+    """Copy `render`'s maps of day `key`, one per theme, into `map_dir`, keeping
     the last MAPS_KEPT days. A test renderer writes none: nothing to copy."""
     if not cfg.state_path or cfg.dry_run:
         return
@@ -1015,43 +1017,32 @@ def keep_mono_maps(cfg, path, key):
 
 
 def render(lines, path):
-    """Map JPEG in Memos' dark palette: OSM tiles greyscaled, inverted and
-    tinted between its card grey and muted text. `lines` = [(points, colour)]
-    (see `map_lines`), each with a background-coloured casing; start = ring
-    in its colour, end = light dot. Also writes the homepage's black and white
-    copies beside it (`mono_path`), route and markers in the page's text
-    colour, from the same tiles."""
+    """The day's map, once per MONO theme from one tile download: OSM tiles
+    greyscaled and tinted to the theme. `lines` = [(points, colour)] (see
+    `map_lines`), each with a background-coloured casing; start = ring in its
+    colour, end = dot in the text colour. Writes `mono_path(path, theme)` for
+    each theme, and `path` (the memo's attachment) in MEMO_THEME."""
+    import shutil
+
     from staticmap import CircleMarker, Line  # lazy
 
     m = dark_map(*map_size([pts for pts, _ in lines]), 60)
     lines = [([(lon, lat) for lat, lon in pts], c) for pts, c in lines]
-    themes = [("memos", path, DARK_BG, None, DARK_CARD, DARK_FG, "#6b7076")]
-    themes += [
-        (
-            name,
-            mono_path(path, name),
-            bg,
-            fg,
-            bg,
-            fg,
-            "#6a6a72" if name == "black" else "#9a9aa2",
-        )
-        for name, (_, _, _, bg, fg) in MONO.items()
-    ]
-    for palette, out, casing, route, hole, dot, credit in themes:
-        m.palette, m.lines, m.markers = palette, [], []
+    for theme, (_, _, _, bg, fg, credit) in MONO.items():
+        m.palette, m.lines, m.markers = theme, [], []
         for ll, color in lines:
-            m.add_line(Line(ll, casing, 11))
-            m.add_line(Line(ll, route or color, 6))
+            m.add_line(Line(ll, bg, 11))
+            m.add_line(Line(ll, color, 6))
         for ll, color in lines:  # markers above every line
-            m.add_marker(CircleMarker(ll[0], route or color, 18))
-            m.add_marker(CircleMarker(ll[0], hole, 9))
-            m.add_marker(CircleMarker(ll[-1], casing, 20))
-            m.add_marker(CircleMarker(ll[-1], dot, 13))
+            m.add_marker(CircleMarker(ll[0], color, 18))
+            m.add_marker(CircleMarker(ll[0], bg, 9))
+            m.add_marker(CircleMarker(ll[-1], bg, 20))
+            m.add_marker(CircleMarker(ll[-1], fg, 13))
         img = m.render().convert("RGB")
         _credit(img, credit)
         # JPEG: a city map was 1.1 MB as PNG, 410 KB as JPEG (Oct 12).
-        img.save(out, "JPEG", quality=85, optimize=True)
+        img.save(mono_path(path, theme), "JPEG", quality=85, optimize=True)
+    shutil.copyfile(mono_path(path, MEMO_THEME), path)
 
 
 PASS_W, PASS_MAP_H, PASS_TICKET_H = 1000, 420, 350
