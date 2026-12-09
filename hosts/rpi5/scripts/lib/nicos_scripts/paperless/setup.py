@@ -24,11 +24,11 @@ from .api import Paperless
 
 # Every rule defaults to: the account's all-mail folder (see all_mail_folder),
 # attachments only, title from the filename, tag the mail "paperless" (a Gmail
-# label; the rule skips mail that already has it), two years back so the first
-# pass picks up past bills.
+# label; the rule skips mail that already has it), and no age limit, so the first
+# pass backfills every past bill.
 FALLBACK_FOLDER = "INBOX"
 RULE_DEFAULTS = {
-    "maximum_age": 730,
+    "maximum_age": 0,  # no limit: the first fetch backfills the whole mailbox
     "action": 5,  # TAG
     "action_parameter": "paperless",
     "attachment_type": 1,  # attachments only, no inline images

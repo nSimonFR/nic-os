@@ -68,7 +68,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 
 from ..logs import logger
@@ -1157,6 +1157,64 @@ def run_daemon(cfg, connect=None, sleep=time.sleep, once=False):
             sleep(30)
 
 
+def run_backfill(
+    cfg,
+    days,
+    connect=None,
+    sleep=time.sleep,
+    judge=None,
+    chown=proton_poll.chown_paperless,
+):
+    """One-off: file every document mail of the last `days` days into Paperless.
+
+    Documents only: no trip extraction, no calendar write, no Telegram. Its own
+    `backfill.json` keeps the messages already judged, so a rerun after an LLM
+    outage resumes; the Paperless ledger still skips anything already filed."""
+    if not cfg.paperless_dest:
+        log("backfill: PAPERLESS_DEST is not set")
+        return 2
+    cfg = replace(cfg, lookback_days=days, file_all_mail=True)
+    path = os.path.join(cfg.state_dir, "backfill.json")
+    try:
+        with open(path) as fh:
+            state = json.load(fh)
+    except (FileNotFoundError, ValueError):
+        state = {"seen": []}
+    total = 0
+    while True:
+        state["last_scan"] = 0  # always from `days` ago; `seen` skips the done part
+        filed = []
+        M = (connect or imap_connect)(cfg)
+        try:
+            scan(
+                cfg,
+                M,
+                state,
+                dry_run=False,
+                extract=lambda _text: [],
+                put=lambda _uid, _ics: None,
+                judge=judge,
+                filed=filed,
+                chown=chown,
+            )
+            done = True
+        except UpstreamDown as e:
+            log(f"backfill: LLM upstream down ({e}); retrying in 15 min")
+            done = False
+        finally:
+            total += len(filed)
+            with open(path, "w") as fh:
+                json.dump({"seen": state["seen"]}, fh)
+            try:
+                M.logout()
+            except Exception:  # noqa: BLE001
+                pass
+        if done:
+            log(f"backfill: filed {total} document(s) from the last {days} days")
+            return 0
+        sleep(900)
+
+
 def main(argv=None, env=None):
     cfg = Config.from_env(env)
     argv = sys.argv[1:] if argv is None else argv
@@ -1165,6 +1223,8 @@ def main(argv=None, env=None):
         return run_dry_run(cfg)
     if arg == "--list-calendars":
         return run_list_calendars(cfg)
+    if arg == "--backfill-documents":
+        return run_backfill(cfg, int(argv[1]) if len(argv) > 1 else 3650)
     return run_daemon(cfg)
 
 

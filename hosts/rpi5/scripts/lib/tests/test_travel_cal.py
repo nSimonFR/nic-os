@@ -1,3 +1,5 @@
+import json
+
 """travel-cal-sync: the parts that decide what lands in your calendar.
 
 Weighted towards the logic that was only observable by reading the resulting
@@ -1099,6 +1101,43 @@ def test_other_mail_with_a_document_is_filed_when_judged_worth_keeping(tmp_path)
     assert filed == ["2026-07-31 EDF - facture.pdf"]
     assert len(asked) == 1 and extracted == []  # never through the trip parser
     assert state["seen"] == ["<m1@x>"]
+
+
+def test_backfill_files_old_documents_only_and_resumes(tmp_path):
+    cfg, dest = filing_cfg(tmp_path)
+    mails = [
+        with_pdf(booking_mail(b"1", "<trip@x>")),
+        doc_mail(b"2", "<bill@x>"),
+    ]
+    calls = {"judge": 0, "sleep": 0}
+
+    def judge(_text):
+        calls["judge"] += 1
+        if calls["judge"] == 1:
+            raise tc.UpstreamDown("429")
+        return {"archive": True, "issuer": "EDF", "doc_date": "2019-07-31"}
+
+    code = tc.run_backfill(
+        cfg,
+        3650,
+        connect=lambda _cfg: FakeImap(mails),
+        sleep=lambda _s: calls.__setitem__("sleep", calls["sleep"] + 1),
+        judge=judge,
+        chown=lambda _p: None,
+    )
+    assert code == 0 and calls["sleep"] == 1
+    # the trip mail is only judged as a document: no calendar, no trip name
+    assert sorted(p.name for p in dest.iterdir()) == [
+        "2019-07-31 EDF - facture.pdf",
+        "2019-07-31 EDF - ticket.pdf",
+    ]
+    saved = json.loads((tmp_path / "backfill.json").read_text())
+    assert sorted(saved["seen"]) == ["<bill@x>", "<trip@x>"]
+
+
+def test_backfill_needs_a_destination(tmp_path):
+    cfg = tc.Config.from_env({})
+    assert tc.run_backfill(cfg, 10, connect=lambda _c: None) == 2
 
 
 def test_marketing_is_judged_and_not_filed(tmp_path):

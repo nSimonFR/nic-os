@@ -77,4 +77,26 @@ in
       ExecStart = "${pkgs.nicos-scripts}/bin/travel-cal-sync";
     };
   };
+
+  # One-off, started by hand: file every Proton document mail of the last ten
+  # years into Paperless (`systemctl start paperless-backfill-proton`). Same env
+  # as the daemon; documents only (no calendar, no Telegram); resumable through
+  # its own backfill.json; the Paperless ledger and duplicate check skip what is
+  # already there. One LLM call per mail with a document.
+  systemd.services.paperless-backfill-proton = {
+    description = "Backfill Proton document mail into Paperless";
+    after = [
+      "hydroxide.service"
+      "network-online.target"
+    ];
+    wants = [ "network-online.target" ];
+    inherit (config.systemd.services.travel-cal-sync) environment;
+    serviceConfig = {
+      Type = "oneshot";
+      User = "root";
+      StateDirectory = "travel-cal-sync";
+      ExecStart = "${pkgs.nicos-scripts}/bin/travel-cal-sync --backfill-documents 3650";
+      TimeoutStartSec = "1d";
+    };
+  };
 }
