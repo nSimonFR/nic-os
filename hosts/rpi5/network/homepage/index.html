@@ -21,6 +21,7 @@
   --edge: #26262b;
   --up: #4fc08b;
   --down: #ef716b;
+  --live: #6aa5ff;
   color-scheme: dark;
 }
 @media (prefers-color-scheme: light) {
@@ -36,6 +37,7 @@
     --edge: #e0e0e5;
     --up: #13804d;
     --down: #c93c36;
+    --live: #1f63d6;
     color-scheme: light;
   }
 }
@@ -49,8 +51,8 @@ a { color: inherit; text-decoration: none; }
 main { max-width: 1360px; margin: 0 auto; padding: 64px 40px 80px; }
 @media (max-width: 640px) { main { padding: 36px 16px 56px; } }
 
-/* Header: the time and date on the left; on the right the search button,
-   the weather and the quick links. */
+/* Header: the time and date on the left; on the right the weather (it opens
+   the forecast), the search button and the quick links. */
 header { display: grid; grid-template-columns: 1fr auto; gap: 36px 48px; align-items: end; }
 #clock strong {
   display: block; font-size: 84px; line-height: 0.9; font-weight: 600;
@@ -58,9 +60,35 @@ header { display: grid; grid-template-columns: 1fr auto; gap: 36px 48px; align-i
 }
 #clock span { display: block; margin-top: 14px; color: var(--muted); font-size: 16px; }
 #clock span::first-letter { text-transform: uppercase; }
-.aside { display: flex; flex-direction: column; align-items: flex-end; gap: 18px; min-width: 0; }
-#weather { display: flex; align-items: baseline; gap: 10px; color: var(--muted); }
+.aside { position: relative; display: flex; flex-direction: column; align-items: flex-end; gap: 16px; min-width: 0; }
+#weather {
+  display: flex; align-items: baseline; gap: 10px; padding: 0; font: inherit; color: var(--muted);
+  background: none; border: 0; cursor: pointer; transition: color .15s;
+}
+#weather:empty { display: none; }
 #weather b { font-size: 34px; line-height: 1; font-weight: 500; letter-spacing: -0.04em; color: var(--text); }
+#weather span::after { content: "\2304"; margin-left: 6px; color: var(--faint); }
+#weather:hover, #weather:focus-visible, #weather[aria-expanded="true"] { color: var(--text); outline: none; }
+/* The forecast: the next hours, then the coming days, and a link to a full one. */
+#forecast {
+  position: absolute; top: 46px; right: 0; z-index: 20; width: 340px; padding: 16px 18px 14px;
+  background: var(--bg); border: 1px solid var(--edge); border-radius: 14px; box-shadow: 0 24px 64px rgba(0, 0, 0, .5);
+}
+#forecast[hidden] { display: none; }
+@media (prefers-color-scheme: light) { #forecast { box-shadow: 0 24px 64px rgba(0, 0, 0, .14); } }
+.hours { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; padding-bottom: 14px; border-bottom: 1px solid var(--line); text-align: center; }
+.hours b { display: block; font-size: 15px; font-weight: 550; font-variant-numeric: tabular-nums; }
+.hours span, .hours small { display: block; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.hours small { color: var(--live); min-height: 14px; }
+.days { display: grid; margin-top: 8px; }
+.day { display: grid; grid-template-columns: 54px minmax(0, 1fr) 40px 64px; align-items: center; gap: 8px; padding: 6px 0; font-size: 13px; }
+.day span { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.day small { font-size: 11px; color: var(--live); text-align: right; font-variant-numeric: tabular-nums; }
+.day b { font-weight: 550; text-align: right; font-variant-numeric: tabular-nums; }
+.day b i { font-style: normal; font-weight: 400; color: var(--faint); }
+#forecast > a { display: block; margin-top: 8px; font-size: 12px; color: var(--muted); }
+#forecast > a::after { content: "\2197"; margin-left: 5px; color: var(--faint); }
+#forecast > a:hover { color: var(--text); }
 nav { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px 20px; color: var(--muted); font-size: 14px; }
 nav a { display: inline-flex; align-items: center; gap: 7px; transition: color .15s; }
 nav a:hover, nav a:focus-visible { color: var(--text); outline: none; }
@@ -79,7 +107,8 @@ kbd {
 .find:hover, .find:focus-visible { color: var(--muted); border-color: var(--edge); outline: none; }
 @media (max-width: 760px) {
   header { grid-template-columns: 1fr; gap: 24px; }
-  .aside { align-items: flex-start; flex-direction: column-reverse; }
+  .aside { align-items: flex-start; }
+  #forecast { left: 0; right: auto; width: 100%; }
   nav { justify-content: flex-start; }
   #clock strong { font-size: 68px; }
   .find { width: 100%; }
@@ -158,6 +187,14 @@ kbd {
   background: currentColor; vertical-align: middle;
 }
 .item.now .sub::before { animation: beat 2.4s ease-in-out infinite; }
+/* A meeting in progress: tinted in the live colour, its call one click away. */
+.item.live { margin: 0 -12px; padding: 11px 12px; border-top-color: transparent; border-radius: 10px; background: color-mix(in srgb, var(--live) 14%, transparent); }
+.item.live + .item { border-top-color: transparent; }
+.item.live:first-child { padding-top: 11px; }
+.item.live .when b, .item.live .sub { color: var(--live); }
+.item.live .meet { width: auto; height: 30px; padding: 0 11px; gap: 7px; display: flex; color: #fff; background: var(--live); font-size: 13px; font-weight: 550; }
+.item.live .meet:hover, .item.live .meet:focus-visible { color: #fff; background: color-mix(in srgb, var(--live) 85%, var(--text)); }
+.kick h3.live { color: var(--live); }
 @keyframes beat { 50% { opacity: .25; } }
 @media (prefers-reduced-motion: reduce) { .item.now .sub::before { animation: none; } }
 .empty { margin: 0; font-size: 14px; color: var(--muted); }
@@ -235,6 +272,7 @@ a.row:hover .name::after, a.row:focus-visible .name::after { opacity: 1; }
   .stats { grid-column: 2; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 }
 .results { padding: 6px; border-top: 1px solid var(--line); }
+.results .sec { padding: 8px 10px 4px; font-size: 12px; color: var(--faint); }
 .results[hidden] { display: none; }
 .hit {
   display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; align-items: center; gap: 12px;
@@ -249,25 +287,21 @@ a.row:hover .name::after, a.row:focus-visible .name::after { opacity: 1; }
 .hit.on { background: var(--hover); }
 .hit.on .go { visibility: visible; }
 .hit + .hit.web { margin-top: 4px; box-shadow: 0 -1px 0 var(--line); border-radius: 0 0 8px 8px; }
-/* Écoute and Jeux: two table-like lines under the services, a rolling 7 days
-   ending today. Name and dates, total and a bar per day, then the top five. */
+/* Écoute, Jeux, Séries et films: table-like lines under the services, a rolling
+   7 days ending today. Name and dates, total and a bar per day, then the top. */
 /* A blank slot between the services and these lines, so they read as a footer. */
 #week { margin-top: 64px; border-bottom: 1px solid var(--line); }
 #week[hidden] { display: none; }
-.wk { display: grid; grid-template-columns: 200px 250px 260px minmax(0, 1fr); gap: 40px; align-items: center; padding: 16px 0; border-top: 1px solid var(--line); }
-/* The last finished play, read from Spotify itself (about a minute behind). */
-.last { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.last .cover { width: 44px; height: 44px; flex: none; }
-.last > span:last-child { min-width: 0; }
-.last small, .last b, .last i { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.last small { font-size: 11px; color: var(--faint); font-variant-numeric: tabular-nums; }
-.last b { margin-top: 1px; font-size: 14px; font-weight: 550; }
-.last i { font-style: normal; font-size: 12px; color: var(--muted); }
-.last.fresh small::before {
-  content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 6px 1px 0; border-radius: 50%;
-  background: var(--up); vertical-align: middle;
-}
-a.last:hover b, a.last:focus-visible b { text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 3px; outline: none; }
+.wk { display: grid; grid-template-columns: 240px 250px minmax(0, 1fr); gap: 40px; align-items: center; padding: 16px 0; border-top: 1px solid var(--line); }
+/* Under each title, the line's last play: the track (read from Spotify itself,
+   about a minute behind), the game, the episode. Green when music is on. */
+.wk .now { display: flex; align-items: center; gap: 6px; margin-top: 7px; font-size: 12px; color: var(--muted); white-space: nowrap; min-width: 0; }
+.wk .now svg { width: 9px; height: 9px; flex: none; color: var(--faint); }
+.wk .now.fresh svg { color: var(--up); }
+.wk .now b { font-weight: 550; color: var(--text); overflow: hidden; text-overflow: ellipsis; }
+.wk .now span { flex: none; }
+a.now:hover b, a.now:focus-visible b { text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 3px; outline: none; }
+.quiet { margin: 0; font-size: 13px; color: var(--faint); }
 .wk[hidden] { display: none; }
 .wk h2 { margin: 0; font-size: 17px; }
 .wk .range { display: block; margin-top: 3px; font-size: 12px; line-height: 1.35; color: var(--muted); }
@@ -289,7 +323,7 @@ a.last:hover b, a.last:focus-visible b { text-decoration: underline; text-decora
 .top b { display: block; font-size: 13px; font-weight: 550; white-space: nowrap; max-width: 15ch; overflow: hidden; text-overflow: ellipsis; }
 .top span { display: block; font-size: 12px; color: var(--muted); white-space: nowrap; }
 a.top:hover b, a.top:focus-visible b { text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 3px; outline: none; }
-@media (max-width: 1179px) { .wk { grid-template-columns: 160px minmax(0, 1fr); } .last, .tops { grid-column: 1 / -1; } .last:empty { display: none; } }
+@media (max-width: 1179px) { .wk { grid-template-columns: 220px minmax(0, 1fr); } .tops { grid-column: 1 / -1; } }
 @media (max-width: 640px) { .wk { grid-template-columns: minmax(0, 1fr); gap: 14px; } .tops { height: auto; gap: 14px 20px; } .top { width: calc(50% - 10px); } }
 </style>
 </head>
@@ -298,10 +332,11 @@ a.top:hover b, a.top:focus-visible b { text-decoration: underline; text-decorati
 <header>
   <div id="clock"></div>
   <div class="aside">
+    <button type="button" id="weather" aria-expanded="false" aria-controls="forecast" title="Prévisions"></button>
+    <div id="forecast" role="dialog" aria-label="Prévisions" hidden></div>
     <button type="button" class="find" id="find" aria-haspopup="dialog" aria-controls="palette">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Rechercher</span><kbd aria-hidden="true">/</kbd>
     </button>
-    <div id="weather"></div>
     <nav id="links" aria-label="Liens"></nav>
   </div>
 </header>
@@ -321,9 +356,10 @@ a.top:hover b, a.top:focus-visible b { text-decoration: underline; text-decorati
   <div class="col" id="yesterday" hidden></div>
 </div>
 <div id="groups"></div>
-<div id="week" role="region" aria-label="Écoute et jeux" hidden>
+<div id="week" role="region" aria-label="Écoute, jeux, séries et films" hidden>
   <div class="wk" id="wk-music" hidden></div>
   <div class="wk" id="wk-games" hidden></div>
+  <div class="wk" id="wk-shows" hidden></div>
 </div>
 </main>
 <script type="application/json" id="config">@CONFIG@</script>
@@ -486,7 +522,7 @@ for (const g of cfg.groups) {
 // The palette opens on its button, "/" (as on most search boxes) or Cmd/Ctrl+K.
 const q = document.querySelector(".search input");
 const palette = document.getElementById("palette");
-function openPalette() { if (!palette.open) { palette.showModal(); q.focus(); } }
+function openPalette() { if (!palette.open) { palette.showModal(); find(); q.focus(); } }
 document.getElementById("find").addEventListener("click", openPalette);
 document.addEventListener("keydown", (e) => {
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
@@ -547,7 +583,7 @@ function find() {
   const terms = words(query);
   list.replaceChildren();
   hits = [];
-  if (!terms.length) { list.hidden = true; q.setAttribute("aria-expanded", "false"); return; }
+  if (!terms.length) return launcher();
   const found = services.map((s) => [score(s, terms), s]).filter(([n]) => n)
     .sort((a, b) => b[0] - a[0]).slice(0, 8).map(([, s]) => s);
   for (const s of found) {
@@ -572,6 +608,43 @@ function find() {
   q.setAttribute("aria-expanded", "true");
   show(/\s/.test(query) ? hits.length - 1 : 0);
 }
+// Empty, the palette is a launcher: the last three services opened from this
+// browser, then the quick links. "/" then Enter reopens the last one.
+const RECENT = "nicos-homepage-recent";
+const quick = (cfg.groups.find((g) => !g.header) || { tiles: [] }).tiles;
+function recent() {
+  try { return JSON.parse(localStorage.getItem(RECENT)) || []; } catch (e) { return []; }
+}
+function remember(href) {
+  try { localStorage.setItem(RECENT, JSON.stringify([href, ...recent().filter((h) => h !== href)].slice(0, 3))); } catch (e) { /* private window */ }
+}
+function launcher() {
+  const byHref = new Map(services.map((s) => [s.t.href, s.t]));
+  const sections = [["Récents", recent().map((h) => byHref.get(h)).filter(Boolean)], ["Liens", quick]];
+  for (const [name, tiles] of sections) {
+    if (!tiles.length) continue;
+    list.append(el("div", "sec", name));
+    for (const t of tiles) {
+      const h = el("a", "hit");
+      h.href = t.href; h.target = "_blank"; h.rel = "noopener"; h.setAttribute("role", "option");
+      const label = el("span");
+      label.append(el("b", null, t.name), t.description || "");
+      h.append(logo(t), label, el("span", "go", "↵ ouvrir"));
+      hits.push({ el: h, href: t.href });
+      list.append(h);
+    }
+  }
+  list.hidden = !hits.length;
+  q.setAttribute("aria-expanded", String(!!hits.length));
+  if (hits.length) show(0);
+}
+// Every service opened from the page counts, from a row or from the palette.
+// The attribute, not a.href: the browser normalises that one (a trailing "/").
+document.addEventListener("click", (e) => {
+  const a = e.target.closest("a.row, a.hit");
+  const href = a && a.getAttribute("href");
+  if (href && services.some((s) => s.t.href === href)) remember(href);
+});
 q.addEventListener("input", find);
 q.addEventListener("keydown", (e) => {
   if (list.hidden) return;
@@ -580,7 +653,10 @@ q.addEventListener("keydown", (e) => {
 });
 form.addEventListener("submit", (e) => {
   const h = hits[on];
-  if (h && h.href) { e.preventDefault(); window.open(h.href, "_blank", "noopener"); }
+  if (h && h.href) {
+    e.preventDefault(); window.open(h.href, "_blank", "noopener");
+    if (services.some((s) => s.t.href === h.href)) remember(h.href);
+  }
   // The web search goes on in its new tab; either way the palette is done.
   setTimeout(() => palette.close(), 0);
 });
@@ -699,6 +775,8 @@ function renderAgenda(d, now) {
   }
   const list = el("div", "list");
   const next = events.find((e) => !e.all_day);
+  const inMeeting = events.some((e) => !e.all_day && e.s <= now);
+  if (inMeeting) col.querySelector(".kick h3").replaceWith(el("h3", "live", "En réunion"));
   for (const e of events) {
     const it = el("div", "item");
     const when = el("div", "when");
@@ -709,9 +787,9 @@ function renderAgenda(d, now) {
     if (e.all_day) {
       const n = daysFrom(e.s, e.e);
       sub = n > 1 ? `${n} jours, jusqu'au ${shortDay.format(new Date(e.e - 1))}` : "toute la journée";
-    } else if (e === next && ongoing) {
+    } else if (ongoing) {
       sub = `en cours, fin à ${hm(e.e)}`;
-      it.classList.add("next", "now");
+      it.classList.add("next", "now", "live");
     } else if (e === next) {
       const n = daysFrom(now, e.s);
       sub = e.s - now < 1728e5 ? `dans ${span(e.s - now)}` : `dans ${n} jours`;
@@ -735,6 +813,7 @@ function renderAgenda(d, now) {
       m.title = "Rejoindre l'appel";
       m.setAttribute("aria-label", `Rejoindre l'appel : ${e.title || "Sans titre"}`);
       m.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="12" height="12" rx="2.5"/><path d="m15 10.5 5-3v9l-5-3"/></svg>';
+      if (it.classList.contains("live")) m.append("Rejoindre");
       it.append(m);
     }
     list.append(it);
@@ -769,39 +848,36 @@ function ago(at, now) {
   if (min < 1) return "à l'instant";
   if (min < 60) return `il y a ${min} min`;
   const n = daysFrom(at, now);
-  return n === 0 ? hm(at) : n === 1 ? `hier ${hm(at)}` : shortDay.format(at);
+  return n === 0 ? hm(at) : n === 1 ? `hier ${hm(at)}` : n < 7 ? shortDay.format(at) : dayMonth.format(at);
 }
-function lastTrack(t) {
-  const box = el(t && t.url ? "a" : "div", "last");
-  if (!t) return box;
-  if (t.url) { box.href = t.url; box.target = "_blank"; box.rel = "noopener"; }
-  const now = new Date(), at = new Date(t.at * 1000);
-  // A play that ended in the last 10 minutes most likely means music is on.
-  if (now - at < 6e5) box.classList.add("fresh");
-  const cover = el("span", "cover");
-  if (t.cover) cover.style.backgroundImage = `url("${t.cover}")`;
-  cover.setAttribute("aria-hidden", "true");
-  const what = el("span");
-  what.append(el("small", null, `Dernier titre · ${ago(at, now)}`), el("b", null, t.title), el("i", null, t.artists || "Artiste inconnu"));
-  box.title = `${t.title} · ${t.artists || ""}`;
-  box.append(cover, what);
-  return box;
+const PLAY = '<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 1l7 4-7 4z" fill="currentColor"/></svg>';
+// The line's last play, under its title: "▶ Title · il y a 4 min".
+function lastPlay(p) {
+  const n = el(p.url ? "a" : "span", "now");
+  if (p.url) { n.href = p.url; n.target = "_blank"; n.rel = "noopener"; }
+  const at = new Date(p.at * 1000), now = new Date();
+  if (p.fresh && now - at < 6e5) n.classList.add("fresh");
+  n.innerHTML = PLAY;
+  n.append(el("b", null, p.name), el("span", null, `· ${ago(at, now)}`));
+  n.title = `${p.what} : ${p.name}${p.sub ? " · " + p.sub : ""}, ${ago(at, now)}`;
+  return n;
 }
-function renderWeekLine(id, title, source, d, days, unit, played) {
+function renderWeekLine(id, title, source, d, days, unit, played, each) {
   const line = document.getElementById(id);
-  if (!d || !d.top || !d.top.length) return (line.hidden = true);
-  const first = parseDay(days[0]), last = parseDay(days[days.length - 1]);
+  if (!d || (!(d.top || []).length && !played)) return (line.hidden = true);
+  const first = parseDay(days[0]);
   const head = el("div");
   head.append(el("h2", null, title),
-    el("span", "range", source), el("span", "range", `${dayMonth.format(first)} → aujourd'hui`));
+    el("span", "range", `${source} · ${dayMonth.format(first)} → aujourd'hui`));
+  if (played) head.append(lastPlay(played));
   if (d.stale && d.synced) {
     const at = new Date(d.synced * 1000);
     head.append(el("span", "late", `synchro ${daysFrom(at, new Date()) ? shortDay.format(at) + " " : ""}${hm(at)}`));
   }
-  head.title = d.synced ? `${source}, synchronisé à ${hm(new Date(d.synced * 1000))}` : source;
   const sum = el("div", "sum");
   const tot = el("div");
-  tot.append(el("b", null, span(d.total * 6e4)), el("span", null, unit(d)));
+  tot.append(el("b", null, d.total ? span(d.total * 6e4) : "0 min"), el("span", null, unit(d)));
+  tot.title = d.synced ? `${source}, synchronisé à ${hm(new Date(d.synced * 1000))}` : source;
   const bars = el("div", "bars");
   const max = Math.max(1, ...d.minutes);
   d.minutes.forEach((m, i) => {
@@ -813,44 +889,93 @@ function renderWeekLine(id, title, source, d, days, unit, played) {
   days.forEach((day, i) => bars.append(el("small", i === days.length - 1 ? "today" : null, dayLetter.format(parseDay(day)))));
   sum.append(tot, bars);
   const tops = el("div", "tops");
-  for (const t of d.top) {
+  for (const t of d.top || []) {
     const a = el(t.url ? "a" : "div", "top");
     if (t.url) { a.href = t.url; a.target = "_blank"; a.rel = "noopener"; }
     const cover = el("span", "cover");
     if (t.cover) cover.style.backgroundImage = `url("${t.cover}")`;
     cover.setAttribute("aria-hidden", "true");
     const what = el("span");
-    what.append(el("b", null, t.name), el("span", null, id === "wk-music" ? `${t.plays} écoute${t.plays > 1 ? "s" : ""}` : span(t.minutes * 6e4)));
+    what.append(el("b", null, t.name), el("span", null, each(t)));
     a.title = t.name;
     a.append(cover, what);
     tops.append(a);
   }
-  line.replaceChildren(head, sum, played || el("div", "last"), tops);
+  if (!tops.children.length) tops.append(el("p", "quiet", "Rien cette semaine"));
+  line.replaceChildren(head, sum, tops);
   line.hidden = false;
 }
+const plural = (n, word) => `${n} ${word}${n > 1 ? "s" : ""}`;
+const timed = (t) => span(t.minutes * 6e4);
 function renderWeek() {
   const w = band.week;
   if (!w || !w.days) return;
   const t = band.listening && (band.listening.tracks || [])[0];
-  renderWeekLine("wk-music", "Écoute", "Spotify", w.music, w.days, (d) => `${d.plays} titres`, lastTrack(t));
-  renderWeekLine("wk-games", "Jeux", "Steam et émulateurs", w.games, w.days, (d) => `${d.count} jeu${d.count > 1 ? "x" : ""}`);
-  document.getElementById("week").hidden = document.getElementById("wk-music").hidden && document.getElementById("wk-games").hidden;
+  const fromLast = (l, what) => l && { name: l.name, sub: l.sub, at: l.at, url: l.url, what };
+  renderWeekLine("wk-music", "Écoute", "Spotify", w.music, w.days, (d) => plural(d.plays, "titre"),
+    t && { name: t.title, sub: t.artists, at: t.at, url: t.url, what: "Dernier titre", fresh: true },
+    (x) => plural(x.plays, "écoute"));
+  renderWeekLine("wk-games", "Jeux", "Steam et émulateurs", w.games, w.days, (d) => `${d.count} jeu${d.count > 1 ? "x" : ""}`,
+    fromLast(w.games && w.games.last, "Dernière partie"), timed);
+  renderWeekLine("wk-shows", "Séries et films", "Plex", w.shows, w.days, (d) => plural(d.plays, "épisode"),
+    fromLast(w.shows && w.shows.last, "Dernier épisode"), timed);
+  document.getElementById("week").hidden = ["wk-music", "wk-games", "wk-shows"].every((id) => document.getElementById(id).hidden);
 }
 
 // WMO weather codes, as Open-Meteo returns them.
 const WMO = [[0, "Ciel dégagé"], [1, "Peu nuageux"], [2, "Partiellement nuageux"], [3, "Couvert"],
   [48, "Brouillard"], [57, "Bruine"], [67, "Pluie"], [77, "Neige"], [82, "Averses"],
   [86, "Averses de neige"], [99, "Orage"]];
+const wmo = (code) => (WMO.find(([max]) => code <= max) || [0, ""])[1];
+const hourFmt = new Intl.DateTimeFormat("fr", { hour: "numeric" });
+const wday = new Intl.DateTimeFormat("fr", { weekday: "short" });
 async function weather() {
   const w = cfg.weather;
   try {
-    const d = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${w.latitude}&longitude=${w.longitude}&current=temperature_2m,weather_code&timezone=auto`);
-    const code = d.current.weather_code;
-    const label = (WMO.find(([max]) => code <= max) || [0, ""])[1];
+    const d = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${w.latitude}&longitude=${w.longitude}` +
+      "&current=temperature_2m,weather_code&hourly=temperature_2m,precipitation_probability" +
+      "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=6&timezone=auto");
     document.getElementById("weather").replaceChildren(
-      el("b", null, `${Math.round(d.current.temperature_2m)}°`), el("span", null, `${label}, ${w.label}`));
+      el("b", null, `${Math.round(d.current.temperature_2m)}°`), el("span", null, `${wmo(d.current.weather_code)}, ${w.label}`));
+    forecast(d);
   } catch (e) { /* no weather is fine */ }
 }
+// The next six hours from now (every other hour), then five days.
+function forecast(d) {
+  const box = document.getElementById("forecast");
+  const now = Date.now();
+  const from = d.hourly.time.findIndex((t) => new Date(t).getTime() > now - 36e5);
+  const hours = el("div", "hours");
+  for (let i = Math.max(0, from); i < d.hourly.time.length && hours.children.length < 6; i += 2) {
+    const c = el("div");
+    const p = d.hourly.precipitation_probability[i];
+    c.append(el("span", null, hourFmt.format(new Date(d.hourly.time[i]))),
+      el("b", null, `${Math.round(d.hourly.temperature_2m[i])}°`), el("small", null, p >= 20 ? `${p} %` : ""));
+    hours.append(c);
+  }
+  const days = el("div", "days");
+  d.daily.time.slice(1).forEach((t, k) => {
+    const i = k + 1, p = d.daily.precipitation_probability_max[i];
+    const row = el("div", "day");
+    const temp = el("b");
+    temp.append(el("i", null, `${Math.round(d.daily.temperature_2m_min[i])}° `), `${Math.round(d.daily.temperature_2m_max[i])}°`);
+    row.append(el("span", null, wday.format(parseDay(t))), el("span", null, wmo(d.daily.weather_code[i])),
+      el("small", null, p >= 20 ? `${p} %` : ""), temp);
+    days.append(row);
+  });
+  const more = el("a", null, "Prévisions complètes");
+  more.href = cfg.weather.url; more.target = "_blank"; more.rel = "noopener";
+  box.replaceChildren(hours, days, more);
+}
+const wxButton = document.getElementById("weather");
+function toggleForecast(open) {
+  const box = document.getElementById("forecast");
+  box.hidden = !open;
+  wxButton.setAttribute("aria-expanded", String(open));
+}
+wxButton.addEventListener("click", () => toggleForecast(document.getElementById("forecast").hidden));
+document.addEventListener("click", (e) => { if (!e.target.closest("#weather, #forecast")) toggleForecast(false); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") toggleForecast(false); });
 
 tick(); setInterval(tick, 10000);
 weather(); setInterval(weather, cfg.weather.refresh);

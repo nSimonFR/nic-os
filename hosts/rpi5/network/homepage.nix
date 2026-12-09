@@ -193,6 +193,8 @@ let
       latitude = 48.8566;
       longitude = 2.3522;
       refresh = 900000;
+      # The forecast panel's "Prévisions complètes" link.
+      url = "https://meteofrance.com/previsions-meteo-france/paris/75000";
     };
   };
 
