@@ -2329,7 +2329,11 @@ WEEK_STALE_S = {"music": 3 * 3600, "games": 3600}
 
 def _thumb(url):
     """A 36 px tile's image: IGDB's 180 px crop, not the multi-MB original."""
-    return re.sub(r"/t_[a-z0-9_]+/", "/t_thumb_2x/", url) if "images.igdb.com" in url else url
+    return (
+        re.sub(r"/t_[a-z0-9_]+/", "/t_thumb_2x/", url)
+        if "images.igdb.com" in url
+        else url
+    )
 
 
 def unit_last_run(cfg, run, unit):
@@ -2339,8 +2343,18 @@ def unit_last_run(cfg, run, unit):
     only when there are new plays, so a quiet evening looks like a broken sync.
     """
     try:
-        out = run([cfg.systemctl, "show", "--timestamp=unix", "-p", "Result",
-                   "-p", "ExecMainExitTimestamp", unit])
+        out = run(
+            [
+                cfg.systemctl,
+                "show",
+                "--timestamp=unix",
+                "-p",
+                "Result",
+                "-p",
+                "ExecMainExitTimestamp",
+                unit,
+            ]
+        )
     except Exception:  # noqa: BLE001 — no systemd (tests, a dev box): unknown
         return None, False
     props = dict(l.split("=", 1) for l in out.splitlines() if "=" in l)
@@ -2361,7 +2375,9 @@ def fetch_week(cfg, run, now=None, days=7, top=5):
     start = datetime.datetime.combine(first, datetime.time.min, tzinfo=now.tzinfo)
     tz = getattr(now.tzinfo, "key", None) or "Europe/Paris"
     rows = json.loads(
-        pg_superuser(cfg, run, "ryotv2", WEEK_SQL.format(tz=tz, start=start.isoformat()))
+        pg_superuser(
+            cfg, run, "ryotv2", WEEK_SQL.format(tz=tz, start=start.isoformat())
+        )
         or "[]"
     )
     try:
@@ -2371,7 +2387,7 @@ def fetch_week(cfg, run, now=None, days=7, top=5):
         artists = {}
 
     out = {"days": span}
-    for line, kind, state in (
+    for line, kind, unit in (
         ("music", "music", "spotify-to-ryot.service"),
         ("games", "video-game", "steam-to-ryot.service"),
     ):
@@ -2396,7 +2412,7 @@ def fetch_week(cfg, run, now=None, days=7, top=5):
                 g.update(best=r["plays"], cover=_thumb(r["cover"]), url=r["url"])
         rank = "plays" if kind == "music" else "minutes"
         ranked = sorted(groups.values(), key=lambda g: (-g[rank], g["name"]))
-        at, ok = unit_last_run(cfg, run, state)
+        at, ok = unit_last_run(cfg, run, unit)
         out[line] = {
             "minutes": [per_day[d] for d in span],
             "total": sum(per_day.values()),
