@@ -11,6 +11,7 @@
     ./ge-proton-update.nix
     ./per-user-saves.nix
     ./retroarch-single-instance.nix
+    ./save-history.nix
     ./wifivault.nix
   ];
 

@@ -87,6 +87,15 @@ checks every second and SIGKILLs any RetroArch started within 30 s of the oldest
 has saved nothing by then, and SIGKILL skips its save on exit; the first copy stays on
 screen. Copies started further apart (an old one stuck on exit) are left alone. Its kills are in `journalctl --user -u nic-retroarch-single-instance`.
 
+## Save history
+
+`nic-save-history` (`save-history.nix`, user unit) copies every file under
+`~/Emulation/saves` (in-game saves and save states, any emulator, at most 16 MB) each
+time it is written, into `~/.local/share/nic-save-history/<same path>/<YYYYmmdd-HHMMSS>`,
+and keeps the last 50 distinct versions per file. Not under `~/Emulation/saves`, so Decky
+Cloud Save does not upload it; `by-user/.backup` and `.pre-split` are skipped. To bring a
+save back: quit the game, copy the version over the file (back up the current one first).
+
 ## ROM hacks and RetroAchievements
 
 RetroAchievements identifies a game by the MD5 of the ROM RetroArch loads, and RetroArch
