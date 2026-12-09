@@ -8,7 +8,7 @@
 # launchd runs a copy of the binary at a fixed path,
 # ~/.local/libexec/mautrix-imessage/mautrix-imessage, with no wrapper script: TCC
 # blamed a wrapper's nix bash, so a grant on the binary stayed denied (09/12).
-# desktop.nix signs the copy with the local identity, so grants survive upgrades.
+# The grant still breaks when a bump replaces the copy.
 #
 # Needs, by hand and once (`mautrix-imessage -p` only tests the terminal you run
 # it from; check the agent with `lsof -c mautrix-imessage` showing chat.db open,
@@ -72,8 +72,8 @@ let
   bin = "${home}/.local/libexec/mautrix-imessage/mautrix-imessage";
   configTemplate = (pkgs.formats.yaml { }).generate "mautrix-imessage.yaml" settings;
 
-  # Writes config.yaml with the tokens filled in, and refreshes the binary copy only
-  # when it changed (a copy keeps its signature, so its grants, between deploys).
+  # Writes config.yaml with the tokens filled in; refreshes the copy only when the
+  # binary changed, so its grant holds between deploys.
   prepare = pkgs.writeShellApplication {
     name = "mautrix-imessage-prepare";
     runtimeInputs = [

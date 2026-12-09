@@ -1,9 +1,6 @@
-# Fallback for deploy-nbookpro.yml: hosted macOS runners are sometimes all taken,
-# and five deploys in a day were cancelled after 15 min in the queue (09/12).
-# Every 15 min this checks main; once a commit has been there `grace` seconds
-# and the Mac still doesn't run its system, it builds and activates it locally,
-# as the Cachix agent would. When CI keeps up it only evaluates, once per commit.
-# Log: /var/log/pull-deploy.log. Pause: `sudo touch /var/lib/pull-deploy/paused`.
+# Fallback for deploy-nbookpro.yml, whose hosted macOS runner cancelled five deploys
+# in a day (09/12): a main commit the Mac still doesn't run after `grace` seconds is
+# built and activated here. Pause: `sudo touch /var/lib/pull-deploy/paused`.
 {
   config,
   lib,
