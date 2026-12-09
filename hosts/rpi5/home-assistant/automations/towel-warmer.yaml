@@ -3,6 +3,8 @@
 # Workdays with no alarm synced for today keep the old 07:00 → 09:15 window.
 # Skipped while input_select.apartment_mode is Away or Vacation; going Away or Vacation
 # during a warmup cuts it short. A return to Home does not restart a missed warmup.
+# Setpoint 28 °C (Voltalis max 30): it has no room sensor, so a low setpoint is reached
+# early and the radiator idles before the towels are warm.
 # Ids match the former UI automations, so entity_ids and their on/off state carry over.
 
 - id: automation.sdb_towel_warmup_start
@@ -41,7 +43,7 @@
       target:
         entity_id: climate.bathroom_sdb
       data:
-        temperature: 24
+        temperature: 28
     - action: telegram_bot.send_message
       data:
         message: >-
