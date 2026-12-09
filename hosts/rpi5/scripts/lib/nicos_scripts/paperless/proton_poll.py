@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Drop the document attachments of Proton mail labelled `paperless` (read over the
+"""Drop the document attachments of Proton mail labelled `documents` (read over the
 local hydroxide IMAP bridge) into Paperless' consume folder.
 
 Processed messages are tracked by Message-ID in a state file, so the mailbox is
@@ -12,7 +12,7 @@ Config via env:
   PROTON_USER          default nsimon@protonmail.com
   PROTON_PASS_FILE     default /run/agenix/protonmail-bridge-password
   PROTON_MAILBOX       default All Mail
-  PROTON_LABEL         default paperless
+  PROTON_LABEL         default documents
   PAPERLESS_PROTON_DEST      required: the consume folder
   PAPERLESS_PROTON_STATE_DIR default /var/lib/paperless-proton-poll
 """
@@ -34,7 +34,7 @@ PORT = 1143
 DEFAULT_USER = "nsimon@protonmail.com"
 DEFAULT_PASS_FILE = "/run/agenix/protonmail-bridge-password"
 DEFAULT_MAILBOX = "All Mail"
-DEFAULT_LABEL = "paperless"
+DEFAULT_LABEL = "documents"
 DEFAULT_STATE_DIR = "/var/lib/paperless-proton-poll"
 
 DOC_EXT = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".webp", ".heic", ".heif", ".gif"}
