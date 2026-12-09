@@ -49,9 +49,10 @@ let
 
   ncUser = "nsimon";
   ncFiles = "/mnt/data/nextcloud/data/${ncUser}/files";
-  # PAPRA is the old inbox folder, still read until it is emptied.
-  ncInboxes = "${ncFiles}/PAPERLESS:${ncFiles}/PAPRA";
-  archiveMount = "PAPERLESS ARCHIVE";
+  # One Nextcloud folder: drop files in Inbox, browse the read-only Archive.
+  ncFolder = "PAPERLESS";
+  ncInbox = "${ncFiles}/${ncFolder}/Inbox";
+  archiveMount = "${ncFolder}/Archive";
   occ = "${config.services.nextcloud.occ}/bin/nextcloud-occ";
 
   adminUser = "nsimon";
@@ -322,15 +323,21 @@ in
 
       # ── Nextcloud inbox feeder ──────────────────────────────────────────────
       paperless-inbox-watch = {
-        description = "Feed the Nextcloud inbox folders into Paperless";
-        path = with pkgs; [
-          coreutils
-          findutils
-          gnugrep
+        description = "Feed the Nextcloud inbox into Paperless, rescan its folder";
+        path = [
+          pkgs.coreutils
+          pkgs.findutils
+          pkgs.gnugrep
+          pkgs.util-linux
+          config.services.postgresql.package
         ];
         environment = {
-          PAPERLESS_INBOXES = ncInboxes;
+          PAPERLESS_INBOX = ncInbox;
           PAPERLESS_INBOX_DEST = consumeDir;
+          ARCHIVE_DIR = originalsDir;
+          OCC = occ;
+          NC_USER = ncUser;
+          NC_FOLDER = ncFolder;
         };
         preStart = carryState "/var/lib/papra-inbox-watch/seen" "/var/lib/paperless-inbox-watch/seen";
         serviceConfig = {
@@ -406,7 +413,7 @@ in
           ARCHIVE_DIR = originalsDir;
           ARCHIVE_MOUNT = archiveMount;
           NC_USER = ncUser;
-          STALE_MOUNTS = "PAPRA ARCHIVE";
+          STALE_MOUNTS = "PAPRA ARCHIVE\nPAPERLESS ARCHIVE";
         };
         serviceConfig = {
           Type = "oneshot";
@@ -448,7 +455,7 @@ in
       };
     };
     paperless-inbox-watch = {
-      description = "Poll the Nextcloud inbox folders";
+      description = "Poll the Nextcloud inbox";
       wantedBy = [ "timers.target" ];
       timerConfig = {
         OnBootSec = "3min";

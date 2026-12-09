@@ -1,60 +1,77 @@
-#!/usr/bin/env bash
-# Copy files dropped in the Nextcloud inbox folder(s) into Paperless' consume
-# folder. Runs on a timer as root: the sources are nextcloud-owned, the consume
-# folder paperless-owned.
+# shellcheck shell=bash
+# Feed the Nextcloud inbox folder into Paperless, then keep Nextcloud's view of
+# the PAPERLESS folder (inbox + read-only archive mount) current. Runs on a
+# timer as root: the inbox is nextcloud-owned, the consume folder
+# paperless-owned.
 #
-# Sources: PAPERLESS_INBOXES, colon-separated directories.
-# Dest:    PAPERLESS_INBOX_DEST, the consume folder.
+# A dropped file (subfolders included) is copied to the consume folder once,
+# and removed from the inbox when Paperless holds a document with its checksum
+# (filed, or a duplicate of one). A file that stays in the inbox was not filed:
+# see the Paperless tasks list.
 #
-# Originals are LEFT IN PLACE and deduped by content hash in a state file: a
-# disk-level delete of a Nextcloud-tracked file leaves a ghost in Nextcloud's DB
-# until an `occ files:scan`. Re-dropping a filed doc is harmless, Paperless
-# rejects a duplicate checksum. Clear a source folder whenever you like.
+# Paperless and the inbox both change files behind Nextcloud's back, so the
+# folder is rescanned whenever the inbox or the archive changed.
+#
+# Env: PAPERLESS_INBOX, PAPERLESS_INBOX_DEST (consume folder), ARCHIVE_DIR,
+#      OCC, NC_USER, NC_FOLDER (the Nextcloud folder holding both).
 set -uo pipefail
 
+INBOX="${PAPERLESS_INBOX:?PAPERLESS_INBOX unset}"
 DEST="${PAPERLESS_INBOX_DEST:?PAPERLESS_INBOX_DEST unset}"
-INBOXES="${PAPERLESS_INBOXES:?PAPERLESS_INBOXES unset}"
 STATE_DIR="${PAPERLESS_INBOX_STATE_DIR:-/var/lib/paperless-inbox-watch}"
 STATE="$STATE_DIR/seen"
+STAMP="$STATE_DIR/scanned"
 MIN_AGE=10 # secs; skip files still being written
 
-mkdir -p "$STATE_DIR"
+mkdir -p "$STATE_DIR" "$DEST"
 touch "$STATE"
-mkdir -p "$DEST"
+install -d -o nextcloud -g nextcloud -m 0750 "$INBOX"
 now=$(date +%s)
-count=0
+queued=0
+removed=0
 
-process_dir() {
-  local inbox="$1"
-  [ -d "$inbox" ] || {
-    echo "inbox not present yet: $inbox"
-    return
-  }
-  while IFS= read -r -d '' f; do
-    local mt
-    mt=$(stat -c %Y "$f" 2>/dev/null) || continue
-    [ $((now - mt)) -ge "$MIN_AGE" ] || continue # stability guard
-    local sha
-    sha=$(sha256sum "$f" | cut -d' ' -f1)
-    grep -q "^$sha " "$STATE" && continue # already filed
-    local base
-    base=$(basename "$f")
-    # A dotfile, so the consumer ignores it until the rename.
-    local tmp="$DEST/.incoming-$sha"
-    if cp -f "$f" "$tmp" && chown paperless:paperless "$tmp" && mv -f "$tmp" "$DEST/$base"; then
-      echo "$sha $base" >>"$STATE"
-      echo "filed: $base ($sha) from $inbox"
-      count=$((count + 1))
-    else
-      echo "ERROR filing: $base" >&2
-      rm -f "$tmp"
-    fi
-  done < <(find "$inbox" -maxdepth 1 -type f ! -name '.*' -print0)
+in_paperless() {
+  [ -n "$(runuser -u postgres -- psql -d paperless -tAc \
+    "SELECT 1 FROM documents_document WHERE checksum = '$1' LIMIT 1")" ]
 }
 
-IFS=':' read -ra dirs <<<"$INBOXES"
-for d in "${dirs[@]}"; do
-  [ -n "$d" ] && process_dir "$d"
-done
+while IFS= read -r -d '' f; do
+  mt=$(stat -c %Y "$f" 2>/dev/null) || continue
+  [ $((now - mt)) -ge "$MIN_AGE" ] || continue # stability guard
+  sha=$(sha256sum "$f" | cut -d' ' -f1)
+  base=$(basename "$f")
+  if in_paperless "$sha"; then
+    rm -f "$f" && removed=$((removed + 1)) && echo "in Paperless, removed from inbox: $base"
+    continue
+  fi
+  grep -q "^$sha " "$STATE" && continue # queued, not filed yet
+  # A dotfile, so the consumer ignores it until the rename.
+  tmp="$DEST/.incoming-$sha"
+  if cp -f "$f" "$tmp" && chown paperless:paperless "$tmp" && mv -f "$tmp" "$DEST/$base"; then
+    echo "$sha $base" >>"$STATE"
+    echo "queued: $base ($sha)"
+    queued=$((queued + 1))
+  else
+    echo "ERROR queueing: $base" >&2
+    rm -f "$tmp"
+  fi
+done < <(find "$INBOX" -type f ! -name '.*' -print0)
 
-echo "done: $count new file(s) queued for Paperless"
+# macOS clients drop ._name metadata files: drop them once name is gone. Then
+# the empty subfolders left behind by filed documents.
+while IFS= read -r -d '' f; do
+  d=$(dirname "$f")
+  b=$(basename "$f")
+  [ -e "$d/${b#._}" ] || rm -f "$f"
+done < <(find "$INBOX" -type f -name '._*' -print0)
+find "$INBOX" -mindepth 1 -type d -empty -delete
+
+changed=$((queued + removed))
+[ -f "$STAMP" ] || changed=1
+[ -n "$(find "$ARCHIVE_DIR" -newer "$STAMP" -print -quit 2>/dev/null)" ] && changed=1
+if [ "$changed" != 0 ]; then
+  touch "$STAMP"
+  "$OCC" files:scan --path "/$NC_USER/files/$NC_FOLDER" --quiet || echo "Nextcloud rescan failed" >&2
+fi
+
+echo "done: $queued queued, $removed removed from the inbox"
