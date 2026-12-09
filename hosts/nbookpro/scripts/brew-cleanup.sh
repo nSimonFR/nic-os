@@ -8,7 +8,15 @@ if grep -q '^Error:' <<<"$plan"; then
   echo "warning: brew cleanup skipped: $(grep -m1 '^Error:' <<<"$plan")" >&2
   exit 0
 fi
-mapfile -t items < <(grep -E '^[a-z0-9@._/+-]+$' <<<"$plan" || true) # headers have spaces
+# App Store apps are never removed here (activation skips them): an App Store copy
+# of a cask (Slack, 09/12) would go with nothing in the Brewfile to bring it back.
+if grep -q '^Would uninstall Mac App Store apps:' <<<"$plan"; then
+  echo "warning: brew cleanup skipped: it would remove App Store apps:" >&2
+  awk '/^Would uninstall Mac App Store apps:$/{f=1;next} /^(Would|Run) /{f=0} f' <<<"$plan" >&2
+  exit 0
+fi
+# Items: every line between a "Would …:" header and the closing "Run …" hint.
+mapfile -t items < <(awk '/^Would .*:$/{f=1;next} /^Run /{f=0} f && NF' <<<"$plan")
 [ "${#items[@]}" -eq 0 ] && exit 0
 if [ "${#items[@]}" -gt "$2" ]; then
   echo "warning: brew cleanup would remove ${#items[@]} items, skipped: ${items[*]}" >&2
