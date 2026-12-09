@@ -86,9 +86,81 @@ nav .icon { width: 15px; height: 15px; }
   .search kbd { display: none; }
 }
 
+/* The day band: yesterday's journal, the week ahead, the last tracks. One
+   strip between hairlines, three columns divided by hairlines, yesterday wider. */
+#today { display: none; margin-top: 44px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+#today.on { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr); }
+.col { min-width: 0; padding: 26px 36px 30px; }
+.col:first-child { padding-left: 0; }
+.col:last-child { padding-right: 0; }
+.col + .col { border-left: 1px solid var(--line); }
+.col[hidden] { display: none; }
+#yesterday:not([hidden]) { display: flex; flex-direction: column; }
+#yesterday .facts { margin-top: auto; padding-top: 28px; }
+.kick { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+.kick h3 { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: -0.005em; }
+.kick span, .kick a { font-size: 13px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.kick a { transition: color .15s; }
+.kick a::after { content: "\2197"; margin-left: 5px; color: var(--faint); }
+.kick a:hover, .kick a:focus-visible { color: var(--text); outline: none; }
+
+.lede {
+  margin: 0; max-width: 22em; font-size: 31px; line-height: 1.12; font-weight: 500; letter-spacing: -0.035em;
+  text-wrap: balance; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+.facts { display: flex; flex-wrap: wrap; gap: 14px 36px; }
+.fact b { display: block; font-size: 19px; font-weight: 550; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fact span { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); max-width: 16ch; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.streaks { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-top: 20px; font-size: 13px; color: var(--muted); }
+.streaks b { font-weight: 550; color: var(--text); }
+
+.list { display: grid; }
+.item { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 14px; padding: 11px 0; border-top: 1px solid var(--line); }
+.item:first-child { border-top: 0; padding-top: 0; }
+.item .when b { display: block; font-size: 15px; font-weight: 550; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.item .when span, .what .sub { display: block; margin-top: 1px; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.what { min-width: 0; }
+.what .title { display: block; font-size: 15px; font-weight: 450; letter-spacing: -0.012em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.item.next .title { font-weight: 600; }
+.item.next .sub { color: var(--text); font-weight: 500; }
+.item.next .sub::before {
+  content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 7px 1px 0; border-radius: 50%;
+  background: currentColor; vertical-align: middle;
+}
+.item.now .sub::before { animation: beat 2.4s ease-in-out infinite; }
+@keyframes beat { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .item.now .sub::before { animation: none; } }
+.empty { margin: 0; font-size: 14px; color: var(--muted); }
+
+.track { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 8px 0; }
+.track:first-child { padding-top: 0; }
+a.track .title { transition: color .15s; }
+a.track:hover .title, a.track:focus-visible .title { text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 3px; }
+a.track:focus-visible { outline: none; }
+.cover {
+  width: 40px; height: 40px; border-radius: 6px; background: var(--chip) center / cover no-repeat;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 8%, transparent);
+}
+.track .title { font-size: 14px; font-weight: 550; }
+.track .sub { font-size: 13px; }
+.track time { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+@media (min-width: 761px) and (max-width: 1179px) {
+  #today.on { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .col:first-child { grid-column: 1 / -1; padding-right: 0; border-bottom: 1px solid var(--line); }
+  .col:nth-child(2) { padding-left: 0; border-left: 0; }
+}
+@media (max-width: 760px) {
+  #today.on { grid-template-columns: minmax(0, 1fr); margin-top: 32px; }
+  .col, .col:first-child, .col:last-child { padding: 22px 0 24px; }
+  .col + .col { border-left: 0; border-top: 1px solid var(--line); }
+  .lede { font-size: 23px; }
+  .facts { gap: 14px 26px; }
+  #yesterday .facts { padding-top: 22px; }
+}
+
 /* Themes: a heading, then one row per service. Rows line their stats up in
    three columns, so a section reads like a small table. */
-#groups { margin-top: 64px; }
+#groups { margin-top: 56px; }
 @media (min-width: 1180px) { #groups { columns: 2; column-gap: 72px; } }
 section { break-inside: avoid; padding-bottom: 48px; }
 h2 { margin: 0 0 8px; font-size: 21px; font-weight: 600; letter-spacing: -0.025em; line-height: 1.2; }
@@ -183,6 +255,11 @@ a.row:hover .name::after, a.row:focus-visible .name::after { opacity: 1; }
     <div class="results" id="results" role="listbox" hidden></div>
   </form>
 </header>
+<div id="today" role="region" aria-label="Aujourd'hui">
+  <div class="col" id="yesterday" hidden></div>
+  <div class="col" id="agenda" hidden></div>
+  <div class="col" id="listening" hidden></div>
+</div>
 <div id="groups"></div>
 </main>
 <script type="application/json" id="config">@CONFIG@</script>
@@ -480,6 +557,152 @@ function tick() {
   c.replaceChildren(el("strong", null, timeFmt.format(now)), el("span", null, clockFmt.format(now)));
 }
 
+// ── The day band ──────────────────────────────────────────────────────────────
+const band = {};
+const hm = (d) => timeFmt.format(d);
+const dayStart = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const daysFrom = (a, b) => Math.round((dayStart(b) - dayStart(a)) / 864e5);
+const shortDay = new Intl.DateTimeFormat("fr", { weekday: "short", day: "numeric" });
+const longDay = new Intl.DateTimeFormat("fr", { weekday: "long", day: "numeric", month: "long" });
+// A date-only ISO string is local midnight, not UTC midnight.
+const parseDay = (s) => (/^\d{4}-\d\d-\d\d$/.test(s) ? new Date(s + "T00:00:00") : new Date(s));
+function dayName(d, now) {
+  const n = daysFrom(now, d);
+  if (n === 0) return "Aujourd'hui";
+  if (n === 1) return "Demain";
+  if (n === -1) return "Hier";
+  return shortDay.format(d);
+}
+function span(ms) {
+  const min = Math.max(1, Math.round(ms / 6e4));
+  if (min < 60) return `${min} min`;
+  const h = Math.floor(min / 60), m = min % 60;
+  return m ? `${h} h ${String(m).padStart(2, "0")}` : `${h} h`;
+}
+function kick(title, meta, href) {
+  const k = el("div", "kick");
+  k.append(el("h3", null, title));
+  if (href) {
+    const a = el("a", null, meta);
+    a.href = href; a.target = "_blank"; a.rel = "noopener";
+    k.append(a);
+  } else if (meta) k.append(el("span", null, meta));
+  return k;
+}
+
+function renderYesterday(d, now) {
+  const col = document.getElementById("yesterday");
+  if (!d || !d.date) return (col.hidden = true);
+  const day = parseDay(d.date);
+  const label = daysFrom(day, now) === 1 ? "Hier" : "Dernière entrée";
+  const meta = longDay.format(day);
+  col.replaceChildren(kick(label, meta[0].toUpperCase() + meta.slice(1), d.memo && cfg.memosUrl ? `${cfg.memosUrl}/${d.memo}` : null));
+  if (d.summary) col.append(el("p", "lede", d.summary));
+  if ((d.facts || []).length) {
+    const facts = el("div", "facts");
+    for (const f of d.facts) {
+      const x = el("div", "fact");
+      x.append(el("b", null, f.value), el("span", null, f.label));
+      x.title = `${f.value} · ${f.label}`;
+      facts.append(x);
+    }
+    col.append(facts);
+  }
+  if ((d.streaks || []).length) {
+    const st = el("div", "streaks");
+    for (const s of d.streaks) {
+      const x = el("span", null, "🔥 ");
+      x.append(el("b", null, s.subject), ` · ${s.text}`);
+      st.append(x);
+    }
+    col.append(st);
+  }
+  col.hidden = false;
+}
+
+function renderAgenda(d, now) {
+  const col = document.getElementById("agenda");
+  if (!d || !d.events) return (col.hidden = true);
+  col.replaceChildren(kick("À venir", "7 jours"));
+  const events = d.events.map((e) => ({ ...e, s: parseDay(e.start), e: parseDay(e.end) }))
+    .filter((e) => e.e > now || (e.all_day && daysFrom(now, e.e) > 0)).slice(0, 4);
+  if (!events.length) {
+    col.append(el("p", "empty", "Rien de prévu cette semaine."));
+    return (col.hidden = false);
+  }
+  const list = el("div", "list");
+  const next = events.find((e) => !e.all_day);
+  for (const e of events) {
+    const it = el("div", "item");
+    const when = el("div", "when");
+    const ongoing = e.s <= now;
+    when.append(el("b", null, e.all_day ? "Journée" : hm(e.s)),
+      el("span", null, e.all_day && ongoing ? "en cours" : dayName(ongoing ? now : e.s, now)));
+    let sub;
+    if (e.all_day) {
+      const n = daysFrom(e.s, e.e);
+      sub = n > 1 ? `${n} jours, jusqu'au ${shortDay.format(new Date(e.e - 1))}` : "toute la journée";
+    } else if (e === next && ongoing) {
+      sub = `en cours, fin à ${hm(e.e)}`;
+      it.classList.add("next", "now");
+    } else if (e === next) {
+      const n = daysFrom(now, e.s);
+      sub = e.s - now < 1728e5 ? `dans ${span(e.s - now)}` : `dans ${n} jours`;
+      it.classList.add("next");
+    } else {
+      sub = `${hm(e.s)} – ${hm(e.e)} · ${span(e.e - e.s)}`;
+    }
+    const what = el("div", "what");
+    what.append(el("span", "title", e.title || "Sans titre"), el("span", "sub", sub));
+    what.title = e.title;
+    it.append(when, what);
+    list.append(it);
+  }
+  col.append(list);
+  col.hidden = false;
+}
+
+function renderListening(d, now) {
+  const col = document.getElementById("listening");
+  if (!d || !(d.tracks || []).length) return (col.hidden = true);
+  col.replaceChildren(kick("En écoute", "Spotify"));
+  const list = el("div", "list");
+  for (const t of d.tracks) {
+    const row = el(t.url ? "a" : "div", "track");
+    if (t.url) { row.href = t.url; row.target = "_blank"; row.rel = "noopener"; }
+    const cover = el("span", "cover");
+    if (t.cover) cover.style.backgroundImage = `url("${t.cover}")`;
+    cover.setAttribute("aria-hidden", "true");
+    const what = el("div", "what");
+    what.append(el("span", "title", t.title), el("span", "sub", t.artists || "Artiste inconnu"));
+    const at = new Date(t.at * 1000);
+    const time = el("time");
+    time.dateTime = at.toISOString();
+    const n = daysFrom(at, now);
+    time.textContent = n === 0 ? hm(at) : n === 1 ? `hier ${hm(at)}` : shortDay.format(at);
+    row.title = `${t.title} · ${t.artists || ""}`;
+    row.append(cover, what, time);
+    list.append(row);
+  }
+  col.append(list);
+  col.hidden = false;
+}
+
+function renderBand() {
+  const now = new Date();
+  renderYesterday(band.yesterday, now);
+  renderAgenda(band.agenda, now);
+  renderListening(band.listening, now);
+  const on = ["yesterday", "agenda", "listening"].some((k) => !document.getElementById(k).hidden);
+  document.getElementById("today").classList.toggle("on", on);
+}
+async function refreshBand() {
+  await Promise.all(["yesterday", "agenda", "listening"].map(async (key) => {
+    try { band[key] = await getJSON("stats/" + key); } catch (e) { /* keep */ }
+  }));
+  renderBand();
+}
+
 // WMO weather codes, as Open-Meteo returns them.
 const WMO = [[0, "Ciel dégagé"], [1, "Peu nuageux"], [2, "Partiellement nuageux"], [3, "Couvert"],
   [48, "Brouillard"], [57, "Bruine"], [67, "Pluie"], [77, "Neige"], [82, "Averses"],
@@ -499,6 +722,7 @@ tick(); setInterval(tick, 10000);
 weather(); setInterval(weather, cfg.weather.refresh);
 refreshAll(); setInterval(refreshAll, cfg.refresh);
 refreshLive(); setInterval(refreshLive, cfg.liveRefresh);
+refreshBand(); setInterval(refreshBand, cfg.liveRefresh); setInterval(renderBand, 60000);
 </script>
 </body>
 </html>

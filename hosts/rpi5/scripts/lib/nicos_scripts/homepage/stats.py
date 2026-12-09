@@ -34,6 +34,10 @@ Endpoints (one per homepage tile, three stats each):
   /blocky    — Blocky DNS (queries, share blocked, failed answers) — Prometheus /metrics,
                read on every request (LIVE_KEYS)
   /hermes    — Hermes cron jobs, every profile (active, paused, failing) — its jobs.json
+  /yesterday — the last journal entry: summary, key facts, streaks — journal-daily's state
+  /agenda    — next events of the coming 7 days — Nextcloud CalDAV, recurrences expanded
+  /listening — last Spotify plays — Ryot V11 Postgres + spotify-artists.json
+               (these three are LIVE_KEYS: the page header band)
 
 A NOTE ON WHAT BELONGS ON A TILE. Three of these used to spend a field on a
 number that cannot change: Nextcloud's `users` (1 on a single-user server),
@@ -172,6 +176,9 @@ class Config:
     # the filesystem so the poll never touches the app.
     notes_dir: str = "/mnt/data/cloud/NOTES"
     journal_state: str = "/var/lib/journal-daily/days.json"
+    # spotify-to-ryot's track id → "Artist, Artist" cache: Ryot V11 music
+    # entities carry no artist (imports populate at level base only).
+    spotify_artists: str = "/var/lib/ryot-connectors/spotify-artists.json"
 
     # Reactive Resume's Postgres role/db (hosts/rpi5/knowledge/reactive-resume.nix, shared cluster).
     # pg_hba requires scram-sha-256 for this role (see pg_hba_file_rules), so the
@@ -260,6 +267,7 @@ class Config:
             showmycards_db=s("SHOWMYCARDS_DB", cls.showmycards_db),
             notes_dir=s("NOTES_DIR", cls.notes_dir),
             journal_state=s("JOURNAL_STATE", cls.journal_state),
+            spotify_artists=s("SPOTIFY_ARTISTS", cls.spotify_artists),
             rxresume_db=s("RXRESUME_DB", cls.rxresume_db),
             rxresume_role=s("RXRESUME_ROLE", cls.rxresume_role),
             rxresume_pw_file=s("RXRESUME_PW_FILE", cls.rxresume_pw_file),
@@ -331,6 +339,9 @@ class Stats:
         "matrix",
         "blocky",
         "hermes",
+        "yesterday",
+        "agenda",
+        "listening",
     )
 
     def __init__(self):
@@ -1624,6 +1635,233 @@ def fetch_memos(cfg, run):
     return {"days": len(days), "agenda": agenda, "activity": activity}
 
 
+# ── the "Aujourd'hui" band: yesterday's journal, the coming week, recent music ──
+
+
+def _head_num(pattern, head):
+    return m[1] if (m := re.search(pattern, head)) else None
+
+
+def _yesterday_facts(sections):
+    """[{kind, value, label}] in page order, from the entry's section headings."""
+    heads = {h.split(" - ", 1)[0]: h for h in sections}
+    facts = []
+    trips = heads.get("🧭 Déplacements") or heads.get("🚲 Vélo")
+    if trips and (km := _head_num(r"([\d,]+) km", trips)):
+        n = _head_num(r"(\d+) trajets?", trips)
+        label = f"{n} trajet{'s' if n != '1' else ''}" if n else "trajets"
+        facts.append({"kind": "km", "value": f"{km} km", "label": label})
+    if (h := heads.get("🎵 Musique")) and (t := _head_num(r"(\d+ h \d+|\d+ min)", h)):
+        n = _head_num(r"(\d+) titres?", h)
+        facts.append(
+            {"kind": "music", "value": t, "label": f"{n} titres" if n else "musique"}
+        )
+    if (h := heads.get("🎮 Jeux")) and (t := _head_num(r"(\d+ h \d+|\d+ min)", h)):
+        top = next(
+            (m[1] for l in sections[h] if (m := re.match(r"- \*\*(.+?)\*\*", l))), None
+        )
+        facts.append({"kind": "games", "value": t, "label": top or "jeux"})
+    if (h := heads.get("📷 Photos")) and (n := _head_num(r"- (\d+)", h)):
+        facts.append(
+            {"kind": "photos", "value": n, "label": "photos" if n != "1" else "photo"}
+        )
+    climb = next((h for k, h in heads.items() if k.startswith("🧗 Escalade")), None)
+    if climb and (n := _head_num(r"(\d+) tops?", climb)):
+        facts.append({"kind": "climb", "value": f"{n} tops", "label": "escalade"})
+    return facts
+
+
+def _yesterday_streaks(sections):
+    """ "🔥 Nᵉ jour d'affilée" lines, named after their bold subject or their section.
+
+    The heating line also starts with 🔥 but is not a streak, hence "d'affilée".
+    """
+    out = []
+    for head, body in sections.items():
+        section = re.sub(r"^\W+", "", head.split(" - ", 1)[0]).strip()
+        for line in body:
+            if "🔥" not in line or "d'affilée" not in line:
+                continue
+            m = re.match(r"- \*\*(.+?)\*\*", line)
+            text = line.split("🔥", 1)[1].strip()
+            out.append({"subject": m[1] if m else section, "text": text})
+    return out
+
+
+def fetch_yesterday(cfg, run):
+    """The last journal-daily entry: its one-line summary, key facts and streaks."""
+    with open(cfg.journal_state) as f:
+        state = json.load(f)
+    days = sorted(
+        k
+        for k, v in state.items()
+        if re.fullmatch(r"\d{4}-\d\d-\d\d", k) and isinstance(v, dict) and v.get("memo")
+    )
+    if not days:
+        return {"date": None}
+    entry = state[days[-1]]
+    text = entry.get("text") or ""
+    summary = entry.get("summary") or next(
+        (l.strip("*_ ") for l in text.splitlines() if l.strip()), ""
+    )
+    sections = _sections(text)
+    return {
+        "date": days[-1],
+        "memo": entry["memo"],
+        "summary": summary,
+        "facts": _yesterday_facts(sections),
+        "streaks": _yesterday_streaks(sections),
+    }
+
+
+def _expand_body(start, end):
+    """Events overlapping [start, end), recurrences expanded server-side (in UTC)."""
+    return (
+        '<c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">'
+        f'<d:prop><c:calendar-data><c:expand start="{start}" end="{end}"/>'
+        "</c:calendar-data></d:prop><c:filter>"
+        '<c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT">'
+        f'<c:time-range start="{start}" end="{end}"/>'
+        "</c:comp-filter></c:comp-filter></c:filter></c:calendar-query>"
+    )
+
+
+def _ics_unescape(v):
+    return re.sub(r"\\([\\,;nN])", lambda m: "\n" if m[1] in "nN" else m[1], v)
+
+
+def _ics_time(value, params, default_tz):
+    """(datetime or date, all_day) of a DTSTART/DTEND value."""
+    if "VALUE=DATE" in params or re.fullmatch(r"\d{8}", value):
+        return datetime.datetime.strptime(value[:8], "%Y%m%d").date(), True
+    dt = datetime.datetime.strptime(value[:15], "%Y%m%dT%H%M%S")
+    if value.endswith("Z"):
+        return dt.replace(tzinfo=datetime.timezone.utc), False
+    if m := re.search(r"TZID=([^;:]+)", params):
+        try:
+            return dt.replace(tzinfo=zoneinfo.ZoneInfo(m[1].strip('"'))), False
+        except (zoneinfo.ZoneInfoNotFoundError, ValueError):
+            pass
+    return dt.replace(tzinfo=default_tz), False
+
+
+def parse_vevents(ics, default_tz):
+    """[{title, start, end, all_day}] of every non-cancelled VEVENT in `ics`."""
+    lines = re.sub(r"\r?\n[ \t]", "", ics).splitlines()
+    out, cur = [], None
+    for line in lines:
+        if line == "BEGIN:VEVENT":
+            cur = {}
+        elif line == "END:VEVENT" and cur is not None:
+            if cur.get("DTSTART") and cur.get("STATUS", ("", ""))[1] != "CANCELLED":
+                start, all_day = _ics_time(*cur["DTSTART"][::-1], default_tz)
+                if "DTEND" in cur:
+                    end = _ics_time(*cur["DTEND"][::-1], default_tz)[0]
+                else:
+                    end = start + datetime.timedelta(days=1 if all_day else 0)
+                out.append(
+                    {
+                        "title": _ics_unescape(cur.get("SUMMARY", ("", ""))[1]).strip(),
+                        "start": start,
+                        "end": end,
+                        "all_day": all_day,
+                    }
+                )
+            cur = None
+        elif cur is not None and (m := re.match(r"([A-Z-]+)((?:;[^:]*)?):(.*)", line)):
+            cur.setdefault(m[1], (m[2], m[3]))
+    return out
+
+
+def fetch_agenda(cfg, run, now=None, limit=6):
+    """The next events of the coming 7 days, ongoing ones included.
+
+    Same calendars as fetch_calino (webcal subscriptions are not readable over
+    DAV). Times go out as ISO-8601 with an offset; all-day events as a date.
+    """
+    now = now or datetime.datetime.now().astimezone()
+    tz = now.tzinfo
+    horizon = datetime.datetime.combine(
+        now.date() + datetime.timedelta(days=7), datetime.time.min, tzinfo=tz
+    )
+
+    def stamp(dt):
+        return dt.astimezone(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+
+    events = []
+    for url in discover_calendars(cfg, run)[0]:
+        root = dav_xml(
+            cfg, run, "REPORT", url, _expand_body(stamp(now), stamp(horizon))
+        )
+        for data in root.iter(f"{CALDAV}calendar-data"):
+            events += parse_vevents(data.text or "", tz)
+
+    def key(e):
+        s = e["start"]
+        if e["all_day"]:
+            s = datetime.datetime.combine(s, datetime.time.min, tzinfo=tz)
+        return s.astimezone(datetime.timezone.utc)
+
+    out = []
+    for e in sorted(events, key=key):
+        end = e["end"]
+        if e["all_day"]:
+            if end <= now.date():
+                continue
+        elif end <= now:
+            continue
+        local = (lambda d: d) if e["all_day"] else (lambda d: d.astimezone(tz))
+        out.append(
+            {
+                "title": e["title"],
+                "start": local(e["start"]).isoformat(),
+                "end": local(end).isoformat(),
+                "all_day": e["all_day"],
+            }
+        )
+    return {"events": out[:limit]}
+
+
+# The last plays spotify-to-ryot logged (every 2 h), newest first. One JSON row
+# so a "|" in a title cannot split the line. images[1] is Spotify's 300 px cover.
+LISTENING_SQL = """
+SELECT coalesce(json_agg(t), '[]') FROM (
+  SELECT e.name AS title, coalesce(e.external_id, '') AS track,
+         extract(epoch FROM ev.occurred_at)::bigint AS at,
+         coalesce(e.properties->'images'->1->>'url', e.properties->'images'->0->>'url', '') AS cover,
+         coalesce(e.properties->>'sourceUrl', '') AS url
+    FROM event ev JOIN entity e ON e.id = ev.entity_id
+   WHERE e.entity_schema_slug = 'music' AND ev.event_schema_slug = 'complete'
+   ORDER BY ev.occurred_at DESC, ev.id DESC
+   LIMIT {limit}
+) t;
+"""
+
+
+def fetch_listening(cfg, run, limit=4):
+    """Recent Spotify plays from Ryot V11, artists from the connector's cache."""
+    rows = json.loads(
+        pg_superuser(cfg, run, "ryotv2", LISTENING_SQL.format(limit=int(limit))) or "[]"
+    )
+    try:
+        with open(cfg.spotify_artists) as f:
+            artists = json.load(f)
+    except FileNotFoundError:
+        artists = {}
+    return {
+        "tracks": [
+            {
+                "title": r["title"],
+                "artists": artists.get(r["track"], ""),
+                "at": r["at"],
+                "cover": r["cover"],
+                "url": r["url"],
+            }
+            for r in rows
+        ]
+    }
+
+
 _PROM_LINE = re.compile(
     r"^(?P<name>[a-z_]+)(?:\{(?P<labels>[^}]*)\})?\s+(?P<value>\S+)$"
 )
@@ -2056,7 +2294,9 @@ def fetch_hermes(cfg, run):
 # Fetched on every request instead of daily: a cheap local read whose value
 # changes once a day at a known time (journal-daily, 08:00) — or, for blocky,
 # a counter that resets on every restart, so only a live read means anything.
-LIVE_KEYS = {"memos", "blocky"}
+# The header band's three are minutes-fresh; agenda costs one CalDAV REPORT
+# per event calendar against always-on Nextcloud, at the page's 5 min pace.
+LIVE_KEYS = {"memos", "blocky", "yesterday", "agenda", "listening"}
 
 FETCHERS = {
     "sure": fetch_sure,
@@ -2086,6 +2326,9 @@ FETCHERS = {
     "matrix": fetch_matrix,
     "blocky": fetch_blocky,
     "hermes": fetch_hermes,
+    "yesterday": fetch_yesterday,
+    "agenda": fetch_agenda,
+    "listening": fetch_listening,
 }
 
 # NOTE: every published key must have a fetcher and vice versa. The two used to be
