@@ -1,47 +1,21 @@
 ---
 name: github
-description: "Interact with GitHub using the `gh` CLI. Use `gh issue`, `gh pr`, `gh run`, and `gh api` for issues, PRs, CI runs, and advanced queries."
+description: "Read and act on GitHub through Code Mode: PRs and their checks, CI logs, issues, releases, notifications. Use for CI status, failed run logs, PR or issue lookups, and replying to review comments."
 ---
 
-# GitHub Skill
+# GitHub
 
-Use the `gh` CLI to interact with GitHub. Always specify `--repo owner/repo` when not in a git directory, or use URLs directly.
+Code Mode (`search` for `github`), then `codemode.github_*`. Calls act as the bot nSimonFR-ai.
 
-## Pull Requests
+- PRs: `list_pull_requests`, `search_pull_requests`, `pull_request_read` with `method`
+  `get`, `get_diff`, `get_files`, `get_status`, `get_check_runs`, `get_reviews`,
+  `get_review_comments`, `get_comments`. `create_pull_request`, `update_pull_request`,
+  `update_pull_request_branch`, `add_reply_to_pull_request_comment`, `resolve_review_thread`.
+- CI: `actions_list` (runs, jobs), `actions_get`, `get_job_logs` with `failed_only` and
+  `tail_lines`, `actions_run_trigger` to re-run.
+- Issues: `issue_read`, `list_issues`, `search_issues`, `issue_write`, `add_issue_comment`.
+- Releases and files: `list_releases`, `get_latest_release`, `get_release_by_tag`, `get_file_contents`, `list_commits`.
+- Notifications: `list_notifications`, `get_notification_details`, `dismiss_notification`.
 
-Check CI status on a PR:
-```bash
-gh pr checks 55 --repo owner/repo
-```
-
-List recent workflow runs:
-```bash
-gh run list --repo owner/repo --limit 10
-```
-
-View a run and see which steps failed:
-```bash
-gh run view <run-id> --repo owner/repo
-```
-
-View logs for failed steps only:
-```bash
-gh run view <run-id> --repo owner/repo --log-failed
-```
-
-## API for Advanced Queries
-
-The `gh api` command is useful for accessing data not available through other subcommands.
-
-Get PR with specific fields:
-```bash
-gh api repos/owner/repo/pulls/55 --jq '.title, .state, .user.login'
-```
-
-## JSON Output
-
-Most commands support `--json` for structured output.  You can use `--jq` to filter:
-
-```bash
-gh issue list --repo owner/repo --json number,title --jq '.[] | "\(.number): \(.title)"'
-```
+No merge and no approval from here: Nico does both. There is no generic API call: if a tool
+is missing, say so, do not shell out to `gh`.

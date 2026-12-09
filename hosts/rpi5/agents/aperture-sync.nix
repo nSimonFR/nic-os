@@ -144,6 +144,16 @@ let
     }
     // bearer "MESSAGING_MCP_TOKEN"
     // sleepy;
+    github = {
+      url = "${publicUrl "github-mcp"}/mcp";
+    }
+    // bearer "GITHUB_MCP_TOKEN"
+    // sleepy;
+    places = {
+      url = "${publicUrl "places-mcp"}/mcp";
+    }
+    // bearer "PLACES_MCP_TOKEN"
+    // sleepy;
     # T3 Code's own tools (launch, send, read, interrupt threads…): full agent control.
     # Token: t3-mcp-token.service (t3code.nix).
     t3 = {
@@ -400,6 +410,8 @@ let
       BESZEL_MCP_TOKEN = "/var/lib/mcp-tokens/beszel";
       # Aperture's bearer for aperture-codemode-direct.
       CODEMODE_DIRECT_MCP_TOKEN = "/var/lib/mcp-tokens/codemode-direct";
+      GITHUB_MCP_TOKEN = "/var/lib/mcp-tokens/github";
+      PLACES_MCP_TOKEN = "/var/lib/mcp-tokens/places";
       # Issued by t3-mcp-token.service (t3code.nix).
       T3_MCP_TOKEN = "/var/lib/t3-mcp-token/token";
     };
