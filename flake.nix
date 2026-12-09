@@ -301,6 +301,8 @@
     let
       inherit (self) outputs;
       username = "nsimon";
+      # The work Mac's account is created by Trusk's MDM, named after the work email.
+      macUsername = "nicolas.simon";
       nixconfig = "BeAsT";
       macconfig = "nBookPro";
       rpiconfig = "rpi5";
@@ -379,9 +381,9 @@
         inherit
           inputs
           outputs
-          username
           telegramChatId
           ;
+        username = if name == macconfig then macUsername else username;
         hostname = name;
         host = hosts.${name};
       };
@@ -722,7 +724,7 @@
         # above, activated by deploy-rpi5.yml with the system. A second profile
         # went stale and shadowed it (PATH, user units).
 
-        "${username}@${macconfig}" = home-manager.lib.homeManagerConfiguration {
+        "${macUsername}@${macconfig}" = home-manager.lib.homeManagerConfiguration {
           pkgs = import nixpkgs {
             system = "aarch64-darwin";
             config.allowUnfree = true;
