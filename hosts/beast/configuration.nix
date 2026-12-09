@@ -51,6 +51,7 @@ in
     ./rgb/hyperion-openrgb-bridge.nix # Bridge between Hyperion and OpenRGB
     ./rgb/lg-sphere-ambient.nix # LG 38GN950 sphere lighting video-sync (wlr-screencopy → HID)
     ./piper-autoprofile.nix
+    ./meet-headset.nix # Mac call audio in, Mac webcam as /dev/video10
     ./tobii-native.nix # Tobii Eye Tracker 5 native Linux (experimental)
     ./music-production.nix # Audacity + Graillon voice plugins for alfie
     ./computer-use.nix # agent desktop control (MCP server, uinput access)
