@@ -301,7 +301,7 @@
     let
       inherit (self) outputs;
       username = "nsimon";
-      # The work Mac's account is created by Trusk's MDM, named after the work email.
+      # The work Mac's account name comes from its MDM enrolment, not from setup.
       macUsername = "nicolas.simon";
       nixconfig = "BeAsT";
       macconfig = "nBookPro";
