@@ -76,6 +76,17 @@ before the split are copied to every account once (originals stay; Wii ones move
 RetroArch has one RetroAchievements login (Nico's): the same unit turns achievements
 on only for the accounts in `cheevosAccounts`, so other players never unlock on it.
 
+## One RetroArch at a time
+
+The EmuDeck launcher shows nothing for about 11 s (it runs `git pull` and copies its
+launchers) before RetroArch opens, so a second press on Play starts a second RetroArch
+on the same game. Both write the in-game save when they close, and the last one to close
+wins: an idle duplicate once wrote the old save over an hour of play.
+`nic-retroarch-single-instance` (`retroarch-single-instance.nix`, user unit) checks every
+second and SIGKILLs any RetroArch newer than the oldest one, if it is at most 30 s old.
+It has saved nothing by then, and SIGKILL skips its save on exit; the first copy stays on
+screen. Its kills are in `journalctl --user -u nic-retroarch-single-instance`.
+
 ## ROM hacks and RetroAchievements
 
 RetroAchievements identifies a game by the MD5 of the ROM RetroArch loads, and RetroArch
