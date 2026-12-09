@@ -4,14 +4,17 @@
 { config, ... }:
 let
   home = config.home.homeDirectory;
+  local = {
+    repository = "${home}/.local/share/save-history";
+    # Local repository of game saves on the Deck itself: the password protects nothing.
+    passwordCommand = "echo saves";
+    runCheck = false;
+  };
 in
 {
   services.restic = {
     enable = true;
-    backups.saves = {
-      repository = "${home}/.local/share/save-history";
-      # Local repository of game saves on the Deck itself: the password protects nothing.
-      passwordCommand = "echo saves";
+    backups.saves = local // {
       initialize = true;
       # Relative to WorkingDirectory: an absolute path also records its parents
       # (/home/deck changes all the time), so --skip-if-unchanged would never skip.
@@ -21,8 +24,15 @@ in
         "by-user/.pre-split"
       ];
       extraBackupArgs = [ "--skip-if-unchanged" ];
-      runCheck = false;
       timerConfig.OnCalendar = "minutely";
+    };
+    # Pruning takes an exclusive lock and repacks: once a day, not with every snapshot.
+    backups.saves-prune = local // {
+      paths = [ ];
+      timerConfig = {
+        OnCalendar = "daily";
+        Persistent = true;
+      };
       pruneOpts = [
         "--keep-within 2d"
         "--keep-hourly 72"
