@@ -830,13 +830,19 @@ function renderBand() {
   const on = ["yesterday", "agenda"].some((k) => !document.getElementById(k).hidden);
   document.getElementById("today").classList.toggle("on", on);
 }
+// The band paints at once from the last answers this browser saw, then each
+// key re-renders as soon as its own answer lands: a cold agenda cache (~1 s)
+// no longer holds back the memo, and a failed read keeps what was shown.
+const BAND = "nicos-homepage-band";
+try { Object.assign(band, JSON.parse(localStorage.getItem(BAND)) || {}); } catch (e) { /* private window */ }
 let lastLive = 0;
 async function refreshBand() {
   lastLive = Date.now();
   await Promise.all(["yesterday", "agenda", "listening", "week"].map(async (key) => {
-    try { band[key] = await getJSON("stats/" + key); } catch (e) { /* keep */ }
+    try { band[key] = await getJSON("stats/" + key); } catch (e) { return; }
+    renderBand();
   }));
-  renderBand();
+  try { localStorage.setItem(BAND, JSON.stringify(band)); } catch (e) { /* private window */ }
 }
 
 // ── Écoute and Jeux, the last 7 days ─────────────────────────────────────────
@@ -981,7 +987,7 @@ tick(); setInterval(tick, 10000);
 weather(); setInterval(weather, cfg.weather.refresh);
 refreshAll(); setInterval(refreshAll, cfg.refresh);
 refreshLive(); setInterval(refreshLive, cfg.liveRefresh);
-refreshBand(); setInterval(refreshBand, cfg.liveRefresh); setInterval(renderBand, 60000);
+renderBand(); refreshBand(); setInterval(refreshBand, cfg.liveRefresh); setInterval(renderBand, 60000);
 
 // A tab left in the background is throttled, so its timers fall hours behind.
 // Coming back to it re-reads everything when the last read is over 5 min old.
