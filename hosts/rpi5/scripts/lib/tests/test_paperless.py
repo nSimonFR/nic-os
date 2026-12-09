@@ -591,7 +591,7 @@ def test_a_labelled_message_drops_its_documents(tmp_path):
     assert newseen == ["<m1@x>"]
     # A mailbox name with a space must be quoted, and never opened for writing.
     assert imap.selected == ('"All Mail"', True)
-    assert imap.searched == ("KEYWORD", "papra")
+    assert imap.searched == ("KEYWORD", "paperless")
 
 
 def test_an_already_seen_message_is_not_reprocessed(tmp_path):

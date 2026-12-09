@@ -354,9 +354,9 @@ in
       };
 
       # ── Proton label feeder (hydroxide IMAP) ────────────────────────────────
-      # Mail Nico labels `papra` in Proton; travel-cal-sync files the rest.
+      # Mail Nico labels `paperless` in Proton; travel-cal-sync files the rest.
       paperless-proton-poll = {
-        description = "Feed Proton mail labelled papra into Paperless";
+        description = "Feed Proton mail labelled paperless into Paperless";
         after = [
           "hydroxide.service"
           "network-online.target"
@@ -475,7 +475,7 @@ in
       };
     };
     paperless-proton-poll = {
-      description = "Poll Proton for mail labelled papra";
+      description = "Poll Proton for mail labelled paperless";
       wantedBy = [ "timers.target" ];
       timerConfig = {
         OnBootSec = "4min";
