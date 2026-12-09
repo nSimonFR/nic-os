@@ -48,6 +48,7 @@ in
     ./cachix-agent.nix
     ./entire.nix
     ./home-manager-activation.nix
+    ./pull-deploy.nix
   ];
 
   nixpkgs.config.allowUnfree = true;
@@ -168,6 +169,10 @@ in
   # It writes /etc/resolver files for the tailnet's names and split-DNS domains
   # and routes its peers and subnets into its own utun, so apps need no proxy.
   # Status: `tailmux status`; re-apply routes and DNS: `tailmux repair`.
+  # Never stop or restart it from an agent session here: agent API traffic goes
+  # through it, so the session cuts itself off (09/12).
+  # On a new Mac, log in to each tailnet fresh; a copied node state asks for a new
+  # login anyway, and its tailnet IP changes unless re-pinned in the admin console.
   # State (node key): /opt/homebrew/var/lib/tailmux/<state>.
   # The daemon reads its config from the store, not /etc: a restart during
   # activation once found /etc/tailmux/config.json missing and left DNS down.
@@ -194,23 +199,5 @@ in
 
   system = import ./components/system.nix { inherit pkgs username; };
   services.yabai = import ./components/yabai.nix { inherit pkgs inputs; };
-
-  # Homebrew 6 refuses to load formulae/casks from non-official taps unless they
-  # are trusted (HOMEBREW_REQUIRE_TAP_TRUST). We deliberately use several third-party
-  # taps (dbt-labs, jorgelbg, jundot, rhettbull, auth0, sikarugir, …), so the
-  # `darwin-rebuild` `brew bundle` step fails on them. Disable the requirement
-  # system-wide via Homebrew's env file — read from /etc (which is set up before the
-  # bundle runs) on every brew invocation, independent of HOME/XDG.
-  # Also skips Mac App Store apps in `brew bundle`: its `mas upgrade` hangs the
-  # deploy; macOS updates them itself. Same for the pkg cask nextcloud: its
-  # installer and uninstall need sudo, which activation cannot answer (deploy
-  # #158). Install it by hand (`brew install --cask nextcloud`); it self-updates.
-  environment.etc."homebrew/brew.env".text = ''
-    HOMEBREW_NO_REQUIRE_TAP_TRUST=1
-    HOMEBREW_BUNDLE_CASK_SKIP=nextcloud
-    HOMEBREW_BUNDLE_MAS_SKIP=${
-      lib.concatMapStringsSep " " toString (lib.attrValues config.homebrew.masApps)
-    }
-  '';
 
 }
