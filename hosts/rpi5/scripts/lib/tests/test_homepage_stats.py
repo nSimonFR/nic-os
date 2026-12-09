@@ -20,10 +20,12 @@ import io
 import os
 import zoneinfo
 import json
+import urllib.error
 import time
 
 import pytest
 
+from conftest import FakeOpener, json_reply
 from nicos_scripts.homepage import stats as hs
 
 
@@ -2081,7 +2083,64 @@ def test_agentvault_counts_the_last_hour_read_only():
     assert all("-1 hour" in a[3] for a in argvs[:2])
 
 
-def test_listening_names_artists_from_the_connector_cache(tmp_path):
+def spotify_cfg(tmp_path, **kw):
+    env = tmp_path / "spotify.env"
+    env.write_text(
+        "SPOTIFY_CLIENT_ID=id\nSPOTIFY_CLIENT_SECRET=secret\nSPOTIFY_REFRESH_TOKEN=rt\n"
+    )
+    return hs.Config(spotify_env_file=str(env), **kw)
+
+
+PLAYED = {
+    "items": [
+        {
+            "played_at": "2026-12-09T17:20:00.123Z",
+            "track": {
+                "name": "Song A",
+                "artists": [{"name": "Band One"}, {"name": "Guest"}],
+                "album": {
+                    "images": [{"url": "https://img/640"}, {"url": "https://img/300"}]
+                },
+                "external_urls": {"spotify": "https://open/t1"},
+            },
+        }
+    ]
+}
+
+
+def test_listening_reads_the_last_play_from_spotify(tmp_path, monkeypatch):
+    monkeypatch.setitem(hs._spotify_token, "value", None)
+    op = FakeOpener([json_reply({"access_token": "tok"}), json_reply(PLAYED)])
+    got = hs.fetch_listening(spotify_cfg(tmp_path), FakeRun(), opener=op)
+    assert got == {
+        "tracks": [
+            {
+                "title": "Song A",
+                "artists": "Band One, Guest",
+                "at": 1796836800,  # 2026-12-09T17:20:00Z
+                "cover": "https://img/300",
+                "url": "https://open/t1",
+            }
+        ],
+        "source": "spotify",
+    }
+    assert op.requests[0].full_url == "https://accounts.spotify.com/api/token"
+    assert op.requests[1].full_url.endswith("/me/player/recently-played?limit=1")
+    assert op.requests[1].get_header("Authorization") == "Bearer tok"
+
+
+def test_listening_keeps_the_access_token_until_it_expires(tmp_path, monkeypatch):
+    monkeypatch.setitem(hs._spotify_token, "value", None)
+    op = FakeOpener([json_reply({"access_token": "tok"}), json_reply(PLAYED)])
+    cfg = spotify_cfg(tmp_path)
+    hs.fetch_listening(cfg, FakeRun(), opener=op)
+    hs.fetch_listening(cfg, FakeRun(), opener=op)
+    urls = [r.full_url for r in op.requests]
+    assert sum("api/token" in u for u in urls) == 1 and len(urls) == 3
+
+
+def test_listening_falls_back_to_ryot_when_spotify_fails(tmp_path, monkeypatch):
+    monkeypatch.setitem(hs._spotify_token, "value", None)
     (tmp_path / "artists.json").write_text(json.dumps({"t1": "Band One, Guest"}))
     rows = [
         {
@@ -2090,14 +2149,20 @@ def test_listening_names_artists_from_the_connector_cache(tmp_path):
             "at": 1700000000,
             "cover": "https://img/1",
             "url": "https://open/t1",
-        },
-        {"title": "Song B", "track": "t2", "at": 1699999000, "cover": "", "url": ""},
+        }
     ]
+
+    def down():
+        raise urllib.error.URLError("offline")
+
     run = FakeRun([("entity_schema_slug = 'music'", json.dumps(rows))])
-    cfg = hs.Config(
-        psql="PSQL", runuser="RUNUSER", spotify_artists=str(tmp_path / "artists.json")
+    cfg = spotify_cfg(
+        tmp_path,
+        psql="PSQL",
+        runuser="RUNUSER",
+        spotify_artists=str(tmp_path / "artists.json"),
     )
-    assert hs.fetch_listening(cfg, run) == {
+    assert hs.fetch_listening(cfg, run, opener=FakeOpener([down])) == {
         "tracks": [
             {
                 "title": "Song | A",
@@ -2105,26 +2170,24 @@ def test_listening_names_artists_from_the_connector_cache(tmp_path):
                 "at": 1700000000,
                 "cover": "https://img/1",
                 "url": "https://open/t1",
-            },
-            {
-                "title": "Song B",
-                "artists": "",
-                "at": 1699999000,
-                "cover": "",
-                "url": "",
-            },
-        ]
+            }
+        ],
+        "source": "ryot",
     }
     # Read as the postgres superuser from Ryot's database, newest first.
     (cmd,) = run.commands
     assert cmd.startswith("RUNUSER -u postgres -- PSQL -d ryotv2")
-    assert "ORDER BY ev.occurred_at DESC" in cmd and "LIMIT 4" in cmd
+    assert "ORDER BY ev.occurred_at DESC" in cmd and "LIMIT 1" in cmd
 
 
-def test_listening_without_the_artist_cache(tmp_path):
+def test_listening_without_spotify_or_the_artist_cache(tmp_path, monkeypatch):
+    monkeypatch.setitem(hs._spotify_token, "value", None)
     run = FakeRun([("entity_schema_slug", "[]")])
-    cfg = hs.Config(spotify_artists=str(tmp_path / "missing.json"))
-    assert hs.fetch_listening(cfg, run) == {"tracks": []}
+    cfg = hs.Config(
+        spotify_env_file=str(tmp_path / "none.env"),
+        spotify_artists=str(tmp_path / "missing.json"),
+    )
+    assert hs.fetch_listening(cfg, run) == {"tracks": [], "source": "ryot"}
 
 
 def test_the_band_keys_are_live():

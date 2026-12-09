@@ -106,11 +106,10 @@ kbd {
 .search input::-webkit-search-cancel-button { display: none; }
 @media (max-width: 760px) { #palette { margin-top: 12px; } .search kbd { display: none; } }
 
-/* The day band: the week ahead, the last tracks, yesterday's journal. One
-   strip between hairlines, three columns divided by hairlines, yesterday wider
-   and last. */
+/* The day band: the week ahead, then yesterday's journal, wider. One strip
+   between hairlines, two columns divided by a hairline. */
 #today { display: none; margin-top: 44px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-#today.on { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.5fr); }
+#today.on { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); }
 .col { min-width: 0; padding: 26px 36px 30px; }
 .col:first-child { padding-left: 0; }
 .col:last-child { padding-right: 0; }
@@ -163,22 +162,9 @@ kbd {
 @media (prefers-reduced-motion: reduce) { .item.now .sub::before { animation: none; } }
 .empty { margin: 0; font-size: 14px; color: var(--muted); }
 
-.track { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 8px 0; }
-.track:first-child { padding-top: 0; }
-a.track .title { transition: color .15s; }
-a.track:hover .title, a.track:focus-visible .title { text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 3px; }
-a.track:focus-visible { outline: none; }
 .cover {
   width: 40px; height: 40px; border-radius: 6px; background: var(--chip) center / cover no-repeat;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 8%, transparent);
-}
-.track .title { font-size: 14px; font-weight: 550; }
-.track .sub { font-size: 13px; }
-.track time { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
-@media (min-width: 761px) and (max-width: 1179px) {
-  #today.on { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  #listening { padding-right: 0; }
-  #yesterday { grid-column: 1 / -1; padding-left: 0; border-left: 0; border-top: 1px solid var(--line); }
 }
 @media (max-width: 760px) {
   #today.on { grid-template-columns: minmax(0, 1fr); margin-top: 32px; }
@@ -267,7 +253,20 @@ a.row:hover .name::after, a.row:focus-visible .name::after { opacity: 1; }
    ending today. Name and dates, total and a bar per day, then the top five. */
 #week { margin-top: 8px; border-bottom: 1px solid var(--line); }
 #week[hidden] { display: none; }
-.wk { display: grid; grid-template-columns: 200px 250px minmax(0, 1fr); gap: 40px; align-items: center; padding: 16px 0; border-top: 1px solid var(--line); }
+.wk { display: grid; grid-template-columns: 200px 250px 260px minmax(0, 1fr); gap: 40px; align-items: center; padding: 16px 0; border-top: 1px solid var(--line); }
+/* The last finished play, read from Spotify itself (about a minute behind). */
+.last { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.last .cover { width: 44px; height: 44px; flex: none; }
+.last > span:last-child { min-width: 0; }
+.last small, .last b, .last i { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.last small { font-size: 11px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.last b { margin-top: 1px; font-size: 14px; font-weight: 550; }
+.last i { font-style: normal; font-size: 12px; color: var(--muted); }
+.last.fresh small::before {
+  content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 6px 1px 0; border-radius: 50%;
+  background: var(--up); vertical-align: middle;
+}
+a.last:hover b, a.last:focus-visible b { text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 3px; outline: none; }
 .wk[hidden] { display: none; }
 .wk h2 { margin: 0; font-size: 17px; }
 .wk .range { display: block; margin-top: 3px; font-size: 12px; line-height: 1.35; color: var(--muted); }
@@ -287,7 +286,7 @@ a.row:hover .name::after, a.row:focus-visible .name::after { opacity: 1; }
 .top b { display: block; font-size: 13px; font-weight: 550; white-space: nowrap; max-width: 15ch; overflow: hidden; text-overflow: ellipsis; }
 .top span { display: block; font-size: 12px; color: var(--muted); white-space: nowrap; }
 a.top:hover b, a.top:focus-visible b { text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 3px; outline: none; }
-@media (max-width: 1179px) { .wk { grid-template-columns: 160px minmax(0, 1fr); } .tops { grid-column: 1 / -1; } }
+@media (max-width: 1179px) { .wk { grid-template-columns: 160px minmax(0, 1fr); } .last, .tops { grid-column: 1 / -1; } .last:empty { display: none; } }
 @media (max-width: 640px) { .wk { grid-template-columns: minmax(0, 1fr); gap: 14px; } .tops { flex-wrap: wrap; gap: 14px 20px; } .top { width: calc(50% - 10px); } }
 </style>
 </head>
@@ -316,7 +315,6 @@ a.top:hover b, a.top:focus-visible b { text-decoration: underline; text-decorati
 </dialog>
 <div id="today" role="region" aria-label="Aujourd'hui">
   <div class="col" id="agenda" hidden></div>
-  <div class="col" id="listening" hidden></div>
   <div class="col" id="yesterday" hidden></div>
 </div>
 <div id="groups"></div>
@@ -742,39 +740,12 @@ function renderAgenda(d, now) {
   col.hidden = false;
 }
 
-function renderListening(d, now) {
-  const col = document.getElementById("listening");
-  if (!d || !(d.tracks || []).length) return (col.hidden = true);
-  col.replaceChildren(kick("En écoute", "Spotify"));
-  const list = el("div", "list");
-  for (const t of d.tracks) {
-    const row = el(t.url ? "a" : "div", "track");
-    if (t.url) { row.href = t.url; row.target = "_blank"; row.rel = "noopener"; }
-    const cover = el("span", "cover");
-    if (t.cover) cover.style.backgroundImage = `url("${t.cover}")`;
-    cover.setAttribute("aria-hidden", "true");
-    const what = el("div", "what");
-    what.append(el("span", "title", t.title), el("span", "sub", t.artists || "Artiste inconnu"));
-    const at = new Date(t.at * 1000);
-    const time = el("time");
-    time.dateTime = at.toISOString();
-    const n = daysFrom(at, now);
-    time.textContent = n === 0 ? hm(at) : n === 1 ? `hier ${hm(at)}` : shortDay.format(at);
-    row.title = `${t.title} · ${t.artists || ""}`;
-    row.append(cover, what, time);
-    list.append(row);
-  }
-  col.append(list);
-  col.hidden = false;
-}
-
 function renderBand() {
   const now = new Date();
   renderYesterday(band.yesterday, now);
   renderAgenda(band.agenda, now);
-  renderListening(band.listening, now);
   renderWeek();
-  const on = ["yesterday", "agenda", "listening"].some((k) => !document.getElementById(k).hidden);
+  const on = ["yesterday", "agenda"].some((k) => !document.getElementById(k).hidden);
   document.getElementById("today").classList.toggle("on", on);
 }
 let lastLive = 0;
@@ -789,7 +760,31 @@ async function refreshBand() {
 // ── Écoute and Jeux, the last 7 days ─────────────────────────────────────────
 const dayLetter = new Intl.DateTimeFormat("fr", { weekday: "narrow" });
 const dayMonth = new Intl.DateTimeFormat("fr", { day: "numeric", month: "short" });
-function renderWeekLine(id, title, source, d, days, unit) {
+// "il y a 4 min" up to an hour, then the time, "hier 22:41" or the day.
+function ago(at, now) {
+  const min = Math.round((now - at) / 6e4);
+  if (min < 1) return "à l'instant";
+  if (min < 60) return `il y a ${min} min`;
+  const n = daysFrom(at, now);
+  return n === 0 ? hm(at) : n === 1 ? `hier ${hm(at)}` : shortDay.format(at);
+}
+function lastTrack(t) {
+  const box = el(t && t.url ? "a" : "div", "last");
+  if (!t) return box;
+  if (t.url) { box.href = t.url; box.target = "_blank"; box.rel = "noopener"; }
+  const now = new Date(), at = new Date(t.at * 1000);
+  // A play that ended in the last 10 minutes most likely means music is on.
+  if (now - at < 6e5) box.classList.add("fresh");
+  const cover = el("span", "cover");
+  if (t.cover) cover.style.backgroundImage = `url("${t.cover}")`;
+  cover.setAttribute("aria-hidden", "true");
+  const what = el("span");
+  what.append(el("small", null, `Dernier titre · ${ago(at, now)}`), el("b", null, t.title), el("i", null, t.artists || "Artiste inconnu"));
+  box.title = `${t.title} · ${t.artists || ""}`;
+  box.append(cover, what);
+  return box;
+}
+function renderWeekLine(id, title, source, d, days, unit, played) {
   const line = document.getElementById(id);
   if (!d || !d.top || !d.top.length) return (line.hidden = true);
   const first = parseDay(days[0]), last = parseDay(days[days.length - 1]);
@@ -827,7 +822,7 @@ function renderWeekLine(id, title, source, d, days, unit) {
     a.append(cover, what);
     tops.append(a);
   }
-  line.replaceChildren(head, sum, tops);
+  line.replaceChildren(head, sum, played || el("div", "last"), tops);
   line.hidden = false;
   fitTops(tops);
 }
@@ -841,7 +836,8 @@ addEventListener("resize", () => document.querySelectorAll(".tops").forEach(fitT
 function renderWeek() {
   const w = band.week;
   if (!w || !w.days) return;
-  renderWeekLine("wk-music", "Écoute", "Spotify", w.music, w.days, (d) => `${d.plays} titres`);
+  const t = band.listening && (band.listening.tracks || [])[0];
+  renderWeekLine("wk-music", "Écoute", "Spotify", w.music, w.days, (d) => `${d.plays} titres`, lastTrack(t));
   renderWeekLine("wk-games", "Jeux", "Steam et émulateurs", w.games, w.days, (d) => `${d.count} jeu${d.count > 1 ? "x" : ""}`);
   document.getElementById("week").hidden = document.getElementById("wk-music").hidden && document.getElementById("wk-games").hidden;
 }

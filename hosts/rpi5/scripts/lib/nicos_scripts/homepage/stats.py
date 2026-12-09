@@ -39,7 +39,8 @@ Endpoints (one per homepage tile, three stats each):
   /yesterday — the last journal entry: summary, key facts, streaks — journal-daily's state
   /agenda    — next events of the coming 7 days — Nextcloud CalDAV and the ics-mirror
                feeds (work), recurrences expanded, with each meeting's video link
-  /listening — last Spotify plays — Ryot V11 Postgres + spotify-artists.json
+  /listening — the last finished Spotify play — Spotify's recently-played, with the
+               connector's credentials; Ryot V11 Postgres when Spotify fails
                (these three are LIVE_KEYS: the page header band)
 
 A NOTE ON WHAT BELONGS ON A TILE. Three of these used to spend a field on a
@@ -184,6 +185,10 @@ class Config:
     # spotify-to-ryot's track id → "Artist, Artist" cache: Ryot V11 music
     # entities carry no artist (imports populate at level base only).
     spotify_artists: str = "/var/lib/ryot-connectors/spotify-artists.json"
+    # spotify-to-ryot's credentials (client id/secret, refresh token with
+    # user-read-recently-played): the page's last track is read from Spotify
+    # itself, not from Ryot, which only catches up every 2 h.
+    spotify_env_file: str = "/run/agenix/spotify-connector-env"
 
     # Reactive Resume's Postgres role/db (hosts/rpi5/knowledge/reactive-resume.nix, shared cluster).
     # pg_hba requires scram-sha-256 for this role (see pg_hba_file_rules), so the
@@ -279,6 +284,7 @@ class Config:
             notes_dir=s("NOTES_DIR", cls.notes_dir),
             journal_state=s("JOURNAL_STATE", cls.journal_state),
             spotify_artists=s("SPOTIFY_ARTISTS", cls.spotify_artists),
+            spotify_env_file=s("SPOTIFY_ENV_FILE", cls.spotify_env_file),
             rxresume_db=s("RXRESUME_DB", cls.rxresume_db),
             rxresume_role=s("RXRESUME_ROLE", cls.rxresume_role),
             rxresume_pw_file=s("RXRESUME_PW_FILE", cls.rxresume_pw_file),
@@ -1949,10 +1955,58 @@ SELECT coalesce(json_agg(t), '[]') FROM (
 """
 
 
-def fetch_listening(cfg, run, limit=4):
-    """Recent Spotify plays from Ryot V11, artists from the connector's cache."""
+_spotify_token = {"value": None, "until": 0.0}
+
+
+def spotify_last(cfg, opener=None, clock=time.monotonic):
+    """The last finished play, straight from Spotify, or None when it lists none.
+
+    The access token is kept until shortly before its hour is up, so a page
+    refresh costs one recently-played call, not a token refresh too.
+    """
+    from ..connectors import spotify as sp  # lazy: pulls the Ryot client in
+    from ..httpjson import get_json
+
+    if not _spotify_token["value"] or clock() >= _spotify_token["until"]:
+        env = {}
+        with open(cfg.spotify_env_file) as f:
+            for line in f:
+                k, sep, v = line.strip().partition("=")
+                if sep:
+                    env[k] = v.strip().strip("'\"")
+        _spotify_token["value"] = sp.get_access_token(
+            sp.Config.from_env(env), opener=opener
+        )
+        _spotify_token["until"] = clock() + 50 * 60
+    items = get_json(
+        "https://api.spotify.com/v1/me/player/recently-played?limit=1",
+        headers={"Authorization": "Bearer " + _spotify_token["value"]},
+        opener=opener,
+    ).get("items", [])
+    if not items:
+        return None
+    t = items[0]["track"]
+    images = (t.get("album") or {}).get("images") or []
+    at = datetime.datetime.fromisoformat(items[0]["played_at"].replace("Z", "+00:00"))
+    return {
+        "title": t.get("name", ""),
+        "artists": sp.track_artists(t),
+        "at": int(at.timestamp()),
+        "cover": (images[1] if len(images) > 1 else images[0])["url"] if images else "",
+        "url": (t.get("external_urls") or {}).get("spotify", ""),
+    }
+
+
+def fetch_listening(cfg, run, opener=None):
+    """The last finished Spotify play. Spotify first (a minute behind); Ryot's
+    copy (up to 2 h behind) when Spotify cannot be reached."""
+    try:
+        last = spotify_last(cfg, opener=opener)
+        return {"tracks": [last] if last else [], "source": "spotify"}
+    except Exception:  # noqa: BLE001 — any Spotify failure falls back to Ryot
+        _spotify_token["value"] = None
     rows = json.loads(
-        pg_superuser(cfg, run, "ryotv2", LISTENING_SQL.format(limit=int(limit))) or "[]"
+        pg_superuser(cfg, run, "ryotv2", LISTENING_SQL.format(limit=1)) or "[]"
     )
     try:
         with open(cfg.spotify_artists) as f:
@@ -1969,7 +2023,8 @@ def fetch_listening(cfg, run, limit=4):
                 "url": r["url"],
             }
             for r in rows
-        ]
+        ],
+        "source": "ryot",
     }
 
 
