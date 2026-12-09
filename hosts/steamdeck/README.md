@@ -76,25 +76,25 @@ before the split are copied to every account once (originals stay; Wii ones move
 RetroArch has one RetroAchievements login (Nico's): the same unit turns achievements
 on only for the accounts in `cheevosAccounts`, so other players never unlock on it.
 
-## One RetroArch at a time
-
-The EmuDeck launcher shows nothing for about 11 s (it runs `git pull` and copies its
-launchers) before RetroArch opens, so a second press on Play starts a second RetroArch
-on the same game. Both write the in-game save when they close, and the last one to close
-wins: an idle duplicate once wrote the old save over an hour of play.
-`nic-retroarch-single-instance` (`retroarch-single-instance.nix`, user unit in Game Mode)
-checks every second and SIGKILLs any RetroArch started within 30 s of the oldest one. It
-has saved nothing by then, and SIGKILL skips its save on exit; the first copy stays on
-screen. Copies started further apart (an old one stuck on exit) are left alone. Its kills are in `journalctl --user -u nic-retroarch-single-instance`.
-
 ## Save history
 
-`nic-save-history` (`save-history.nix`, user unit) copies every file under
-`~/Emulation/saves` (in-game saves and save states, any emulator, at most 16 MB) each
-time it is written, into `~/.local/share/nic-save-history/<same path>/<YYYYmmdd-HHMMSS>`,
-and keeps the last 50 distinct versions per file. Not under `~/Emulation/saves`, so Decky
-Cloud Save does not upload it; `by-user/.backup` and `.pre-split` are skipped. To bring a
-save back: quit the game, copy the version over the file (back up the current one first).
+Home Manager's `services.restic` (`save-history.nix`) snapshots `~/Emulation/saves` every
+minute into a local repository, `~/.local/share/save-history`, skipping runs where nothing
+changed; snapshots are kept for 2 days, then hourly for 3 days, daily for a month and
+weekly for 6 months. It is outside `~/Emulation/saves`, so Decky Cloud Save does not
+upload it. Saves reached through a link (emulator folders EmuDeck links in) are not
+followed; the `by-user` folders are real files.
+
+A second RetroArch on the same game (a second press on Play during the EmuDeck launcher's
+~11 s blank start) writes its older save over the first one's when it closes last. To
+bring a save back, quit the game, then:
+
+```sh
+restic-saves snapshots                                    # pick one by time
+restic-saves restore <id> --target /tmp/r --include '/by-user/<account>/retroarch/saves/<game>.srm'
+```
+
+and copy the file over the current one (back that one up first).
 
 ## ROM hacks and RetroAchievements
 
