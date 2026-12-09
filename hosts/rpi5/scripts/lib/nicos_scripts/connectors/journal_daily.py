@@ -35,7 +35,9 @@ do not.
 Side-project notes: `entire dispatch --local` over the day, per repo in
 JOURNAL_DISPATCH_REPOS, its intro over the collapsed rest in a "Projets perso" section (the repos on
 the Pi are side projects, not work). Generated once per
-finished day and cached in the state's `_dispatch` (an agent call each).
+finished day and cached in the state's `_dispatch` (an agent call each). A day the
+dispatch reports nothing for (entire.com no longer ingests nic-os) is summed up from its
+commit titles through the gate; a redo retries the days cached empty.
 
 Env: JOURNAL_{DAY,DAYS,STATE,DRY_RUN,PLACE_RADIUS_M,PHOTOS_MAX,
 PERSONAL_CALENDARS,WORK_CALENDARS,DISPATCH_REPOS,DISPATCH_USER}, GIT_BIN, MEMOS_{URL,TOKEN_FILE,PUBLIC_URL}, NEXTCLOUD_DB,
@@ -1571,20 +1573,37 @@ def day_climbing(cfg, day, log):
         return []
 
 
-def day_notes(cfg, run, state, day, log, now=None):
+def commit_summary_or_raise(cfg, subjects, opener=None):
+    """summ.commit_summary; an unreachable gate raises, so the day is not cached empty."""
+    got = summ.commit_summary(cfg.gate_url, cfg.summary_model, subjects, opener)
+    if got is None:
+        raise OSError("summary gate unavailable")
+    return got
+
+
+def day_notes(cfg, run, state, day, log, now=None, opener=None):
     """The day's side-project notes: cached in state["_dispatch"], else generated once
     the day is over (an agent call per active repo). Not cached on failure,
-    nor in dry run."""
+    nor in dry run. A redo retries the days cached empty."""
     key = day.isoformat()
     cache = state.get("_dispatch", {})
-    if key in cache:
+    if cache.get(key) or (key in cache and not cfg.redo_file):
         return cache[key]
     lo, hi = day_bounds(day)
     if not cfg.dispatch_repos or hi > (now or datetime.now(timezone.utc).timestamp()):
         return []
     try:
         notes = src.dispatch_notes(
-            run, cfg.dispatch_repos, lo, hi, cfg.dispatch_user, cfg.runuser, cfg.git
+            run,
+            cfg.dispatch_repos,
+            lo,
+            hi,
+            cfg.dispatch_user,
+            cfg.runuser,
+            cfg.git,
+            summarize=(lambda subjects: commit_summary_or_raise(cfg, subjects, opener))
+            if cfg.gate_url
+            else None,
         )
     except (OSError, subprocess.CalledProcessError) as e:
         log(f"{key}: project notes unavailable ({e})")

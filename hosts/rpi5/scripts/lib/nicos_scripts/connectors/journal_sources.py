@@ -848,10 +848,43 @@ def notes_summary(notes):
     return out
 
 
-def dispatch_notes(run, repos, lo, hi, user="nsimon", runuser="runuser", git="git"):
+# entire.com stopped ingesting nic-os checkpoints (2026-11-17), so its dispatch
+# comes back empty for days that have commits: `commit_notes` is the fallback.
+COMMIT_NOISE = ("memory:", "Merge ", "chore(deps)", "chore(renovate)")
+
+
+def commit_subjects(run, repo, lo, hi, user, runuser, git):
+    """Distinct commit titles of every branch of `repo` in [lo, hi), oldest first."""
+    out = run(
+        [runuser, "-u", user, "--", git, "-C", repo, "log", "--all", "--no-merges",
+         "--reverse", f"--since=@{int(lo)}", f"--until=@{int(hi)}", "--format=%s"]
+    )  # fmt: skip
+    seen = []
+    for s in out.splitlines():
+        s = s.strip()
+        if s and not s.startswith(COMMIT_NOISE) and s not in seen:
+            seen.append(s)
+    return seen[:80]
+
+
+def commit_notes(repo, subjects, summarize):
+    """Notes in the shape of clean_dispatch from a day's commit titles; [] when
+    `summarize` (titles -> (intro, bullets) or None) has nothing."""
+    got = summarize(subjects) if subjects and summarize else None
+    if not got:
+        return []
+    intro, bullets = got
+    name = repo.rstrip("/").rsplit("/", 1)[-1]
+    return [intro, "", f"**{name}**", *bullets]
+
+
+def dispatch_notes(
+    run, repos, lo, hi, user="nsimon", runuser="runuser", git="git", summarize=None
+):
     """Side-project notes for [lo, hi) from `entire dispatch --local` in each repo, run
     as `user` (the agent CLI's credentials are theirs). A repo with no commit
-    in the window is skipped before the agent is called."""
+    in the window is skipped before the agent is called; one the dispatch
+    reports nothing for is summed up from its commit titles by `summarize`."""
     import shlex
 
     iso = lambda t: datetime.fromtimestamp(t).astimezone().isoformat(timespec="seconds")
@@ -886,7 +919,9 @@ def dispatch_notes(run, repos, lo, hi, user="nsimon", runuser="runuser", git="gi
                 f"--since {iso(lo)} --until {iso(hi)} --voice {shlex.quote(DISPATCH_VOICE)}",
             ]
         )
-        lines = clean_dispatch(md)
+        lines = clean_dispatch(md) or commit_notes(
+            repo, commit_subjects(run, repo, lo, hi, user, runuser, git), summarize
+        )
         if lines:
             notes += ([""] if notes else []) + lines
     return notes

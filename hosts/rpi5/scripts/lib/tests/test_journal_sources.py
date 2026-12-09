@@ -576,3 +576,28 @@ def test_each_session_shows_its_hours_up_to_a_count():
     assert js.game_section([("A", 2400, four)], tz=utc)[1] == [
         "- **A** · 4 sessions · 40 min"
     ]
+
+
+def test_dispatch_notes_fall_back_to_commit_titles_when_entire_has_nothing():
+    EMPTY = "# Engineering Dispatch\n\nNo repository activity was recorded.\n"
+
+    def run(cmd):
+        if "-l" in cmd:
+            return EMPTY
+        return "memory: sync\nfeat: a\nfeat: a\nfix: b\n"
+
+    seen = []
+
+    def summarize(subjects):
+        seen.append(subjects)
+        return ("Deux chantiers.", ["- a", "- b"])
+
+    notes = js.dispatch_notes(run, ["/home/x/nic-os"], 100, 200, summarize=summarize)
+    assert seen == [["feat: a", "fix: b"]]
+    assert notes == ["Deux chantiers.", "", "**nic-os**", "- a", "- b"]
+    assert js.notes_summary(notes) == ["Deux chantiers."]
+
+
+def test_dispatch_notes_without_summarizer_stay_empty():
+    run = lambda cmd: "# x\n\nNothing.\n" if "-l" in cmd else "feat: a\n"
+    assert js.dispatch_notes(run, ["/r"], 100, 200) == []

@@ -1852,3 +1852,22 @@ def test_a_rejected_send_is_retried_next_run(tmp_path):
     c = cfg(tmp_path, day="", telegram_send="/bin/tg")
     wm.send_day(c, state, date(2026, 10, 19), lambda cmd: '{"ok":false}', logs.append)
     assert "sent" not in state["2026-10-19"] and "rejected" in logs[0]
+
+
+def test_redo_retries_project_notes_cached_empty(tmp_path):
+    day = date(2026, 12, 8)
+    state = {"_dispatch": {day.isoformat(): []}}
+    after = wm.day_bounds(day)[1] + 1
+    calls = []
+
+    def run(cmd):
+        calls.append(cmd)
+        return ""
+
+    c = cfg(tmp_path, dispatch_repos=("/r",), redo_file="/x")
+    assert wm.day_notes(c, run, state, day, print, now=after) == []
+    assert calls  # asked git again
+    calls.clear()
+    c = cfg(tmp_path, dispatch_repos=("/r",))
+    assert wm.day_notes(c, run, state, day, print, now=after) == []
+    assert not calls  # a normal run trusts the cache
