@@ -16,6 +16,11 @@ from ..httpjson import http_json
 # Paperless' MATCH_AUTO: the classifier learns the object from the documents
 # that carry it, so imported tags keep tagging new documents with no LLM.
 MATCH_AUTO = 6
+MATCH_NONE = 0
+
+# Tag on documents that arrive with their metadata already right (Papra import,
+# woob bills): the AI-suggestions workflow skips them instead of overwriting it.
+NO_AI_TAG = "no-ai"
 
 
 class Paperless:
@@ -86,6 +91,11 @@ class Paperless:
         )
         with (self.opener or urllib.request.urlopen)(req, timeout=self.timeout) as resp:
             return json.loads(resp.read().decode() or "null")
+
+
+def no_ai_tag(client):
+    """Id of NO_AI_TAG; never auto-matched, or the classifier would spread it."""
+    return client.ensure("/api/tags/", NO_AI_TAG, matching_algorithm=MATCH_NONE)
 
 
 def multipart(fields, filename, data):

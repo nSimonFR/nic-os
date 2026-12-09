@@ -36,7 +36,7 @@ from dataclasses import dataclass
 from ..logs import logger
 from ..secrets import env_str, read_secret
 from ..state import load_json, save_json
-from .api import MATCH_AUTO, Paperless
+from .api import MATCH_AUTO, Paperless, no_ai_tag
 
 STALE_HOURS = 12
 TASKS = "/api/tasks/?task_type=consume_file&trigger_source=api_upload"
@@ -180,12 +180,14 @@ def created_of(ms):
     return datetime.datetime.fromtimestamp(ms // 1000, datetime.UTC).date().isoformat()
 
 
-def upload_fields(doc, did, tag_ids, type_id, path_id):
+def upload_fields(doc, did, tag_ids, type_id, path_id, no_ai=None):
     fields = [
         ("title", title_of(doc["name"], did)),
         ("created", created_of(doc["date"])),
     ]
     fields += [("tags", tag_ids[t]) for t in doc["tags"]]
+    if no_ai is not None:
+        fields.append(("tags", no_ai))  # Papra's metadata wins over the LLM
     fields += [("document_type", type_id), ("storage_path", path_id)]
     return fields
 
@@ -255,6 +257,7 @@ def run(cfg, client, log, now=None):
         f: client.ensure("/api/document_types/", f, matching_algorithm=MATCH_AUTO)
         for f in sorted({f for f, _ in typed.values()})
     }
+    no_ai = no_ai_tag(client)
     undated_id = client.ensure(
         "/api/storage_paths/",
         UNDATED_PATH,
@@ -276,7 +279,12 @@ def run(cfg, client, log, now=None):
         with open(src, "rb") as fh:
             data = fh.read()
         fields = upload_fields(
-            doc, did, tag_ids, type_ids[folder], undated_id if undated else None
+            doc,
+            did,
+            tag_ids,
+            type_ids[folder],
+            undated_id if undated else None,
+            no_ai,
         )
         try:
             task = client.upload(doc["name"] or f"{did}.pdf", data, fields)

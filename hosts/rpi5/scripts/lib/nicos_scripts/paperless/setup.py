@@ -20,7 +20,7 @@ import sys
 
 from ..logs import logger
 from ..secrets import env_str, read_secret
-from .api import Paperless
+from .api import NO_AI_TAG, Paperless, no_ai_tag
 
 # Every rule defaults to: the account's all-mail folder (see all_mail_folder),
 # attachments only, title from the filename, tag the mail "paperless" (a Gmail
@@ -41,16 +41,19 @@ RULE_DEFAULTS = {
 AI_WORKFLOW = "AI suggestions for new documents"
 
 
-def ai_workflow():
-    """On every new document from the consume folder, mail or the web UI (not
-    the Papra import, an API upload), ask the LLM for title, tags, type,
-    correspondent and date. Only existing tags/types are applied, so the
-    taxonomy cannot sprawl."""
+def ai_workflow(no_ai):
+    """On every new document, ask the LLM for title, tags, type, correspondent
+    and date, unless it carries the no-AI tag (Papra import, woob bills). Only
+    existing tags/types are applied, so the taxonomy cannot sprawl.
+
+    The trigger must be DOCUMENT_ADDED: the AI action is ignored on CONSUMPTION
+    (no text yet), and DOCUMENT_ADDED ignores `sources`, so the tag is the only
+    way to keep API uploads out."""
     return {
         "name": AI_WORKFLOW,
         "order": 0,
         "enabled": True,
-        "triggers": [{"type": 2, "sources": [1, 3, 4]}],  # DOCUMENT_ADDED
+        "triggers": [{"type": 2, "filter_has_not_tags": [no_ai]}],  # DOCUMENT_ADDED
         "actions": [
             {
                 "type": 8,  # APPLY_AI_SUGGESTIONS
@@ -144,11 +147,19 @@ def reconcile(client, mail, log, find_folder=all_mail_folder):
         payload["account"] = account_ids[payload["account"]]
         upsert(client, "/api/mail_rules/", rules, payload, log)
 
-    # Create-only: a PATCH replaces the nested trigger and action rows, and a
-    # tweak made in the UI should survive the next deploy.
-    if AI_WORKFLOW not in client.by_name("/api/workflows/"):
-        client.post("/api/workflows/", ai_workflow())
+    # Created once, then only rewritten while its trigger lacks the no-AI
+    # filter: a PATCH replaces the nested trigger and action rows, and a tweak
+    # made in the UI should survive the next deploy.
+    no_ai = no_ai_tag(client)
+    flow = client.by_name("/api/workflows/").get(AI_WORKFLOW)
+    if flow is None:
+        client.post("/api/workflows/", ai_workflow(no_ai))
         log(f"created workflow {AI_WORKFLOW!r}")
+    elif not all(
+        no_ai in t.get("filter_has_not_tags", []) for t in flow.get("triggers", [])
+    ):
+        client.patch(f"/api/workflows/{flow['id']}/", ai_workflow(no_ai))
+        log(f"workflow {AI_WORKFLOW!r} now skips {NO_AI_TAG!r} documents")
     return 0
 
 
