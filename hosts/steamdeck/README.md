@@ -82,10 +82,10 @@ The EmuDeck launcher shows nothing for about 11 s (it runs `git pull` and copies
 launchers) before RetroArch opens, so a second press on Play starts a second RetroArch
 on the same game. Both write the in-game save when they close, and the last one to close
 wins: an idle duplicate once wrote the old save over an hour of play.
-`nic-retroarch-single-instance` (`retroarch-single-instance.nix`, user unit) checks every
-second and SIGKILLs any RetroArch newer than the oldest one, if it is at most 30 s old.
-It has saved nothing by then, and SIGKILL skips its save on exit; the first copy stays on
-screen. Its kills are in `journalctl --user -u nic-retroarch-single-instance`.
+`nic-retroarch-single-instance` (`retroarch-single-instance.nix`, user unit in Game Mode)
+checks every second and SIGKILLs any RetroArch started within 30 s of the oldest one. It
+has saved nothing by then, and SIGKILL skips its save on exit; the first copy stays on
+screen. Copies started further apart (an old one stuck on exit) are left alone. Its kills are in `journalctl --user -u nic-retroarch-single-instance`.
 
 ## ROM hacks and RetroAchievements
 
