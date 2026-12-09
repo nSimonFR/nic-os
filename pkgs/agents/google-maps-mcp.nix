@@ -19,7 +19,7 @@ buildNpmPackage (finalAttrs: {
     hash = "sha256-UozzZVhNA/mFA0k5bPAOzfbvBUFVDAKQHOUx03RMhs4=";
   };
 
-  npmDepsHash = lib.fakeHash;
+  npmDepsHash = "sha256-jgtxLw2UZbuhTwmkMKO2jFAwX1xn3ZDF+aHPvQIwak0=";
 
   meta = {
     description = "Google Maps Platform MCP server (places, geocoding, directions)";
