@@ -23,8 +23,6 @@ in
     };
 
     taps = [
-      "homebrew/cask-versions"
-      "jorgelbg/tap"
       "koekeishiya/formulae"
       "dbt-labs/dbt"
       "auth0/auth0-cli"
@@ -44,8 +42,11 @@ in
       "auth0/auth0-cli/auth0"
       "cookcli"
       "helm"
-      "omlx"
-      "pinentry-touchid"
+      # Its formula asks on stdin without this flag, which brew bundle cannot answer.
+      {
+        name = "omlx";
+        args = [ "with-custom-kernel" ];
+      }
       "RhetTbull/osxphotos/osxphotos"
       "growlyx/tap/tailmux"
       "wakeonlan"
@@ -57,7 +58,6 @@ in
       "cmux"
       "grok-build-app"
       "cyberduck"
-      "disk-inventory-x"
       "docker-desktop"
       "epic-games"
       "ghostty"
@@ -77,14 +77,12 @@ in
       "photocraft"
       "plex"
       "postman"
-      "qbittorrent"
       "raycast"
       "rocket"
       "sikarugir"
       "slack"
       "steam"
       "t3-code"
-      "stolendata-mpv"
       "spotify"
       "telegram"
       "thaw"
