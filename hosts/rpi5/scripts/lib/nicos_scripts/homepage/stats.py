@@ -2492,40 +2492,75 @@ def fetch_agentvault(cfg, run):
     }
 
 
+# Every complete of the last 90 days, one row per play, mapped to its line:
+# music, games, or shows (Plex: episodes under their show, movies, anime). An
+# episode hangs off a season, the season off its show. Week rows sum per local
+# day; `last` is each line's most recent play, kept for a quiet week.
 WEEK_SQL = """
-WITH ev AS (
-  SELECT e.entity_schema_slug AS kind, e.name, coalesce(e.external_id, '') AS ext,
-         coalesce(e.properties->'images'->1->>'url', e.properties->'images'->0->>'url', '') AS cover,
-         coalesce(e.properties->>'sourceUrl', '') AS url,
-         to_char(ev.occurred_at AT TIME ZONE '{tz}', 'YYYY-MM-DD') AS day,
+WITH base AS (
+  SELECT CASE e.entity_schema_slug WHEN 'music' THEN 'music'
+              WHEN 'video-game' THEN 'games' ELSE 'shows' END AS line,
+         coalesce(sh.name, e.name) AS name,
+         CASE WHEN sh.id IS NULL THEN '' ELSE e.name END AS sub,
+         CASE WHEN e.entity_schema_slug = 'music' THEN coalesce(e.external_id, '')
+              ELSE '' END AS ext,
+         CASE WHEN sh.id IS NOT NULL
+                THEN coalesce(sh.properties->'images'->0->>'url', '')
+              ELSE coalesce(e.properties->'images'->1->>'url',
+                            e.properties->'images'->0->>'url', '') END AS cover,
+         coalesce(sh.properties->>'sourceUrl', e.properties->>'sourceUrl', '') AS url,
+         ev.occurred_at, ev.id,
          CASE WHEN e.entity_schema_slug = 'music'
                 THEN coalesce((e.properties->>'duration')::numeric, 0) / 60
-              WHEN ev.properties ? 'startedOn' THEN 0
-              ELSE coalesce((ev.properties->>'timeSpent')::numeric, 0) END AS minutes
+              WHEN e.entity_schema_slug = 'video-game' AND ev.properties ? 'startedOn' THEN 0
+              WHEN e.entity_schema_slug = 'video-game'
+                THEN coalesce((ev.properties->>'timeSpent')::numeric, 0)
+              ELSE coalesce((ev.properties->>'timeSpent')::numeric,
+                            (e.properties->>'runtime')::numeric, 0) END AS minutes
     FROM event ev JOIN entity e ON e.id = ev.entity_id
+    LEFT JOIN LATERAL (
+      SELECT s.id, s.name, s.properties
+        FROM relationship r1
+        JOIN relationship r2 ON r2.target_entity_id = r1.source_entity_id
+                            AND r2.relationship_schema_slug = 'show-to-show-season'
+        JOIN entity s ON s.id = r2.source_entity_id
+       WHERE r1.target_entity_id = e.id
+         AND r1.relationship_schema_slug = 'show-season-to-show-episode'
+       LIMIT 1
+    ) sh ON e.entity_schema_slug = 'show-episode'
    WHERE ev.event_schema_slug = 'complete'
-     AND e.entity_schema_slug IN ('music', 'video-game')
-     AND ev.occurred_at >= '{start}'
+     AND e.entity_schema_slug IN ('music', 'video-game', 'show-episode', 'movie', 'anime')
+     AND ev.occurred_at >= now() - interval '90 days'
 )
-SELECT coalesce(json_agg(t), '[]') FROM (
-  SELECT kind, name, ext, max(cover) AS cover, max(url) AS url, day,
-         count(*) AS plays, round(sum(minutes))::int AS minutes
-    FROM ev GROUP BY kind, name, ext, day
-) t;
+SELECT json_build_object(
+  'rows', (SELECT coalesce(json_agg(t), '[]') FROM (
+    SELECT line, name, ext, max(cover) AS cover, max(url) AS url,
+           to_char(occurred_at AT TIME ZONE '{tz}', 'YYYY-MM-DD') AS day,
+           count(*) AS plays, round(sum(minutes))::int AS minutes
+      FROM base WHERE occurred_at >= '{start}'
+     GROUP BY line, name, ext, day) t),
+  'last', (SELECT coalesce(json_agg(t), '[]') FROM (
+    SELECT DISTINCT ON (line) line, name, sub, cover, url,
+           extract(epoch FROM occurred_at)::bigint AS at, round(minutes)::int AS minutes
+      FROM base WHERE line <> 'music'
+     ORDER BY line, occurred_at DESC, id DESC) t)
+);
 """
 
 # Past this, a line says when its connector last ran: spotify-to-ryot runs every
-# 2 h, steam-to-ryot every 5 min. A failed last run says so at once.
-WEEK_STALE_S = {"music": 3 * 3600, "games": 3600}
+# 2 h, steam-to-ryot every 5 min, plex-to-ryot hourly. A failed last run says so
+# at once.
+WEEK_STALE_S = {"music": 3 * 3600, "games": 3600, "shows": 3 * 3600}
 
 
 def _thumb(url):
-    """A 36 px tile's image: IGDB's 180 px crop, not the multi-MB original."""
-    return (
-        re.sub(r"/t_[a-z0-9_]+/", "/t_thumb_2x/", url)
-        if "images.igdb.com" in url
-        else url
-    )
+    """A 36 px tile's image: IGDB's 180 px crop or TMDB's 185 px poster, not
+    the multi-MB original."""
+    if "images.igdb.com" in url:
+        return re.sub(r"/t_[a-z0-9_]+/", "/t_thumb_2x/", url)
+    if "image.tmdb.org" in url:
+        return re.sub(r"/t/p/[a-z0-9]+/", "/t/p/w185/", url)
+    return url
 
 
 def unit_last_run(cfg, run, unit):
@@ -2566,12 +2601,14 @@ def fetch_week(cfg, run, now=None, days=7, top=5):
     span = [(first + datetime.timedelta(days=i)).isoformat() for i in range(days)]
     start = datetime.datetime.combine(first, datetime.time.min, tzinfo=now.tzinfo)
     tz = getattr(now.tzinfo, "key", None) or "Europe/Paris"
-    rows = json.loads(
+    got = json.loads(
         pg_superuser(
             cfg, run, "ryotv2", WEEK_SQL.format(tz=tz, start=start.isoformat())
         )
-        or "[]"
+        or "{}"
     )
+    rows = got.get("rows") or []
+    last = {r["line"]: r for r in got.get("last") or []}
     try:
         with open(cfg.spotify_artists) as f:
             artists = json.load(f)
@@ -2579,18 +2616,20 @@ def fetch_week(cfg, run, now=None, days=7, top=5):
         artists = {}
 
     out = {"days": span}
-    for line, kind, unit in (
-        ("music", "music", "spotify-to-ryot.service"),
-        ("games", "video-game", "steam-to-ryot.service"),
+    for line, unit in (
+        ("music", "spotify-to-ryot.service"),
+        ("games", "steam-to-ryot.service"),
+        ("shows", "plex-to-ryot.service"),
     ):
         per_day = dict.fromkeys(span, 0)
         groups = {}
         for r in rows:
-            if r["kind"] != kind or r["day"] not in per_day:
+            if r["line"] != line or r["day"] not in per_day:
                 continue
             per_day[r["day"]] += r["minutes"]
-            # A track counts for its first artist; a game for itself.
-            if kind == "music":
+            # A track counts for its first artist; an episode for its show; a
+            # game or a movie for itself.
+            if line == "music":
                 name = (artists.get(r["ext"]) or "").split(", ")[0] or "Artiste inconnu"
             else:
                 name = r["name"]
@@ -2602,7 +2641,7 @@ def fetch_week(cfg, run, now=None, days=7, top=5):
             # The cover of the artist's most played track, or of the game.
             if r["cover"] and r["plays"] > g["best"]:
                 g.update(best=r["plays"], cover=_thumb(r["cover"]), url=r["url"])
-        rank = "plays" if kind == "music" else "minutes"
+        rank = "plays" if line == "music" else "minutes"
         ranked = sorted(groups.values(), key=lambda g: (-g[rank], g["name"]))
         at, ok = unit_last_run(cfg, run, unit)
         out[line] = {
@@ -2617,6 +2656,16 @@ def fetch_week(cfg, run, now=None, days=7, top=5):
             "synced": at,
             "stale": not ok or at is None or now.timestamp() - at > WEEK_STALE_S[line],
         }
+        if line in last:
+            lr = last[line]
+            out[line]["last"] = {
+                "name": lr["name"],
+                "sub": lr["sub"],
+                "at": lr["at"],
+                "minutes": lr["minutes"],
+                "cover": _thumb(lr["cover"]),
+                "url": lr["url"],
+            }
     return out
 
 

@@ -2207,8 +2207,8 @@ def test_week_totals_per_day_and_ranks_artists_and_games(tmp_path):
     now = datetime.datetime(
         2030, 1, 10, 18, 0, tzinfo=zoneinfo.ZoneInfo("Europe/Paris")
     )
-    row = lambda kind, name, ext, day, plays, minutes, cover="": {  # noqa: E731
-        "kind": kind,
+    row = lambda line, name, ext, day, plays, minutes, cover="": {  # noqa: E731
+        "line": line,
         "name": name,
         "ext": ext,
         "cover": cover,
@@ -2223,7 +2223,7 @@ def test_week_totals_per_day_and_ranks_artists_and_games(tmp_path):
         row("music", "Song 2", "t2", "2030-01-09", 4, 14),
         row("music", "Old", "t1", "2030-01-03", 9, 30),  # outside the 7 days
         row(
-            "video-game",
+            "games",
             "Game A",
             "",
             "2030-01-09",
@@ -2231,9 +2231,31 @@ def test_week_totals_per_day_and_ranks_artists_and_games(tmp_path):
             90,
             "https://images.igdb.com/igdb/image/upload/t_original/ab1.jpg",
         ),
-        row("video-game", "Game B", "", "2030-01-10", 1, 120),
+        row("games", "Game B", "", "2030-01-10", 1, 120),
+        row(
+            "shows",
+            "Show X",
+            "",
+            "2030-01-08",
+            2,
+            100,
+            "https://image.tmdb.org/t/p/original/x.jpg",
+        ),
+        row("shows", "Show X", "", "2030-01-09", 1, 50),
+        row("shows", "Movie Y", "", "2030-01-10", 1, 120),
     ]
-    run = FakeRun([("video-game", json.dumps(rows))])
+    last = [
+        {
+            "line": "shows",
+            "name": "Show X",
+            "sub": "Episode 3",
+            "at": 1894287600,
+            "minutes": 50,
+            "cover": "https://image.tmdb.org/t/p/original/x.jpg",
+            "url": "https://tmdb/x",
+        }
+    ]
+    run = FakeRun([("video-game", json.dumps({"rows": rows, "last": last}))])
     got = hs.fetch_week(week_cfg(tmp_path), run, now=now)
     assert got["days"][0] == "2030-01-04" and got["days"][-1] == "2030-01-10"
     m = got["music"]
@@ -2251,6 +2273,18 @@ def test_week_totals_per_day_and_ranks_artists_and_games(tmp_path):
         "Game A",
     ]  # ranked by time played
     assert g["top"][1]["cover"].endswith("/t_thumb_2x/ab1.jpg")
+    # Episodes count under their show; the line ranks by time watched.
+    sh = got["shows"]
+    assert sh["total"] == 270 and sh["plays"] == 4 and sh["count"] == 2
+    assert [(x["name"], x["minutes"]) for x in sh["top"]] == [
+        ("Show X", 150),
+        ("Movie Y", 120),
+    ]
+    assert sh["top"][0]["cover"].endswith("/t/p/w185/x.jpg")
+    # Each line's last play survives a quiet week; music has none (Spotify's).
+    assert sh["last"]["sub"] == "Episode 3"
+    assert sh["last"]["cover"].endswith("/t/p/w185/x.jpg")
+    assert "last" not in m and "last" not in g
     # The window starts at local midnight, in the page's time zone.
     cmd = next(c for c in run.commands if "ryotv2" in c)
     assert "2030-01-04T00:00:00+01:00" in cmd and "AT TIME ZONE 'Europe/Paris'" in cmd
@@ -2263,7 +2297,7 @@ def test_week_says_a_line_is_behind_from_its_connector_unit(tmp_path):
     t = int(now.timestamp())
     run = FakeRun(
         [
-            ("video-game", "[]"),
+            ("video-game", "{}"),
             # Ran fine 4 h ago: past spotify-to-ryot's 2 h pace plus slack.
             (
                 "spotify-to-ryot",
@@ -2286,7 +2320,7 @@ def test_week_line_is_fresh_after_a_recent_successful_run(tmp_path):
     t = int(now.timestamp())
     run = FakeRun(
         [
-            ("video-game", "[]"),
+            ("video-game", "{}"),
             ("spotify-to-ryot", f"Result=success\nExecMainExitTimestamp=@{t - 3600}\n"),
             ("steam-to-ryot", f"Result=success\nExecMainExitTimestamp=@{t - 120}\n"),
         ]
