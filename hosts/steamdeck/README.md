@@ -80,7 +80,7 @@ on only for the accounts in `cheevosAccounts`, so other players never unlock on 
 
 Home Manager's `services.restic` (`save-history.nix`) snapshots `~/Emulation/saves` every
 minute into a local repository, `~/.local/share/save-history`, skipping runs where nothing
-changed; snapshots are kept for 2 days, then hourly for 3 days, daily for a month and
+changed; a daily job prunes it: snapshots are kept for 2 days, then hourly for 3 days, daily for a month and
 weekly for 6 months. It is outside `~/Emulation/saves`, so Decky Cloud Save does not
 upload it. Saves reached through a link (emulator folders EmuDeck links in) are not
 followed; the `by-user` folders are real files.
