@@ -48,19 +48,30 @@ body {
   -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
 }
 a { color: inherit; text-decoration: none; }
-main { max-width: 1360px; margin: 0 auto; padding: 64px 40px 80px; }
+main { max-width: 1360px; margin: 0 auto; padding: 34px 40px 80px; }
 @media (max-width: 640px) { main { padding: 36px 16px 56px; } }
 
 /* Header: the time and date on the left; on the right the weather (it opens
    the forecast), the search button and the quick links. */
-header { display: grid; grid-template-columns: 1fr auto; gap: 36px 48px; align-items: end; }
+header { display: grid; grid-template-columns: 1fr auto; gap: 24px 48px; align-items: end; }
 #clock strong {
-  display: block; font-size: 84px; line-height: 0.9; font-weight: 600;
+  display: block; font-size: 72px; line-height: 0.9; font-weight: 600;
   letter-spacing: -0.055em; font-variant-numeric: tabular-nums;
 }
-#clock span { display: block; margin-top: 14px; color: var(--muted); font-size: 16px; }
+#clock span { display: block; margin-top: 10px; color: var(--muted); font-size: 15px; }
 #clock span::first-letter { text-transform: uppercase; }
-.aside { position: relative; display: flex; flex-direction: column; align-items: flex-end; gap: 16px; min-width: 0; }
+.aside { position: relative; display: flex; flex-direction: column; align-items: flex-end; gap: 12px; min-width: 0; }
+/* The first row: weather, search, options; the quick links under it. The
+   options popup moves the search under that row or to the end of the links. */
+.wxrow, .linkrow { display: flex; align-items: center; justify-content: flex-end; gap: 22px; min-width: 0; }
+.wxrow .find { width: 220px; }
+.linkrow .find { width: 200px; height: 32px; }
+.opt {
+  display: grid; place-items: center; width: 36px; height: 36px; padding: 0; margin-left: -12px; color: var(--faint);
+  background: var(--field); border: 1px solid transparent; border-radius: 9px; cursor: pointer; transition: border-color .15s, color .15s;
+}
+.opt svg { width: 16px; height: 16px; }
+.opt:hover, .opt:focus-visible, .opt[aria-expanded="true"] { color: var(--text); border-color: var(--edge); outline: none; }
 #weather {
   display: flex; align-items: baseline; gap: 10px; padding: 0; font: inherit; color: var(--muted);
   background: none; border: 0; cursor: pointer; transition: color .15s;
@@ -108,10 +119,12 @@ kbd {
 @media (max-width: 760px) {
   header { grid-template-columns: 1fr; gap: 24px; }
   .aside { align-items: flex-start; }
-  #forecast { left: 0; right: auto; width: 100%; }
+  #forecast, #options { left: 0; right: auto; width: 100%; }
   nav { justify-content: flex-start; }
   #clock strong { font-size: 68px; }
-  .find { width: 100%; }
+  .wxrow, .linkrow { flex-wrap: wrap; justify-content: flex-start; width: 100%; row-gap: 12px; }
+  .wxrow .opt { margin-left: auto; }
+  .find, .wxrow .find, .linkrow .find { order: 3; flex: 1 1 100%; width: 100%; height: 36px; }
   .find kbd { display: none; }
 }
 
@@ -137,16 +150,16 @@ kbd {
 
 /* The day band: the week ahead, then yesterday's journal, wider. One strip
    between hairlines, two columns divided by a hairline. */
-#today { display: none; margin-top: 44px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+#today { display: none; margin-top: 28px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 #today.on { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); }
-.col { min-width: 0; padding: 26px 36px 30px; }
+.col { --pad-t: 20px; --pad-b: 22px; min-width: 0; padding: var(--pad-t) 32px var(--pad-b); }
 .col:first-child { padding-left: 0; }
 .col:last-child { padding-right: 0; }
 .col + .col { border-left: 1px solid var(--line); }
 .col[hidden] { display: none; }
 #yesterday:not([hidden]) { display: flex; flex-direction: column; }
-#yesterday .facts { margin-top: auto; padding-top: 28px; }
-.kick { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+#yesterday .facts { margin-top: auto; padding-top: 20px; }
+.kick { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .kick h3 { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: -0.005em; }
 .kick span, .kick a { font-size: 13px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .kick a { transition: color .15s; }
@@ -154,7 +167,7 @@ kbd {
 .kick a:hover, .kick a:focus-visible { color: var(--text); outline: none; }
 
 .lede {
-  margin: 0; max-width: 22em; font-size: 31px; line-height: 1.12; font-weight: 500; letter-spacing: -0.035em;
+  margin: 0; max-width: 22em; font-size: 27px; line-height: 1.12; font-weight: 500; letter-spacing: -0.035em;
   text-wrap: balance; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
 }
 .facts { display: flex; flex-wrap: wrap; gap: 14px 36px; }
@@ -212,11 +225,72 @@ kbd {
   #yesterday .facts { padding-top: 22px; }
 }
 
+/* Yesterday's route, beside the summary: the map in page black or page white
+   (journal-daily renders both), opening the day in Dawarich. */
+#yesterday.has-map { position: relative; min-height: 280px; }
+#yesterday.has-map .lede, #yesterday.has-map .facts, #yesterday.has-map .streaks { max-width: calc(56% - 28px); }
+.ymap {
+  position: absolute; top: calc(var(--pad-t) + 32px); bottom: var(--pad-b); right: 0; width: 44%;
+  border-radius: 10px; overflow: hidden; border: 1px solid var(--line); background: var(--chip);
+}
+.ymap img { display: block; width: 100%; height: 100%; object-fit: cover; transition: opacity .15s; }
+.ymap:hover img, .ymap:focus-visible img { opacity: .85; }
+@media (max-width: 760px) {
+  #yesterday.has-map { min-height: 0; }
+  #yesterday.has-map .lede, #yesterday.has-map .facts, #yesterday.has-map .streaks { max-width: none; }
+  .ymap { position: static; order: 9; height: 200px; margin-top: 20px; width: auto; }
+}
+
+/* The options popup: density, columns, where the search sits, the map. */
+#options {
+  position: absolute; top: 46px; right: 0; z-index: 20; width: 300px; padding: 14px 16px 16px;
+  background: var(--bg); border: 1px solid var(--edge); border-radius: 14px; box-shadow: 0 24px 64px rgba(0, 0, 0, .5);
+}
+#options[hidden] { display: none; }
+@media (prefers-color-scheme: light) { #options { box-shadow: 0 24px 64px rgba(0, 0, 0, .14); } }
+#options fieldset { margin: 0; padding: 0; border: 0; }
+#options fieldset + fieldset { margin-top: 14px; }
+#options legend { padding: 0; margin-bottom: 7px; font-size: 12px; color: var(--muted); }
+.seg { display: grid; grid-auto-columns: 1fr; grid-auto-flow: column; gap: 2px; padding: 2px; background: var(--field); border-radius: 9px; }
+.seg button {
+  height: 28px; padding: 0 8px; font: inherit; font-size: 13px; color: var(--muted); background: none;
+  border: 0; border-radius: 7px; cursor: pointer; white-space: nowrap;
+}
+.seg button:hover { color: var(--text); }
+.seg button[aria-pressed="true"] { color: var(--text); background: var(--bg); box-shadow: 0 0 0 1px var(--edge); }
+#options small { display: block; margin-top: 6px; font-size: 11px; color: var(--faint); }
+
+/* Density "Aérée": the spacing before the compact one. */
+html[data-density="airy"] main { padding-top: 64px; }
+html[data-density="airy"] header { row-gap: 36px; }
+@media (min-width: 761px) { html[data-density="airy"] #clock strong { font-size: 84px; } }
+html[data-density="airy"] #clock span { margin-top: 14px; font-size: 16px; }
+html[data-density="airy"] .aside { gap: 16px; }
+html[data-density="airy"] #today { margin-top: 44px; }
+html[data-density="airy"] .col { --pad-t: 26px; --pad-b: 30px; }
+html[data-density="airy"] .kick { margin-bottom: 18px; }
+html[data-density="airy"] .lede { font-size: 31px; }
+html[data-density="airy"] #yesterday .facts { padding-top: 28px; }
+html[data-density="airy"] #groups { --slot: 66px; margin-top: 16px; }
+
+/* Columns: "Auto" goes to three on a wide screen, with a wider page; "3"
+   forces them from 1180 px, where names and numbers get tight. */
+@media (min-width: 1180px) {
+  html[data-cols="3"] #groups { columns: 3; column-gap: 44px; }
+  html[data-cols="3"] .stats { grid-template-columns: repeat(3, 76px); gap: 10px; }
+  html[data-cols="3"] .row { column-gap: 12px; }
+}
+@media (min-width: 1700px) {
+  html:not([data-cols="2"]) main { max-width: 1720px; }
+  html:not([data-cols="2"]) #groups { columns: 3; column-gap: 56px; }
+  html:not([data-cols="2"]) .stats { grid-template-columns: repeat(3, 96px); gap: 14px; }
+}
+
 /* Themes: a heading, then one row per service. Rows line their stats up in
    three columns, so a section reads like a small table. Headings and rows are
    all one slot tall, so the two columns share one grid and their rows line up
    side by side whatever the sections hold. */
-#groups { --slot: 66px; margin-top: 16px; }
+#groups { --slot: 60px; margin-top: 4px; }
 @media (min-width: 1180px) { #groups { columns: 2; column-gap: 72px; } }
 section { break-inside: avoid; }
 h2 { margin: 0; font-size: 21px; font-weight: 600; letter-spacing: -0.025em; line-height: 1.2; }
@@ -332,12 +406,18 @@ a.top:hover b, a.top:focus-visible b { text-decoration: underline; text-decorati
 <header>
   <div id="clock"></div>
   <div class="aside">
-    <button type="button" id="weather" aria-expanded="false" aria-controls="forecast" title="Prévisions"></button>
+    <div class="wxrow" id="wxrow">
+      <button type="button" id="weather" aria-expanded="false" aria-controls="forecast" title="Prévisions"></button>
+      <button type="button" class="find" id="find" aria-haspopup="dialog" aria-controls="palette">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Rechercher</span><kbd aria-hidden="true">/</kbd>
+      </button>
+      <button type="button" class="opt" id="opt" aria-expanded="false" aria-controls="options" aria-label="Options d'affichage" title="Options d'affichage">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+      </button>
+    </div>
     <div id="forecast" role="dialog" aria-label="Prévisions" hidden></div>
-    <button type="button" class="find" id="find" aria-haspopup="dialog" aria-controls="palette">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Rechercher</span><kbd aria-hidden="true">/</kbd>
-    </button>
-    <nav id="links" aria-label="Liens"></nav>
+    <div id="options" role="dialog" aria-label="Options d'affichage" hidden></div>
+    <div class="linkrow" id="linkrow"><nav id="links" aria-label="Liens"></nav></div>
   </div>
 </header>
 <dialog id="palette" aria-label="Rechercher">
@@ -366,6 +446,28 @@ a.top:hover b, a.top:focus-visible b { text-decoration: underline; text-decorati
 <script>
 "use strict";
 const cfg = JSON.parse(document.getElementById("config").textContent);
+
+// ── Display options (the sliders button), per browser ───────────────────────
+const OPTS = "nicos-homepage-options";
+const OPTIONS = [
+  { key: "density", label: "Densité", choices: [["compact", "Compacte"], ["airy", "Aérée"]] },
+  { key: "cols", label: "Colonnes", choices: [["auto", "Auto"], ["2", "2"], ["3", "3"]],
+    note: "Auto : 3 colonnes sur un écran de 1700 px et plus." },
+  { key: "search", label: "Recherche", choices: [["side", "À côté"], ["below", "Dessous"], ["links", "Liens"]] },
+  { key: "map", label: "Carte d'hier", choices: [["on", "Affichée"], ["off", "Masquée"]] },
+];
+const opts = Object.fromEntries(OPTIONS.map((o) => [o.key, o.choices[0][0]]));
+try { Object.assign(opts, JSON.parse(localStorage.getItem(OPTS)) || {}); } catch (e) { /* private window */ }
+function applyOptions() {
+  const root = document.documentElement;
+  root.dataset.density = opts.density;
+  root.dataset.cols = opts.cols;
+  const find = document.getElementById("find");
+  if (opts.search === "below") document.getElementById("wxrow").after(find);
+  else if (opts.search === "links") document.getElementById("linkrow").append(find);
+  else document.getElementById("opt").before(find);
+}
+applyOptions();
 const el = (tag, cls, text) => {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -741,6 +843,25 @@ function renderYesterday(d, now) {
   const meta = longDay.format(day);
   col.replaceChildren(kick(label, meta[0].toUpperCase() + meta.slice(1), d.memo && cfg.memosUrl ? `${cfg.memosUrl}/${d.memo}` : null));
   if (d.summary) col.append(el("p", "lede", d.summary));
+  const showMap = d.map && opts.map !== "off";
+  col.classList.toggle("has-map", Boolean(showMap));
+  if (showMap) {
+    const a = el(d.dawarich ? "a" : "div", "ymap");
+    if (d.dawarich) {
+      a.href = d.dawarich; a.target = "_blank"; a.rel = "noopener";
+      a.setAttribute("aria-label", "La journée sur la carte, dans Dawarich");
+    }
+    const pic = el("picture");
+    const light = el("source");
+    light.media = "(prefers-color-scheme: light)";
+    light.srcset = `stats/yesterday-map/${d.date}-white.jpg`;
+    const img = el("img");
+    img.src = `stats/yesterday-map/${d.date}-black.jpg`;
+    img.alt = "";
+    pic.append(light, img);
+    a.append(pic);
+    col.append(a);
+  }
   if ((d.facts || []).length) {
     const facts = el("div", "facts");
     for (const f of d.facts) {
@@ -978,10 +1099,44 @@ function toggleForecast(open) {
   const box = document.getElementById("forecast");
   box.hidden = !open;
   wxButton.setAttribute("aria-expanded", String(open));
+  if (open) toggleOptions(false);
 }
 wxButton.addEventListener("click", () => toggleForecast(document.getElementById("forecast").hidden));
-document.addEventListener("click", (e) => { if (!e.target.closest("#weather, #forecast")) toggleForecast(false); });
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") toggleForecast(false); });
+
+const optButton = document.getElementById("opt");
+function renderOptions() {
+  const box = document.getElementById("options");
+  box.replaceChildren(...OPTIONS.map((o) => {
+    const f = el("fieldset");
+    const seg = el("div", "seg");
+    for (const [value, label] of o.choices) {
+      const b = el("button", null, label);
+      b.type = "button";
+      b.setAttribute("aria-pressed", String(opts[o.key] === value));
+      b.addEventListener("click", () => {
+        opts[o.key] = value;
+        try { localStorage.setItem(OPTS, JSON.stringify(opts)); } catch (e) { /* private window */ }
+        applyOptions(); renderOptions(); renderBand();
+      });
+      seg.append(b);
+    }
+    f.append(el("legend", null, o.label), seg);
+    if (o.note) f.append(el("small", null, o.note));
+    return f;
+  }));
+}
+function toggleOptions(open) {
+  const box = document.getElementById("options");
+  if (open) { renderOptions(); toggleForecast(false); }
+  box.hidden = !open;
+  optButton.setAttribute("aria-expanded", String(open));
+}
+optButton.addEventListener("click", () => toggleOptions(document.getElementById("options").hidden));
+document.addEventListener("click", (e) => {
+  if (!e.target.closest("#weather, #forecast")) toggleForecast(false);
+  if (!e.target.closest("#opt, #options")) toggleOptions(false);
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") { toggleForecast(false); toggleOptions(false); } });
 
 tick(); setInterval(tick, 10000);
 weather(); setInterval(weather, cfg.weather.refresh);
