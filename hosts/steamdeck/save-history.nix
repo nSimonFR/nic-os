@@ -1,13 +1,13 @@
 # Game save history: a local restic snapshot of ~/Emulation/saves every minute (skipped
 # when nothing changed), so a save overwritten by an older copy is a restore away.
 # README: "Save history".
-{ config, ... }:
+{ config, pkgs, ... }:
 let
   home = config.home.homeDirectory;
   local = {
     repository = "${home}/.local/share/save-history";
     # Local repository of game saves on the Deck itself: the password protects nothing.
-    passwordCommand = "echo saves";
+    passwordCommand = "${pkgs.coreutils}/bin/echo saves"; # absolute: the unit sets a minimal PATH
     runCheck = false;
   };
 in
