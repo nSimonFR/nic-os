@@ -1,6 +1,6 @@
 # OSXPhotos - CLI tool for Apple Photos
 
-Installed via Homebrew tap `RhetTbull/osxphotos` (declared in `hosts/nbookpro/components/homebrew.nix`).
+Installed via Homebrew tap `RhetTbull/osxphotos`, undeclared since 09/12 while the tap's formula is broken (see `hosts/nbookpro/components/homebrew.nix`).
 
 - **Version:** 0.75.6
 - **Docs:** https://rhettbull.github.io/osxphotos/

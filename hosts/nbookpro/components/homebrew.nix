@@ -34,12 +34,14 @@ in
       "dbt-labs/dbt"
       "auth0/auth0-cli"
       "Sikarugir-App/sikarugir"
-      "RhetTbull/osxphotos"
       "manaflow-ai/cmux"
       "growlyx/tap"
       "stablyai/orca"
     ];
 
+    # osxphotos (tap RhetTbull/osxphotos) is off: its 0.78.3 formula has an empty url,
+    # which fails `brew bundle` and so every deploy (09/12). Restore both lines once
+    # the tap is fixed; nixpkgs marks it broken.
     # omlx is installed by hand: its formula prompts on stdin unless --with-custom-kernel,
     # which needs full Xcode's Metal toolchain (`xcodebuild -downloadComponent MetalToolchain`).
     brews = [
@@ -47,7 +49,6 @@ in
       "auth0/auth0-cli/auth0"
       "cookcli"
       "helm"
-      "RhetTbull/osxphotos/osxphotos"
       "growlyx/tap/tailmux"
       "wakeonlan"
     ];
