@@ -54,9 +54,27 @@
       ];
       persistent-others = [
         # ~/Nextcloud: symlink to the CloudStorage folder, made in home.nix.
-        { folder = { path = "/Users/${username}/Nextcloud"; arrangement = "date-added"; displayas = "folder"; }; }
-        { folder = { path = "/private/tmp"; arrangement = "date-added"; showas = "fan"; }; }
-        { folder = { path = "/Users/${username}/Downloads"; arrangement = "date-added"; showas = "fan"; }; }
+        {
+          folder = {
+            path = "/Users/${username}/Nextcloud";
+            arrangement = "date-added";
+            displayas = "folder";
+          };
+        }
+        {
+          folder = {
+            path = "/private/tmp";
+            arrangement = "date-added";
+            showas = "fan";
+          };
+        }
+        {
+          folder = {
+            path = "/Users/${username}/Downloads";
+            arrangement = "date-added";
+            showas = "fan";
+          };
+        }
       ];
     };
 
