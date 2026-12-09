@@ -43,7 +43,11 @@ let
     e.tile
     // {
       inherit (e) order;
-      href = e.publicUrl + lib.optionalString (e.tile.deepLink != null) e.tile.deepLink;
+      href =
+        if e.tile.link then
+          e.publicUrl + lib.optionalString (e.tile.deepLink != null) e.tile.deepLink
+        else
+          null;
     }
   ) visibleEntries;
 
@@ -115,6 +119,7 @@ let
   liveKeys = [
     "memos"
     "blocky"
+    "agentvault"
   ];
   refreshOf =
     keys:
@@ -180,6 +185,8 @@ let
     # The header band reads stats.py's yesterday/agenda/listening keys at the
     # liveRefresh pace and links yesterday's entry into Memos.
     memosUrl = config.nic.services.memos.public.publicUrl;
+    # An agenda line opens Calino, where both calendars are.
+    calinoUrl = config.nic.services.calino.public.publicUrl;
     weather = {
       label = "Paris";
       latitude = 48.8566;
@@ -295,6 +302,9 @@ in
         "BRIDGE_DBS=${lib.concatStringsSep "," config.nic.services.matrix-bridges.postgresDatabases}"
         "BLOCKY_METRICS_URL=http://127.0.0.1:${toString config.services.blocky.settings.ports.http}/metrics"
         "HERMES_HOME=${config.users.users.nsimon.home}/.hermes"
+        # The work calendar is a webcal feed Nextcloud cannot serve over CalDAV;
+        # the agenda reads ics-mirror's windowed copy (knowledge/calino.nix).
+        "AGENDA_FEEDS=/var/lib/ics-mirror/public/trusk.ics"
       ];
     };
   };

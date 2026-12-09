@@ -34,8 +34,11 @@ Endpoints (one per homepage tile, three stats each):
   /blocky    — Blocky DNS (queries, share blocked, failed answers) — Prometheus /metrics,
                read on every request (LIVE_KEYS)
   /hermes    — Hermes cron jobs, every profile (active, paused, failing) — its jobs.json
+  /agentvault — Agent Vault (keys swapped in, errors, both in the last hour; credentials)
+               — direct read-only SQLite, read on every request (LIVE_KEYS)
   /yesterday — the last journal entry: summary, key facts, streaks — journal-daily's state
-  /agenda    — next events of the coming 7 days — Nextcloud CalDAV, recurrences expanded
+  /agenda    — next events of the coming 7 days — Nextcloud CalDAV and the ics-mirror
+               feeds (work), recurrences expanded, with each meeting's video link
   /listening — last Spotify plays — Ryot V11 Postgres + spotify-artists.json
                (these three are LIVE_KEYS: the page header band)
 
@@ -81,6 +84,7 @@ substitute, which is what makes 20 fetchers checkable without the services they
 read from.
 """
 
+import collections
 import datetime
 import glob
 import http.server
@@ -243,6 +247,11 @@ class Config:
     bridge_dbs: tuple = ()
     blocky_metrics_url: str = "http://127.0.0.1:4000/metrics"
     hermes_home: str = "/home/nsimon/.hermes"
+    # Agent Vault's request log and credentials (hosts/rpi5/security/agent-vault.nix).
+    agent_vault_db: str = "/var/lib/agent-vault/.agent-vault/agent-vault.db"
+    # ics-mirror's windowed copies of the webcal feeds Nextcloud cannot serve over
+    # CalDAV (hosts/rpi5/knowledge/calino.nix): read as files, never fetched.
+    agenda_feeds: tuple = ()
 
     state_dir: str = DEFAULT_STATE_DIR
     port: int = 8087
@@ -284,6 +293,8 @@ class Config:
             bridge_dbs=tuple(d for d in s("BRIDGE_DBS", "").split(",") if d),
             blocky_metrics_url=s("BLOCKY_METRICS_URL", cls.blocky_metrics_url),
             hermes_home=s("HERMES_HOME", cls.hermes_home),
+            agent_vault_db=s("AGENT_VAULT_DB", cls.agent_vault_db),
+            agenda_feeds=tuple(f for f in s("AGENDA_FEEDS", "").split(",") if f),
             # STATE_DIRECTORY is set by systemd StateDirectory=.
             state_dir=s("STATE_DIRECTORY", DEFAULT_STATE_DIR),
             port=env_int("HOMEPAGE_STATS_PORT", 8087, env),
@@ -345,6 +356,7 @@ class Stats:
         "agenda",
         "listening",
         "week",
+        "agentvault",
     )
 
     def __init__(self):
@@ -1748,6 +1760,21 @@ def _ics_time(value, params, default_tz):
     return dt.replace(tzinfo=default_tz), False
 
 
+# A video-call link: Google Meet's own property first, then the first Meet,
+# Zoom or Teams URL in the location or the description.
+MEET_RE = re.compile(
+    r"https://(?:meet\.google\.com/[a-z0-9-]+|[\w.-]*zoom\.us/j/[\w?=&.-]+"
+    r"|teams\.microsoft\.com/l/meetup-join/[^\s\"<>]+)"
+)
+
+
+def meet_link(*texts):
+    for t in texts:
+        if m := MEET_RE.search(t or ""):
+            return m[0]
+    return None
+
+
 def parse_vevents(ics, default_tz):
     """[{title, start, end, all_day}] of every non-cancelled VEVENT in `ics`."""
     lines = re.sub(r"\r?\n[ \t]", "", ics).splitlines()
@@ -1768,6 +1795,16 @@ def parse_vevents(ics, default_tz):
                         "start": start,
                         "end": end,
                         "all_day": all_day,
+                        "meet": meet_link(
+                            *(
+                                _ics_unescape(cur.get(k, ("", ""))[1])
+                                for k in (
+                                    "X-GOOGLE-CONFERENCE",
+                                    "LOCATION",
+                                    "DESCRIPTION",
+                                )
+                            )
+                        ),
                     }
                 )
             cur = None
@@ -1798,6 +1835,11 @@ def fetch_agenda(cfg, run, now=None, limit=6):
         )
         for data in root.iter(f"{CALDAV}calendar-data"):
             events += parse_vevents(data.text or "", tz)
+    for path in cfg.agenda_feeds:
+        try:
+            events += feed_events(path, now, horizon, tz)
+        except OSError:  # a missing feed must not hide the personal calendars
+            continue
 
     def key(e):
         s = e["start"]
@@ -1820,9 +1862,75 @@ def fetch_agenda(cfg, run, now=None, limit=6):
                 "start": local(e["start"]).isoformat(),
                 "end": local(end).isoformat(),
                 "all_day": e["all_day"],
+                **({"meet": e["meet"]} if e.get("meet") else {}),
             }
         )
     return {"events": out[:limit]}
+
+
+_feed_cache = {}  # path -> (mtime, parsed icalendar.Calendar)
+
+
+def feed_events(path, start, end, tz):
+    """Events of an ICS file overlapping [start, end), recurrences expanded, in
+    parse_vevents' shape. Cancelled events and the ones the calendar's owner (the
+    attendee on most events) declined are dropped. The parse is kept until the
+    file changes: a work feed is several hundred kB and the key is re-read every
+    few minutes."""
+    import icalendar  # lazy
+    import recurring_ical_events  # lazy
+
+    def who(a):
+        return str(a).lower().removeprefix("mailto:")
+
+    def attendees(ev):
+        raw = ev.get("ATTENDEE")
+        return [] if raw is None else raw if isinstance(raw, list) else [raw]
+
+    mtime = os.stat(path).st_mtime
+    hit = _feed_cache.get(path)
+    if not hit or hit[0] != mtime:
+        with open(path, "rb") as f:
+            cal = icalendar.Calendar.from_ical(f.read())
+        seen = collections.Counter(
+            who(a) for ev in cal.walk("VEVENT") for a in attendees(ev)
+        )
+        hit = (mtime, cal, seen.most_common(1)[0][0] if seen else "")
+        _feed_cache[path] = hit
+    _, cal, owner = hit
+
+    out = []
+    for ev in recurring_ical_events.of(cal).between(start, end):
+        if str(ev.get("STATUS", "")).upper() == "CANCELLED":
+            continue
+        if any(
+            who(a) == owner and str(a.params.get("PARTSTAT", "")).upper() == "DECLINED"
+            for a in attendees(ev)
+        ):
+            continue
+        s = ev.decoded("DTSTART")
+        e = ev.decoded("DTEND") if ev.get("DTEND") else None
+        all_day = not isinstance(s, datetime.datetime)
+        if all_day:
+            e = e if isinstance(e, datetime.date) else s + datetime.timedelta(days=1)
+        else:
+            s = s if s.tzinfo else s.replace(tzinfo=tz)
+            e = (e if e.tzinfo else e.replace(tzinfo=tz)) if e else s
+        out.append(
+            {
+                "title": str(ev.get("SUMMARY", "")).strip(),
+                "start": s,
+                "end": e,
+                "all_day": all_day,
+                "meet": meet_link(
+                    *(
+                        str(ev.get(k, ""))
+                        for k in ("X-GOOGLE-CONFERENCE", "LOCATION", "DESCRIPTION")
+                    )
+                ),
+            }
+        )
+    return out
 
 
 # The last plays spotify-to-ryot logged (every 2 h), newest first. One JSON row
@@ -2296,10 +2404,39 @@ def fetch_hermes(cfg, run):
 
 # ── the "Écoute" and "Jeux" lines at the bottom of the page ──────────────────
 
+
 # Every Spotify play and game session of the window, one row per track or game
 # and day. Music minutes are the track's length; a game's are the session's
 # `timeSpent`. Sessions logged without hours (steam-to-ryot's UNTIMED_ON,
 # `startedOn` set) keep their day but not their time, as in journal-daily.
+def fetch_agentvault(cfg, run):
+    # The request log keeps a few hours only (a row cap, not the 72 h the docs
+    # promise), so every figure is the last hour. `brokered` is a request that
+    # matched a broker rule, i.e. had a real key swapped in or attached; `errors`
+    # is an upstream 4xx/5xx or a broker refusal over ALL proxied traffic, which
+    # is what an expired key or a rate limit looks like from here.
+    db = cfg.agent_vault_db
+    hour = "created_at > datetime('now', '-1 hour')"
+    return {
+        "brokered": "%d/h"
+        % sqlite_count(
+            cfg,
+            run,
+            db,
+            f"SELECT COUNT(*) FROM request_logs WHERE {hour} AND matched_service <> '';",
+        ),
+        "errors": "%d/h"
+        % sqlite_count(
+            cfg,
+            run,
+            db,
+            f"SELECT COUNT(*) FROM request_logs WHERE {hour}"
+            " AND (status >= 400 OR error_code <> '');",
+        ),
+        "credentials": sqlite_count(cfg, run, db, "SELECT COUNT(*) FROM credentials;"),
+    }
+
+
 WEEK_SQL = """
 WITH ev AS (
   SELECT e.entity_schema_slug AS kind, e.name, coalesce(e.external_id, '') AS ext,
@@ -2434,12 +2571,26 @@ def fetch_week(cfg, run, now=None, days=7, top=5):
 # The header band's three and the week lines are minutes-fresh; LIVE_TTL caps
 # how often each is refetched, since agenda costs one CalDAV REPORT per event
 # calendar against always-on Nextcloud.
-LIVE_KEYS = {"memos", "blocky", "yesterday", "agenda", "listening", "week"}
+LIVE_KEYS = {
+    "memos",
+    "blocky",
+    "agentvault",
+    "yesterday",
+    "agenda",
+    "listening",
+    "week",
+}
 
 # A live key is refetched on request at most this often (seconds), so several
 # open tabs or a reload do not each send a CalDAV REPORT or a Postgres query.
 # The page polls every 5 min and again when it comes back to the foreground.
-LIVE_TTL = {"agenda": 300, "week": 120, "listening": 60, "yesterday": 300}
+LIVE_TTL = {
+    "agenda": 300,
+    "week": 120,
+    "listening": 60,
+    "yesterday": 300,
+    "agentvault": 60,
+}
 _live_at = {}
 
 FETCHERS = {
@@ -2470,6 +2621,7 @@ FETCHERS = {
     "matrix": fetch_matrix,
     "blocky": fetch_blocky,
     "hermes": fetch_hermes,
+    "agentvault": fetch_agentvault,
     "yesterday": fetch_yesterday,
     "agenda": fetch_agenda,
     "listening": fetch_listening,

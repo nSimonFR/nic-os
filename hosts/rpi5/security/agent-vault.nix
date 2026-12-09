@@ -308,7 +308,7 @@ in
       + "Hermes token from agenix and this module; only the 72h request log is lost";
 
     public = {
-      order = 305;
+      order = 915;
       port = 3990;
       backend = "http://127.0.0.1:${toString apiPort}";
       tile = {
@@ -316,6 +316,31 @@ in
         icon = "mdi-shield-key";
         group = "Home & system";
         description = "Hermes' API keys";
+        # Read straight from its SQLite request log (fetch_agentvault). The log
+        # holds a few hours, so the window is the last hour ("12/h": the
+        # page shows the "/h" beside the label, like Aperture's "/day").
+        widget = {
+          type = "customapi";
+          url = "http://127.0.0.1:8087/agentvault";
+          refreshInterval = 300000;
+          mappings = [
+            {
+              field = "brokered";
+              label = "Keys used";
+              format = "text";
+            }
+            {
+              field = "errors";
+              label = "Errors";
+              format = "text";
+            }
+            {
+              field = "credentials";
+              label = "Credentials";
+              format = "number";
+            }
+          ];
+        };
       };
     };
   };

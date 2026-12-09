@@ -14,6 +14,7 @@ source saying so:
   * gramps-web summing across every tree
 """
 
+import dataclasses
 import datetime
 import io
 import os
@@ -1975,6 +1976,109 @@ def test_agenda_caps_the_list(tmp_path):
     )
     got = hs.fetch_agenda(calino_cfg(tmp_path), run, now=NOW, limit=3)["events"]
     assert [e["title"] for e in got] == ["E20", "E21", "E22"]
+
+
+def test_agenda_keeps_a_meeting_link_from_any_of_its_fields(tmp_path):
+    ics = (
+        "BEGIN:VCALENDAR\r\n"
+        + vevent(
+            ":20260820T080000Z",
+            ":20260820T090000Z",
+            "Standup",
+            "X-GOOGLE-CONFERENCE:https://meet.google.com/abc-defg-hij\r\n",
+        )
+        + vevent(
+            ":20260821T080000Z",
+            ":20260821T090000Z",
+            "Review",
+            "DESCRIPTION:Join: https://example.zoom.us/j/123?pwd=x\\nthanks\r\n",
+        )
+        + vevent(":20260822T080000Z", ":20260822T090000Z", "Lunch", "LOCATION:Cafe\r\n")
+        + "END:VCALENDAR"
+    )
+    run = FakeRun([("propfind", CALDAV_HOME_XML), ("VEVENT", caldata(ics))])
+    got = hs.fetch_agenda(calino_cfg(tmp_path), run, now=NOW)["events"]
+    assert [e.get("meet") for e in got] == [
+        "https://meet.google.com/abc-defg-hij",
+        "https://example.zoom.us/j/123?pwd=x",
+        None,
+    ]
+
+
+WORK_ICS = """BEGIN:VCALENDAR\r
+BEGIN:VEVENT\r
+UID:weekly\r
+DTSTART;TZID=Europe/Paris:20260810T093000\r
+DTEND;TZID=Europe/Paris:20260810T094500\r
+RRULE:FREQ=WEEKLY;BYDAY=MO,TH\r
+SUMMARY:Weekly sync\r
+X-GOOGLE-CONFERENCE:https://meet.google.com/aaa-bbbb-ccc\r
+ATTENDEE;PARTSTAT=ACCEPTED:mailto:me@example.com\r
+ATTENDEE;PARTSTAT=ACCEPTED:mailto:other@example.com\r
+END:VEVENT\r
+BEGIN:VEVENT\r
+UID:declined\r
+DTSTART:20260821T120000Z\r
+DTEND:20260821T130000Z\r
+SUMMARY:Declined thing\r
+ATTENDEE;PARTSTAT=DECLINED:mailto:me@example.com\r
+ATTENDEE;PARTSTAT=ACCEPTED:mailto:third@example.com\r
+END:VEVENT\r
+BEGIN:VEVENT\r
+UID:solo\r
+DTSTART:20260824T120000Z\r
+DTEND:20260824T130000Z\r
+SUMMARY:Focus\r
+ATTENDEE;PARTSTAT=ACCEPTED:mailto:me@example.com\r
+END:VEVENT\r
+END:VCALENDAR\r
+"""
+
+
+def test_agenda_adds_the_mirrored_work_feed_expanded_without_declined(tmp_path):
+    feed = tmp_path / "work.ics"
+    feed.write_text(WORK_ICS)
+    cfg = dataclasses.replace(calino_cfg(tmp_path), agenda_feeds=(str(feed),))
+    run = FakeRun([("propfind", CALDAV_HOME_XML), ("VEVENT", caldata(AGENDA_ICS))])
+    got = hs.fetch_agenda(cfg, run, now=NOW, limit=20)["events"]
+    work = [e for e in got if e["title"] in ("Weekly sync", "Declined thing", "Focus")]
+    # Thursday 20 and Monday 24 occurrences, in order with the personal events;
+    # the owner (on most events) declined the 21st.
+    assert [(e["title"], e["start"]) for e in work] == [
+        ("Weekly sync", "2026-08-20T09:30:00+02:00"),
+        ("Weekly sync", "2026-08-24T09:30:00+02:00"),
+        ("Focus", "2026-08-24T14:00:00+02:00"),
+    ]
+    assert work[0]["meet"] == "https://meet.google.com/aaa-bbbb-ccc"
+    assert "meet" not in work[2]
+    assert [e["title"] for e in got][:2] == ["Guests", "Ongoing call"]
+
+
+def test_agenda_survives_a_missing_feed(tmp_path):
+    cfg = dataclasses.replace(
+        calino_cfg(tmp_path), agenda_feeds=(str(tmp_path / "gone.ics"),)
+    )
+    run = FakeRun([("propfind", CALDAV_HOME_XML), ("VEVENT", caldata(AGENDA_ICS))])
+    assert len(hs.fetch_agenda(cfg, run, now=NOW)["events"]) == 4
+
+
+def test_agentvault_counts_the_last_hour_read_only():
+    cfg = hs.Config(sqlite="SQLITE", agent_vault_db="/av.db")
+    run = FakeRun(
+        [
+            ("matched_service <> ''", "42\n"),
+            ("status >= 400", "3\n"),
+            ("FROM credentials", "19\n"),
+        ]
+    )
+    assert hs.fetch_agentvault(cfg, run) == {
+        "brokered": "42/h",
+        "errors": "3/h",
+        "credentials": 19,
+    }
+    argvs = [argv for argv, _ in run.calls]
+    assert all(a[:3] == ["SQLITE", "-readonly", "/av.db"] for a in argvs)
+    assert all("-1 hour" in a[3] for a in argvs[:2])
 
 
 def test_listening_names_artists_from_the_connector_cache(tmp_path):
