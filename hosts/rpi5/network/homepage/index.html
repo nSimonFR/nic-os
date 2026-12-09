@@ -60,18 +60,20 @@ header { display: grid; grid-template-columns: 1fr auto; gap: 24px 48px; align-i
 }
 #clock span { display: block; margin-top: 10px; color: var(--muted); font-size: 15px; }
 #clock span::first-letter { text-transform: uppercase; }
-.aside { position: relative; display: flex; flex-direction: column; align-items: flex-end; gap: 12px; min-width: 0; }
-/* The first row: weather, search, options; the quick links under it. The
-   options popup moves the search under that row or to the end of the links. */
+.aside { position: relative; display: flex; flex-direction: column; align-items: flex-end; gap: 18px; min-width: 0; }
+/* The first row: weather and search; the quick links under it, then the
+   options button, as quiet as a link. The options popup moves the search under
+   the first row or to the end of the links. */
 .wxrow, .linkrow { display: flex; align-items: center; justify-content: flex-end; gap: 22px; min-width: 0; }
 .wxrow .find { width: 220px; }
 .linkrow .find { width: 200px; height: 32px; }
+.linkrow { gap: 20px; }
 .opt {
-  display: grid; place-items: center; width: 36px; height: 36px; padding: 0; margin-left: -12px; color: var(--faint);
-  background: var(--field); border: 1px solid transparent; border-radius: 9px; cursor: pointer; transition: border-color .15s, color .15s;
+  display: grid; place-items: center; width: 20px; height: 20px; padding: 0; margin-left: -4px; color: var(--faint);
+  background: none; border: 0; cursor: pointer; transition: color .15s;
 }
 .opt svg { width: 16px; height: 16px; }
-.opt:hover, .opt:focus-visible, .opt[aria-expanded="true"] { color: var(--text); border-color: var(--edge); outline: none; }
+.opt:hover, .opt:focus-visible, .opt[aria-expanded="true"] { color: var(--text); outline: none; }
 #weather {
   display: flex; align-items: baseline; gap: 10px; padding: 0; font: inherit; color: var(--muted);
   background: none; border: 0; cursor: pointer; transition: color .15s;
@@ -123,7 +125,6 @@ kbd {
   nav { justify-content: flex-start; }
   #clock strong { font-size: 68px; }
   .wxrow, .linkrow { flex-wrap: wrap; justify-content: flex-start; width: 100%; row-gap: 12px; }
-  .wxrow .opt { margin-left: auto; }
   .find, .wxrow .find, .linkrow .find { order: 3; flex: 1 1 100%; width: 100%; height: 36px; }
   .find kbd { display: none; }
 }
@@ -167,7 +168,7 @@ kbd {
 .kick a:hover, .kick a:focus-visible { color: var(--text); outline: none; }
 
 .lede {
-  margin: 0; max-width: 22em; font-size: 27px; line-height: 1.12; font-weight: 500; letter-spacing: -0.035em;
+  margin: 0; max-width: 24em; font-size: 22px; line-height: 1.2; font-weight: 500; letter-spacing: -0.035em;
   text-wrap: balance; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
 }
 .facts { display: flex; flex-wrap: wrap; gap: 14px 36px; }
@@ -220,7 +221,7 @@ kbd {
   #today.on { grid-template-columns: minmax(0, 1fr); margin-top: 32px; }
   .col, .col:first-child, .col:last-child { padding: 22px 0 24px; }
   .col + .col { border-left: 0; border-top: 1px solid var(--line); }
-  .lede { font-size: 23px; }
+  .lede { font-size: 20px; }
   .facts { gap: 14px 26px; }
   #yesterday .facts { padding-top: 22px; }
 }
@@ -243,7 +244,7 @@ kbd {
 
 /* The options popup: density, columns, where the search sits, the map. */
 #options {
-  position: absolute; top: 46px; right: 0; z-index: 20; width: 300px; padding: 14px 16px 16px;
+  position: absolute; top: calc(100% + 10px); right: 0; z-index: 20; width: 300px; padding: 14px 16px 16px;
   background: var(--bg); border: 1px solid var(--edge); border-radius: 14px; box-shadow: 0 24px 64px rgba(0, 0, 0, .5);
 }
 #options[hidden] { display: none; }
@@ -265,25 +266,29 @@ html[data-density="airy"] main { padding-top: 64px; }
 html[data-density="airy"] header { row-gap: 36px; }
 @media (min-width: 761px) { html[data-density="airy"] #clock strong { font-size: 84px; } }
 html[data-density="airy"] #clock span { margin-top: 14px; font-size: 16px; }
-html[data-density="airy"] .aside { gap: 16px; }
+html[data-density="airy"] .aside { gap: 22px; }
 html[data-density="airy"] #today { margin-top: 44px; }
 html[data-density="airy"] .col { --pad-t: 26px; --pad-b: 30px; }
 html[data-density="airy"] .kick { margin-bottom: 18px; }
-html[data-density="airy"] .lede { font-size: 31px; }
+html[data-density="airy"] .lede { font-size: 25px; }
 html[data-density="airy"] #yesterday .facts { padding-top: 28px; }
 html[data-density="airy"] #groups { --slot: 66px; margin-top: 16px; }
 
 /* Columns: "Auto" goes to three on a wide screen, with a wider page; "3"
-   forces them from 1180 px, where names and numbers get tight. */
+   forces them from 1180 px. Three columns are three stacks of whole themes,
+   balanced by their row counts (`layoutColumns`); below 1700 px the
+   descriptions go, leaving the name the room. */
+#groups.three { columns: auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 44px; align-items: start; }
 @media (min-width: 1180px) {
-  html[data-cols="3"] #groups { columns: 3; column-gap: 44px; }
-  html[data-cols="3"] .stats { grid-template-columns: repeat(3, 76px); gap: 10px; }
+  html[data-cols="3"] .stats { grid-template-columns: repeat(3, 68px); gap: 8px; }
   html[data-cols="3"] .row { column-gap: 12px; }
+  html[data-cols="3"] .desc { display: none; }
 }
 @media (min-width: 1700px) {
   html:not([data-cols="2"]) main { max-width: 1720px; }
-  html:not([data-cols="2"]) #groups { columns: 3; column-gap: 56px; }
+  #groups.three { column-gap: 56px; }
   html:not([data-cols="2"]) .stats { grid-template-columns: repeat(3, 96px); gap: 14px; }
+  html:not([data-cols="2"]) .desc { display: block; }
 }
 
 /* Themes: a heading, then one row per service. Rows line their stats up in
@@ -411,13 +416,15 @@ a.top:hover b, a.top:focus-visible b { text-decoration: underline; text-decorati
       <button type="button" class="find" id="find" aria-haspopup="dialog" aria-controls="palette">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Rechercher</span><kbd aria-hidden="true">/</kbd>
       </button>
+    </div>
+    <div id="forecast" role="dialog" aria-label="Prévisions" hidden></div>
+    <div id="options" role="dialog" aria-label="Options d'affichage" hidden></div>
+    <div class="linkrow" id="linkrow">
+      <nav id="links" aria-label="Liens"></nav>
       <button type="button" class="opt" id="opt" aria-expanded="false" aria-controls="options" aria-label="Options d'affichage" title="Options d'affichage">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
       </button>
     </div>
-    <div id="forecast" role="dialog" aria-label="Prévisions" hidden></div>
-    <div id="options" role="dialog" aria-label="Options d'affichage" hidden></div>
-    <div class="linkrow" id="linkrow"><nav id="links" aria-label="Liens"></nav></div>
   </div>
 </header>
 <dialog id="palette" aria-label="Rechercher">
@@ -464,9 +471,35 @@ function applyOptions() {
   root.dataset.cols = opts.cols;
   const find = document.getElementById("find");
   if (opts.search === "below") document.getElementById("wxrow").after(find);
-  else if (opts.search === "links") document.getElementById("linkrow").append(find);
-  else document.getElementById("opt").before(find);
+  else if (opts.search === "links") document.getElementById("opt").before(find);
+  else document.getElementById("wxrow").append(find);
+  layoutColumns();
 }
+// Three columns: each theme goes, biggest first, to the shortest stack; each
+// stack, and the stacks by their first theme, keep the page order. Two columns (CSS columns) get the themes back in order.
+const wide = matchMedia("(min-width: 1700px)"), mid = matchMedia("(min-width: 1180px)");
+function layoutColumns() {
+  const root = document.getElementById("groups");
+  const secs = [...root.querySelectorAll("section")].sort((a, b) => a.dataset.i - b.dataset.i);
+  if (!secs.length) return;
+  const three = (opts.cols === "3" && mid.matches) || (opts.cols !== "2" && wide.matches);
+  root.classList.toggle("three", three);
+  if (!three) return root.replaceChildren(...secs);
+  const stacks = [0, 1, 2].map(() => ({ n: 0, secs: [] }));
+  for (const sec of [...secs].sort((a, b) => b.childElementCount - a.childElementCount)) {
+    const s = stacks.reduce((m, x) => (x.n < m.n ? x : m));
+    s.n += sec.childElementCount; s.secs.push(sec);
+  }
+  for (const x of stacks) x.secs.sort((a, b) => a.dataset.i - b.dataset.i);
+  stacks.sort((a, b) => (a.secs[0]?.dataset.i ?? 99) - (b.secs[0]?.dataset.i ?? 99));
+  root.replaceChildren(...stacks.map((x) => {
+    const c = el("div", "stack");
+    c.append(...x.secs);
+    return c;
+  }));
+}
+wide.addEventListener("change", () => layoutColumns());
+mid.addEventListener("change", () => layoutColumns());
 applyOptions();
 const el = (tag, cls, text) => {
   const e = document.createElement(tag);
@@ -611,6 +644,7 @@ for (const g of cfg.groups) {
     continue;
   }
   const sec = el("section");
+  sec.dataset.i = root.childElementCount;
   sec.append(el("h2", null, g.name));
   const tiles = [...g.tiles.filter((t) => t.widget), ...g.tiles.filter((t) => !t.widget)];
   tiles.forEach((t) => {
@@ -620,6 +654,7 @@ for (const g of cfg.groups) {
   });
   root.append(sec);
 }
+layoutColumns();
 
 // The palette opens on its button, "/" (as on most search boxes) or Cmd/Ctrl+K.
 const q = document.querySelector(".search input");
