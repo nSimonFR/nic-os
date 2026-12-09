@@ -10,7 +10,8 @@
 # you run it from, so check the launchd agent with `lsof -c mautrix-imessage`
 # showing chat.db open):
 #   - signed in to Messages.app
-#   - Full Disk Access for the store binary (readlink -f $(which mautrix-imessage))
+#   - Full Disk Access for the nix bash that runs the launchd wrapper (TCC
+#     blames it, not the binary; the toggle on the binary alone stays denied)
 #   - Contacts, and Automation → Messages, on first prompt
 # Normal Mac mode, SIP stays on: Matrix → iMessage carries text and attachments
 # only (no replies, reactions, edits, read receipts).
