@@ -15,6 +15,9 @@
       // lib.optionalAttrs host.isGraphical {
         IdentityAgent = "~/.bitwarden-ssh-agent.sock";
       };
+      # The Mac account is nicolas.simon, the servers' is nsimon.
+      rpi5.User = "nsimon";
+      beast.User = "nsimon";
       # Stock SteamOS, set up by hosts/steamdeck/bootstrap.sh.
       steamdeck = {
         HostName = "steamdeck";
