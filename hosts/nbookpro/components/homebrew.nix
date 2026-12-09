@@ -31,22 +31,15 @@ in
       "manaflow-ai/cmux"
       "growlyx/tap"
       "stablyai/orca"
-      {
-        name = "jundot/omlx";
-        clone_target = "https://github.com/jundot/omlx";
-      }
     ];
 
+    # omlx is installed by hand: its formula prompts on stdin unless --with-custom-kernel,
+    # which needs full Xcode's Metal toolchain (`xcodebuild -downloadComponent MetalToolchain`).
     brews = [
       # Full name: bare `auth0` resolves to homebrew/core and aborts the upgrade.
       "auth0/auth0-cli/auth0"
       "cookcli"
       "helm"
-      # Its formula asks on stdin without this flag, which brew bundle cannot answer.
-      {
-        name = "omlx";
-        args = [ "with-custom-kernel" ];
-      }
       "RhetTbull/osxphotos/osxphotos"
       "growlyx/tap/tailmux"
       "wakeonlan"
