@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # Feed the Nextcloud inbox folder into Paperless, then keep Nextcloud's view of
-# the PAPERLESS folder (inbox + read-only archive mount) current. Runs on a
+# the inbox and of the read-only archive mount current. Runs on a
 # timer as root: the inbox is nextcloud-owned, the consume folder
 # paperless-owned.
 #
@@ -9,11 +9,11 @@
 # (filed, or a duplicate of one). A file that stays in the inbox was not filed:
 # see the Paperless tasks list.
 #
-# Paperless and the inbox both change files behind Nextcloud's back, so the
-# folder is rescanned whenever the inbox or the archive changed.
+# Paperless and this script change files behind Nextcloud's back, so both
+# folders are rescanned whenever the inbox or the archive changed.
 #
 # Env: PAPERLESS_INBOX, PAPERLESS_INBOX_DEST (consume folder), ARCHIVE_DIR,
-#      OCC, NC_USER, NC_FOLDER (the Nextcloud folder holding both).
+#      OCC, NC_USER, NC_SCAN_FOLDERS (newline-separated folders to rescan).
 set -uo pipefail
 
 INBOX="${PAPERLESS_INBOX:?PAPERLESS_INBOX unset}"
@@ -71,7 +71,10 @@ changed=$((queued + removed))
 [ -n "$(find "$ARCHIVE_DIR" -newer "$STAMP" -print -quit 2>/dev/null)" ] && changed=1
 if [ "$changed" != 0 ]; then
   touch "$STAMP"
-  "$OCC" files:scan --path "/$NC_USER/files/$NC_FOLDER" --quiet || echo "Nextcloud rescan failed" >&2
+  while IFS= read -r folder; do
+    [ -n "$folder" ] || continue
+    "$OCC" files:scan --path "/$NC_USER/files/$folder" --quiet || echo "rescan of /$folder failed" >&2
+  done <<<"$NC_SCAN_FOLDERS"
 fi
 
 echo "done: $queued queued, $removed removed from the inbox"

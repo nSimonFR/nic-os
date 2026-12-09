@@ -49,10 +49,11 @@ let
 
   ncUser = "nsimon";
   ncFiles = "/mnt/data/nextcloud/data/${ncUser}/files";
-  # One Nextcloud folder: drop files in Inbox, browse the read-only Archive.
-  ncFolder = "PAPERLESS";
-  ncInbox = "${ncFiles}/${ncFolder}/Inbox";
-  archiveMount = "${ncFolder}/Archive";
+  # Two starred top-level Nextcloud folders: the read-only archive, and the
+  # inbox that empties itself as Paperless files what is dropped in it.
+  archiveMount = "PAPERLESS";
+  inboxFolder = "PAPERLESS INBOX";
+  ncInbox = "${ncFiles}/${inboxFolder}";
   occ = "${config.services.nextcloud.occ}/bin/nextcloud-occ";
 
   adminUser = "nsimon";
@@ -117,7 +118,11 @@ let
 
   archiveMountScript = pkgs.writeShellApplication {
     name = "paperless-nc-archive-mount";
-    runtimeInputs = [ pkgs.jq ];
+    runtimeInputs = [
+      pkgs.jq
+      pkgs.curl
+      pkgs.coreutils
+    ];
     text = builtins.readFile ../scripts/paperless-nc-archive-mount.sh;
   };
 
@@ -337,7 +342,7 @@ in
           ARCHIVE_DIR = originalsDir;
           OCC = occ;
           NC_USER = ncUser;
-          NC_FOLDER = ncFolder;
+          NC_SCAN_FOLDERS = "${archiveMount}\n${inboxFolder}";
         };
         preStart = carryState "/var/lib/papra-inbox-watch/seen" "/var/lib/paperless-inbox-watch/seen";
         serviceConfig = {
@@ -413,7 +418,13 @@ in
           ARCHIVE_DIR = originalsDir;
           ARCHIVE_MOUNT = archiveMount;
           NC_USER = ncUser;
+          NC_FILES = ncFiles;
+          # Nextcloud's internal nginx vhost (nextcloud.nix); it answers to the
+          # tailnet name only.
+          NC_URL = "http://127.0.0.1:8091";
+          NC_HOST = tailnetFqdn;
           STALE_MOUNTS = "PAPRA ARCHIVE\nPAPERLESS ARCHIVE";
+          FAVORITES = "${archiveMount}\n${inboxFolder}";
         };
         serviceConfig = {
           Type = "oneshot";
