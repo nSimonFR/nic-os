@@ -285,6 +285,11 @@
       file = ./secrets/paperless-admin-password.age;
       mode = "0400";
     };
+    paperless-woob = {
+      # Portal logins for paperless-woob (JSON, see nicos_scripts/paperless/woob_bills.py).
+      file = ./secrets/paperless-woob.age;
+      mode = "0400";
+    };
     paperless-mail = {
       # Mail accounts + rules for paperless-setup (JSON); the senders are personal.
       file = ./secrets/paperless-mail.age;

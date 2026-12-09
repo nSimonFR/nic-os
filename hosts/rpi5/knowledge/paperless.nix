@@ -18,6 +18,7 @@
   lib,
   pkgs,
   unstablePkgs,
+  inputs,
   tailnetFqdn,
   beastOllamaUrl,
   redisHost,
@@ -118,6 +119,14 @@ let
     runtimeInputs = [ pkgs.jq ];
     text = builtins.readFile ../scripts/paperless-nc-archive-mount.sh;
   };
+
+  # woob core from nixpkgs, its site modules from the woob-src input (master).
+  # schwifty: the societegenerale module. No python-jose (nixpkgs marks it
+  # insecure), so the bouygues module can't load.
+  woobPython = pkgs.python3.withPackages (ps: [
+    ps.woob
+    ps.schwifty
+  ]);
 
   # Carry a feeder's dedup ledger over from its papra-* predecessor, once.
   carryState = old: new: ''
@@ -349,6 +358,36 @@ in
         };
       };
 
+      # ── Portal bills via woob (orange/Sosh, ameli, societegenerale, cesu…) ─
+      # Backends and logins live in agenix paperless-woob; with none it is a
+      # no-op. A portal asking for a code fails the unit (alert) and is retried
+      # the next day; the cookies and 2FA trust persist in the state dir.
+      paperless-woob = {
+        description = "Fetch portal bills with woob into Paperless";
+        after = [
+          "paperless-proxy.socket"
+          "network-online.target"
+        ];
+        wants = [ "network-online.target" ];
+        unitConfig.ConditionMemoryPressure = "10%/1min";
+        environment = apiEnv // {
+          PAPERLESS_WOOB_FILE = config.age.secrets.paperless-woob.path;
+          PAPERLESS_WOOB_MODULES = "${inputs.woob-src}/modules";
+          PAPERLESS_WOOB_STATE_DIR = "/var/lib/paperless-woob";
+          PYTHONPATH = "${pkgs.nicos-scripts}/${pkgs.python3.sitePackages}";
+        };
+        serviceConfig = {
+          Type = "oneshot";
+          User = "root";
+          StateDirectory = "paperless-woob";
+          StateDirectoryMode = "0700";
+          ExecStart = "${woobPython}/bin/python -m nicos_scripts.paperless.woob_bills";
+          # Uploads queue OCR: keep the stack awake until it is done.
+          ExecStartPost = "${pkgs.systemd}/bin/systemctl start --no-block paperless-drain.service";
+          TimeoutStartSec = "1h";
+        };
+      };
+
       # ── Read-only Nextcloud archive of the originals ───────────────────────
       # files_external is in nextcloud.nix's appsToKeep.
       paperless-nc-archive-mount = {
@@ -393,6 +432,16 @@ in
       timerConfig = {
         OnBootSec = "5min";
         OnUnitActiveSec = "1h";
+      };
+    };
+    paperless-woob = {
+      description = "Fetch portal bills daily";
+      wantedBy = [ "timers.target" ];
+      timerConfig = {
+        # Daytime, so a portal asking for a code reaches Nico awake.
+        OnCalendar = "*-*-* 10:20:00";
+        RandomizedDelaySec = "20min";
+        Persistent = true;
       };
     };
     paperless-inbox-watch = {

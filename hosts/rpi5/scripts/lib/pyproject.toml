@@ -82,6 +82,8 @@ paperless-proton-poll = "nicos_scripts.paperless.proton_poll:main"
 # Oneshots after paperless-web: DB-only config (mail, workflow), the Papra import.
 paperless-setup = "nicos_scripts.paperless.setup:main"
 paperless-import-papra = "nicos_scripts.paperless.import_papra:main"
+# Run with woob on its PYTHONPATH (paperless.nix): woob is not a dependency here.
+paperless-woob = "nicos_scripts.paperless.woob_bills:main"
 # hermes-*: Hermes cron jobs that used to drive an LLM to reach a deterministic
 # answer. Invoked by the scheduler in `no_agent` mode through the `*.sh` shims in
 # hosts/rpi5/agents/hermes/hermes.nix, so stdout is the delivered message.

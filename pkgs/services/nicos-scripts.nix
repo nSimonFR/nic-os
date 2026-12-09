@@ -69,6 +69,7 @@ python3Packages.buildPythonPackage {
     "nicos_scripts.paperless.proton_poll"
     "nicos_scripts.paperless.setup"
     "nicos_scripts.paperless.import_papra"
+    "nicos_scripts.paperless.woob_bills"
     "nicos_scripts.hermes.calendar_digest"
     "nicos_scripts.hermes.zen_watch"
     "nicos_scripts.hermes.mcp_token_check"

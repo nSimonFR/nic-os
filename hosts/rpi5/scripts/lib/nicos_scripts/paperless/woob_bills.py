@@ -1,0 +1,250 @@
+"""Portal bills → Paperless, through woob's document modules.
+
+Each backend in the config file (agenix JSON, it holds the portal passwords) is
+a woob module with CapDocument: every subscription's documents that carry a file
+are downloaded once and uploaded to Paperless with their date, correspondent and
+document type. The ids already uploaded are kept in a JSON state file.
+
+Config file (PAPERLESS_WOOB_FILE):
+
+    {"backends": [
+      {"name": "sosh", "module": "orange",
+       "params": {"login": "...", "password": "..."},
+       "correspondent": "Sosh", "document_type": "Facture",
+       "since": "2025-01-01"}
+    ]}
+
+`request_information` is never passed, so a module that needs a code (SMS, app
+validation, captcha) raises instead of waiting: the run records it and goes on
+with the next backend. Any backend error makes the run exit 1, so the
+failed-unit alert says which portal needs a hand.
+
+Env: PAPERLESS_WOOB_FILE, PAPERLESS_WOOB_MODULES (woob's modules/ dir),
+PAPERLESS_WOOB_STATE_DIR (sent ids + woob storage: cookies, 2FA trust),
+PAPERLESS_URL / PAPERLESS_USER / PAPERLESS_PASSWORD_FILE, PAPERLESS_WOOB_DRY=1.
+"""
+
+import datetime as dt
+import json
+import os
+import sys
+from dataclasses import dataclass
+
+from .api import Paperless
+
+# Errors that need Nico (wrong password, 2FA, a form to accept on the site),
+# as opposed to a module or site bug. Matched by name: woob is imported lazily.
+NEEDS_USER = {
+    "BrowserIncorrectPassword",
+    "BrowserUserBanned",
+    "BrowserPasswordExpired",
+    "BrowserQuestion",
+    "BrowserInteraction",
+    "NeedInteractive",
+    "NeedInteractiveFor2FA",
+    "NeedInteractiveForRedirect",
+    "AppValidation",
+    "AppValidationError",
+    "AppValidationExpired",
+    "DecoupledValidation",
+    "ActionNeeded",
+    "AuthMethodNotImplemented",
+}
+
+
+@dataclass
+class Backend:
+    name: str
+    module: str
+    params: dict
+    correspondent: str = ""
+    document_type: str = ""
+    since: dt.date | None = None
+
+    @classmethod
+    def from_dict(cls, d):
+        since = d.get("since")
+        return cls(
+            name=d["name"],
+            module=d.get("module", d["name"]),
+            params={k: str(v) for k, v in d.get("params", {}).items()},
+            correspondent=d.get("correspondent", ""),
+            document_type=d.get("document_type", ""),
+            since=dt.date.fromisoformat(since) if since else None,
+        )
+
+
+def load_backends(path):
+    with open(path) as f:
+        return [Backend.from_dict(b) for b in json.load(f).get("backends", [])]
+
+
+def load_state(path):
+    try:
+        with open(path) as f:
+            return set(json.load(f))
+    except FileNotFoundError:
+        return set()
+
+
+def save_state(path, sent):
+    tmp = f"{path}.tmp"
+    with open(tmp, "w") as f:
+        json.dump(sorted(sent), f)
+    os.replace(tmp, path)
+
+
+def needs_user(exc):
+    return any(c.__name__ in NEEDS_USER for c in type(exc).__mro__)
+
+
+def as_date(value):
+    if isinstance(value, dt.datetime):
+        return value.date()
+    if isinstance(value, dt.date):
+        return value
+    return None
+
+
+def filename_of(backend, doc):
+    """`2026-11-05 Sosh - Facture.pdf`; woob's labels are often just "Facture"."""
+    day = as_date(getattr(doc, "date", None))
+    label = (getattr(doc, "label", None) or "").strip() or str(doc.id)
+    who = backend.correspondent or backend.name
+    fmt = (getattr(doc, "format", None) or "pdf").lower()
+    stem = f"{day.isoformat()} {who} - {label}" if day else f"{who} - {label}"
+    return f"{stem.replace('/', '-')}.{fmt}"
+
+
+def wanted(backend, doc):
+    if getattr(doc, "has_file", True) is False:
+        return False
+    day = as_date(getattr(doc, "date", None))
+    return not (backend.since and day and day < backend.since)
+
+
+def fetch(module, backend, doc):
+    """The document's bytes: the PDF rendering when the module has one."""
+    if (getattr(doc, "format", None) or "").lower() not in ("", "pdf"):
+        try:
+            data = module.download_document_pdf(doc)
+            if data:
+                doc.format = "pdf"
+                return data
+        except NotImplementedError:
+            pass
+    return module.download_document(doc)
+
+
+def collect(backend, module, client, sent, ids, log, dry=False):
+    """Upload the backend's new documents; returns how many."""
+    count = 0
+    for sub in module.iter_subscription():
+        for doc in module.iter_documents(sub):
+            key = f"{backend.name}:{sub.id}:{doc.id}"
+            if key in sent or not wanted(backend, doc):
+                continue
+            data = fetch(module, backend, doc)
+            if not data:
+                log(f"{backend.name}: {doc.id} has no file, skipped")
+                continue
+            name = filename_of(backend, doc)
+            if dry:
+                log(f"{backend.name}: would upload {name} ({len(data)} B)")
+                continue
+            day = as_date(getattr(doc, "date", None))
+            fields = [
+                ("title", name.rsplit(".", 1)[0]),
+                ("created", day.isoformat() if day else None),
+                ("correspondent", ids.get("correspondent")),
+                ("document_type", ids.get("document_type")),
+            ]
+            client.upload(name, data, fields)
+            sent.add(key)
+            count += 1
+            log(f"{backend.name}: uploaded {name}")
+    return count
+
+
+def object_ids(client, backend, cache):
+    """Correspondent and type ids, created on first use (MATCH_AUTO)."""
+    ids = {}
+    for field, endpoint in (
+        ("correspondent", "/api/correspondents/"),
+        ("document_type", "/api/document_types/"),
+    ):
+        name = getattr(backend, field)
+        if not name:
+            continue
+        if (endpoint, name) not in cache:
+            cache[(endpoint, name)] = client.ensure(
+                endpoint, name, matching_algorithm=6
+            )
+        ids[field] = cache[(endpoint, name)]
+    return ids
+
+
+def run(backends, client, build, state_file, log=print, dry=False):
+    """`build(backend)` -> a loaded woob module. Returns the exit code."""
+    sent = load_state(state_file)
+    cache, failed, total = {}, [], 0
+    for backend in backends:
+        try:
+            module = build(backend)
+            ids = {} if dry else object_ids(client, backend, cache)
+            try:
+                total += collect(backend, module, client, sent, ids, log, dry)
+            finally:
+                if not dry:
+                    save_state(state_file, sent)
+        except Exception as exc:  # one portal never stops the others
+            kind = "needs you" if needs_user(exc) else "failed"
+            log(f"{backend.name}: {kind}: {type(exc).__name__}: {exc}")
+            failed.append(backend.name)
+    log(f"uploaded {total}; failed: {', '.join(failed) or 'none'}")
+    return 1 if failed else 0
+
+
+def woob_builder(modules_path, state_dir):
+    from woob.core.woob import WoobBase
+    from woob.tools.storage import StandardStorage
+
+    storage = StandardStorage(os.path.join(state_dir, "woob-storage"))
+    woob = WoobBase(modules_path=modules_path, storage=storage)
+
+    def build(backend):
+        return woob.load_backend(backend.module, backend.name, params=backend.params)
+
+    # deinit dumps each browser's state (cookies, 2FA trust) into the storage.
+    return build, woob.deinit
+
+
+def main(env=None):
+    env = os.environ if env is None else env
+    state_dir = env.get("PAPERLESS_WOOB_STATE_DIR", "/var/lib/paperless-woob")
+    backends = load_backends(env["PAPERLESS_WOOB_FILE"])
+    if not backends:
+        print("no backend configured")
+        return 0
+    with open(env["PAPERLESS_PASSWORD_FILE"]) as f:
+        password = f.read().strip()
+    client = Paperless(
+        env.get("PAPERLESS_URL", "http://127.0.0.1:8220"),
+        env.get("PAPERLESS_USER", "nsimon"),
+        password,
+    )
+    build, close = woob_builder(env["PAPERLESS_WOOB_MODULES"], state_dir)
+    try:
+        return run(
+            backends,
+            client,
+            build,
+            os.path.join(state_dir, "sent.json"),
+            dry=env.get("PAPERLESS_WOOB_DRY") == "1",
+        )
+    finally:
+        close()
+
+
+if __name__ == "__main__":
+    sys.exit(main())
