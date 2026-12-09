@@ -100,6 +100,9 @@ class FakePaperless:
         self.uploads.append((filename, data, fields))
         return f"task-{len(self.uploads)}"
 
+    def all(self, path):
+        return self.objects.get(path, [])
+
 
 # ── import_papra ──────────────────────────────────────────────────────────────
 
@@ -204,19 +207,75 @@ def test_live_documents_are_uploaded_with_their_tags_type_and_date(tmp_path):
     assert bill["storage_path"] is None
     assert by_name["passport.pdf"]["storage_path"] == undated["id"]
     assert json.loads((tmp_path / "state" / "imported.json").read_text()) == {
-        "d1": "task-1",
-        "d2": "task-2",
+        "d1": {"task": "task-1", "ok": False},
+        "d2": {"task": "task-2", "ok": False},
+        "d4": {"task": None, "ok": True, "missing": "o/d4.pdf"},
     }
     assert any("d4" in line and "missing" in line for line in lines)
+    assert not (tmp_path / "state" / "complete").exists()
 
 
-def test_a_second_run_uploads_nothing_new(tmp_path):
+def tasks(**status):
+    started = {"date_started": "2026-12-09T08:00:00Z"}
+    return {
+        import_papra.TASKS: [
+            {"task_id": t, "status": st, **started, "result_data": None}
+            for t, st in status.items()
+        ]
+    }
+
+
+NOW = import_papra.datetime.datetime(2026, 12, 9, 10, tzinfo=import_papra.datetime.UTC)
+
+
+def test_a_second_run_waits_for_tasks_still_running(tmp_path):
     cfg = import_fixture(tmp_path)
     (tmp_path / "state").mkdir()
     import_papra.run(cfg, FakePaperless(), lambda _m: None)
-    client = FakePaperless()
-    import_papra.run(cfg, client, lambda _m: None)
-    assert client.uploads == []  # d4's blob is still missing, the rest are done
+    client = FakePaperless(tasks(**{"task-1": "started", "task-2": "pending"}))
+    assert import_papra.run(cfg, client, lambda _m: None, now=NOW) == 0
+    assert client.uploads == []
+    assert not (tmp_path / "state" / "complete").exists()
+
+
+def test_lost_failed_and_stuck_uploads_go_again_and_success_completes(tmp_path):
+    cfg = import_fixture(tmp_path)
+    (tmp_path / "state").mkdir()
+    import_papra.run(cfg, FakePaperless(), lambda _m: None)
+    late = NOW + import_papra.datetime.timedelta(hours=13)
+    client = FakePaperless(tasks(**{"task-1": "started"}))  # task-2 vanished
+    import_papra.run(cfg, client, lambda _m: None, now=late)
+    assert sorted(u[0] for u in client.uploads) == ["bill__1.pdf", "passport.pdf"]
+
+    client = FakePaperless(tasks(**{"task-1": "success", "task-2": "failure"}))
+    client.objects[import_papra.TASKS][1]["result_data"] = {
+        "error": "Not consuming passport.pdf: It is a duplicate of passport (#7)."
+    }
+    assert import_papra.run(cfg, client, lambda _m: None, now=NOW) == 0
+    assert client.uploads == []
+    assert (tmp_path / "state" / "complete").exists()
+
+
+def test_a_failed_consume_is_uploaded_again(tmp_path):
+    cfg = import_fixture(tmp_path)
+    (tmp_path / "state").mkdir()
+    import_papra.run(cfg, FakePaperless(), lambda _m: None)
+    client = FakePaperless(tasks(**{"task-1": "failure", "task-2": "success"}))
+    import_papra.run(cfg, client, lambda _m: None, now=NOW)
+    assert [u[0] for u in client.uploads] == ["bill__1.pdf"]
+
+
+def test_legacy_state_entries_are_bare_task_ids(tmp_path):
+    cfg = import_fixture(tmp_path)
+    (tmp_path / "state").mkdir()
+    (tmp_path / "state" / "imported.json").write_text(
+        json.dumps({"d1": "task-1", "d2": "task-2", "d4": "x"})
+    )
+    client = FakePaperless(
+        tasks(**{"task-1": "success", "task-2": "success", "x": "success"})
+    )
+    assert import_papra.run(cfg, client, lambda _m: None, now=NOW) == 0
+    assert (tmp_path / "state" / "complete").exists()
 
 
 def test_a_dry_run_uploads_nothing(tmp_path):
@@ -284,12 +343,16 @@ def test_mail_accounts_rules_and_the_ai_workflow_are_created(tmp_path):
         "rules": [{"account": "gmail", "name": "Shop", "filter_from": "shop.example"}],
     }
     client = FakePaperless()
-    assert setup.reconcile(client, mail, lambda _m: None) == 0
+    looked_up = []
+    find = lambda acc: looked_up.append(acc["password"]) or "[Gmail]/Tous les messages"
+    assert setup.reconcile(client, mail, lambda _m: None, find_folder=find) == 0
+    assert looked_up == ["app-password"]
     account = client.by_name("/api/mail_accounts/")["gmail"]
     assert account["password"] == "app-password"
     rule = client.by_name("/api/mail_rules/")["Shop"]
     assert rule["account"] == account["id"]
     assert rule["filter_from"] == "shop.example" and rule["action"] == 5
+    assert rule["folder"] == "[Gmail]/Tous les messages"
     flow = client.by_name("/api/workflows/")[setup.AI_WORKFLOW]
     assert flow["triggers"][0]["sources"] == [1, 3, 4]  # never the API import
     assert flow["actions"][0]["ai_create_missing"] is False
@@ -309,13 +372,32 @@ def test_existing_objects_are_patched_and_the_workflow_left_alone(tmp_path):
         "accounts": [{"name": "gmail", "password_file": str(pw)}],
         "rules": [{"account": "gmail", "name": "Shop", "filter_from": "x"}],
     }
-    setup.reconcile(client, mail, lambda _m: None)
+
+    def broken(_acc):
+        raise OSError("imap down")
+
+    setup.reconcile(client, mail, lambda _m: None, find_folder=broken)
+    assert client.patched[1][1]["folder"] == "INBOX"
     assert [p for p, _ in client.patched] == [
         "/api/mail_accounts/1/",
         "/api/mail_rules/2/",
     ]
     assert client.patched[1][1]["account"] == 1
     assert len(client.objects["/api/workflows/"]) == 1
+
+
+def test_the_all_mail_folder_is_found_by_its_special_use_flag():
+    lines = [
+        b'(\\HasNoChildren) "/" "INBOX"',
+        b'(\\HasChildren \\Noselect) "/" "[Gmail]"',
+        b'(\\All \\HasNoChildren) "/" "[Gmail]/Tous les messages"',
+        b'(\\HasNoChildren \\Trash) "/" "[Gmail]/Corbeille"',
+    ]
+    assert setup.parse_all_folder(lines) == "[Gmail]/Tous les messages"
+    assert setup.parse_all_folder(lines[:1]) == "INBOX"
+    assert setup.parse_all_folder(
+        [b'(\\All) "/" "[Gmail]/Tous les &AOk-l&AOk-ments &- co"']
+    ) == ("[Gmail]/Tous les éléments & co")
 
 
 # ── proton_poll ───────────────────────────────────────────────────────────────

@@ -11,8 +11,12 @@ filename format rebuilds the same Nextcloud tree. Identity-like types go to the
 Tags, types and the storage path are created with MATCH_AUTO, so the classifier
 Paperless trains on these 400-odd documents tags new ones without any LLM.
 
-Idempotent: each uploaded Papra id is recorded with its task id, and Paperless
-rejects a duplicate checksum anyway. Papra's files are never modified.
+Idempotent and checked: each upload is recorded with its consume task, and a
+document only counts as imported once that task succeeded (or was rejected as a
+duplicate). A task that failed, vanished, or sat "started" for STALE_HOURS (its
+worker was stopped mid-task) is uploaded again on the next run. When every
+document is confirmed, the `complete` file next to the state stops the unit.
+Papra's files are never modified.
 
 Env:
   PAPRA_DB  PAPRA_DOCUMENTS_ROOT  PAPRA_ARCHIVE_RULES_FILE
@@ -33,6 +37,9 @@ from ..logs import logger
 from ..secrets import env_str, read_secret
 from ..state import load_json, save_json
 from .api import MATCH_AUTO, Paperless
+
+STALE_HOURS = 12
+TASKS = "/api/tasks/?task_type=consume_file&trigger_source=api_upload"
 
 # Document-type tags, most specific first: the first one a document carries is
 # its type. Everything else (Abonnement, Streaming, Impôts, …) stays a tag.
@@ -122,6 +129,10 @@ class Config:
             apply=env_str("PAPERLESS_IMPORT_APPLY", "", env) == "1",
         )
 
+    @property
+    def complete(self):
+        return os.path.join(os.path.dirname(self.state), "complete")
+
 
 def read_documents(papra_db):
     """{doc_id: {name, key, date, tags}} for live documents."""
@@ -179,12 +190,55 @@ def upload_fields(doc, did, tag_ids, type_id, path_id):
     return fields
 
 
-def run(cfg, client, log):
+def entry(value):
+    """State entries were bare task ids before the confirmation step."""
+    return value if isinstance(value, dict) else {"task": value, "ok": False}
+
+
+def stale(task, now):
+    started = task.get("date_started") or task.get("date_created")
+    if not started:
+        return False
+    when = datetime.datetime.fromisoformat(started.replace("Z", "+00:00"))
+    return now - when > datetime.timedelta(hours=STALE_HOURS)
+
+
+def confirm(client, done, log, now):
+    """Mark finished uploads ok; forget lost or failed ones so they go again."""
+    tasks = {t["task_id"]: t for t in client.all(TASKS)}
+    for did, e in list(done.items()):
+        if e["ok"]:
+            continue
+        task = tasks.get(e["task"])
+        status = (task or {}).get("status", "").lower()
+        result = json.dumps((task or {}).get("result_data")).lower()
+        if status == "success" or (status == "failure" and "duplicate" in result):
+            e["ok"] = True
+        elif (
+            task is None
+            or status in ("failure", "revoked")
+            or (status == "started" and stale(task, now))
+        ):
+            log(f"[{did}] task {e['task']} {status or 'lost'}, uploading again")
+            del done[did]
+
+
+def run(cfg, client, log, now=None):
     docs = read_documents(cfg.papra_db)
-    done = load_json(cfg.state, {})
+    done = {did: entry(v) for did, v in load_json(cfg.state, {}).items()}
+    if cfg.apply and any(not e["ok"] for e in done.values()):
+        confirm(client, done, log, now or datetime.datetime.now(datetime.UTC))
+        save_json(cfg.state, done)
     todo = {did: d for did, d in sorted(docs.items()) if did not in done}
-    log(f"{len(docs)} Papra documents, {len(done)} already imported, {len(todo)} to go")
+    waiting = sum(not e["ok"] for e in done.values())
+    log(
+        f"{len(docs)} Papra documents: {len(done) - waiting} imported, "
+        f"{waiting} processing, {len(todo)} to upload"
+    )
     if not todo:
+        if cfg.apply and not waiting:
+            open(cfg.complete, "w").close()
+            log("import complete")
         return 0
     rules = load_rules(cfg.rules_file)
     typed = {did: doc_type(d, rules) for did, d in todo.items()}
@@ -212,7 +266,10 @@ def run(cfg, client, log):
     for did, doc in todo.items():
         src = os.path.join(cfg.docs_root, doc["key"] or "")
         if not doc["key"] or not os.path.isfile(src):
-            log(f"[{did}] blob missing ({doc['key']!r}), skipped")
+            # Nothing to retry: recorded so the import can still complete.
+            log(f"[{did}] blob missing ({doc['key']!r}), skipped for good")
+            done[did] = {"task": None, "ok": True, "missing": doc["key"]}
+            save_json(cfg.state, done)
             failed += 1
             continue
         folder, undated = typed[did]
@@ -227,7 +284,7 @@ def run(cfg, client, log):
             log(f"[{did}] upload failed: {e}")
             failed += 1
             continue
-        done[did] = task
+        done[did] = {"task": task, "ok": False}
         save_json(cfg.state, done)
     log(f"queued {len(todo) - failed} uploads, {failed} failed")
     return 1 if failed else 0

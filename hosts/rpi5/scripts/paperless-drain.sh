@@ -12,10 +12,13 @@
 # Env: PROXY_URL, CONSUME_DIR, MAX_SECONDS.
 
 pending() {
-  # Rows older than MAX_SECONDS are a worker killed mid-task; they never finish.
+  # A queued task waits as long as the backlog (the Papra import queues ~400
+  # OCR jobs). A "started" row older than MAX_SECONDS is a worker stopped
+  # mid-task: it never finishes.
   runuser -u postgres -- psql -d paperless -tAc \
-    "SELECT count(*) FROM documents_paperlesstask WHERE status IN ('pending','started')
-       AND date_created > now() - interval '$MAX_SECONDS seconds'"
+    "SELECT count(*) FROM documents_paperlesstask
+       WHERE (status = 'pending' AND date_created > now() - interval '3 days')
+          OR (status = 'started' AND date_started > now() - interval '$MAX_SECONDS seconds')"
 }
 
 queued_files() {
