@@ -143,6 +143,9 @@
         UseOptionClickToShowAlwaysHiddenSection = true;
         NewItemsSection = "hidden";
         SimpleMode = false;
+        # Automatic: in manual mode Thaw skips its saved layout, so a copied
+        # section order is never applied (09/12).
+        MenuBarArrangementMode = 0;
       };
 
       # Clipboard history (sandboxed: `defaults` writes into its container). The
