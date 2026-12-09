@@ -51,8 +51,8 @@ let
   ncFiles = "/mnt/data/nextcloud/data/${ncUser}/files";
   # Two starred top-level Nextcloud folders: the read-only archive, and the
   # inbox that empties itself as Paperless files what is dropped in it.
-  archiveMount = "PAPERLESS";
-  inboxFolder = "PAPERLESS INBOX";
+  archiveMount = "ARCHIVE";
+  inboxFolder = "INGEST";
   ncInbox = "${ncFiles}/${inboxFolder}";
   occ = "${config.services.nextcloud.occ}/bin/nextcloud-occ";
 
