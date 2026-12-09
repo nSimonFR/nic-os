@@ -251,7 +251,8 @@ a.row:hover .name::after, a.row:focus-visible .name::after { opacity: 1; }
 .hit + .hit.web { margin-top: 4px; box-shadow: 0 -1px 0 var(--line); border-radius: 0 0 8px 8px; }
 /* Écoute and Jeux: two table-like lines under the services, a rolling 7 days
    ending today. Name and dates, total and a bar per day, then the top five. */
-#week { margin-top: 8px; border-bottom: 1px solid var(--line); }
+/* A blank slot between the services and these lines, so they read as a footer. */
+#week { margin-top: 64px; border-bottom: 1px solid var(--line); }
 #week[hidden] { display: none; }
 .wk { display: grid; grid-template-columns: 200px 250px 260px minmax(0, 1fr); gap: 40px; align-items: center; padding: 16px 0; border-top: 1px solid var(--line); }
 /* The last finished play, read from Spotify itself (about a minute behind). */
@@ -279,15 +280,17 @@ a.last:hover b, a.last:focus-visible b { text-decoration: underline; text-decora
 .bars i.today { background: var(--text); opacity: .9; }
 .bars small { font-size: 10px; color: var(--faint); text-align: center; line-height: 1; margin-top: 4px; }
 .bars small.today { color: var(--text); }
-.tops { display: flex; gap: 28px; min-width: 0; overflow: hidden; }
-.top[hidden] { display: none; }
+/* One row only: an item that does not fit wraps to a second row, which is cut
+   off whole, so no item is ever shown half. Pure CSS, so late fonts and covers
+   cannot leave a stale fit. */
+.tops { display: flex; flex-wrap: wrap; align-items: center; gap: 48px 28px; height: 40px; min-width: 0; overflow: hidden; }
 .top { display: flex; align-items: center; gap: 10px; min-width: 0; flex: none; }
 .top .cover { width: 36px; height: 36px; flex: none; }
 .top b { display: block; font-size: 13px; font-weight: 550; white-space: nowrap; max-width: 15ch; overflow: hidden; text-overflow: ellipsis; }
 .top span { display: block; font-size: 12px; color: var(--muted); white-space: nowrap; }
 a.top:hover b, a.top:focus-visible b { text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 3px; outline: none; }
 @media (max-width: 1179px) { .wk { grid-template-columns: 160px minmax(0, 1fr); } .last, .tops { grid-column: 1 / -1; } .last:empty { display: none; } }
-@media (max-width: 640px) { .wk { grid-template-columns: minmax(0, 1fr); gap: 14px; } .tops { flex-wrap: wrap; gap: 14px 20px; } .top { width: calc(50% - 10px); } }
+@media (max-width: 640px) { .wk { grid-template-columns: minmax(0, 1fr); gap: 14px; } .tops { height: auto; gap: 14px 20px; } .top { width: calc(50% - 10px); } }
 </style>
 </head>
 <body>
@@ -824,15 +827,7 @@ function renderWeekLine(id, title, source, d, days, unit, played) {
   }
   line.replaceChildren(head, sum, played || el("div", "last"), tops);
   line.hidden = false;
-  fitTops(tops);
 }
-// Drops the last items that do not fit the line rather than clipping one.
-function fitTops(tops) {
-  [...tops.children].forEach((c) => (c.hidden = false));
-  const kids = [...tops.children];
-  while (kids.length > 1 && tops.scrollWidth > tops.clientWidth) kids.pop().hidden = true;
-}
-addEventListener("resize", () => document.querySelectorAll(".tops").forEach(fitTops));
 function renderWeek() {
   const w = band.week;
   if (!w || !w.days) return;
