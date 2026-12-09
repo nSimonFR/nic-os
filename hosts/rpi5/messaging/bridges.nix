@@ -137,7 +137,11 @@ let
   # host holds too, instead of the ones minted below.
   remoteBridges = {
     imessage = {
-      url = "http://100.78.185.89:29345"; # nbookpro on the tailnet
+      url =
+        let
+          mac = import ../../../shared/nbookpro-tailnet.nix;
+        in
+        "http://${mac.ip}:${toString mac.serve.mautrix-imessage.port}";
       tokensFile = config.age.secrets.mautrix-imessage-tokens.path;
     };
   };

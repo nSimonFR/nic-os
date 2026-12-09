@@ -25,7 +25,7 @@ let
   home = config.home.homeDirectory;
   stateDir = "${home}/Library/Application Support/mautrix-imessage";
   logs = "${home}/Library/Logs/mautrix-imessage.log";
-  port = 29345;
+  port = (import ../../shared/nbookpro-tailnet.nix).serve.mautrix-imessage.local;
   identity = builtins.head config.age.identityPaths;
   tokensFile = ../../shared/mautrix-imessage-tokens.env.age;
   package = pkgs.callPackage ../../pkgs/services/mautrix-imessage.nix { };
