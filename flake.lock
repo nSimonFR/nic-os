@@ -1669,6 +1669,7 @@
         "tiny-llm-gate": "tiny-llm-gate",
         "treefmt-nix": "treefmt-nix_5",
         "uv2nix": "uv2nix_2",
+        "woob-src": "woob-src",
         "zen-browser": "zen-browser",
         "zoetrope-src": "zoetrope-src"
       }
@@ -2087,6 +2088,22 @@
         "owner": "pyproject-nix",
         "repo": "uv2nix",
         "type": "github"
+      }
+    },
+    "woob-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796597145,
+        "narHash": "sha256-EWu5xFuwv6fRsJCJEzlzsNSybNSncySdI4lAoKYHS/Y=",
+        "owner": "woob",
+        "repo": "woob",
+        "rev": "bd94dca62ef45951f1e88fd7fb5dcf823195d9b9",
+        "type": "gitlab"
+      },
+      "original": {
+        "owner": "woob",
+        "repo": "woob",
+        "type": "gitlab"
       }
     },
     "zen-browser": {

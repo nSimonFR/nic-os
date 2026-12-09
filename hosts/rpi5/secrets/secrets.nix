@@ -205,6 +205,11 @@ in
     nsimon-ed25519
     rpi5-host
   ];
+  "paperless-woob.age".publicKeys = [
+    nsimon-age
+    nsimon-ed25519
+    rpi5-host
+  ];
   "paperless-mail.age".publicKeys = [
     nsimon-age
     nsimon-ed25519

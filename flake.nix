@@ -143,6 +143,13 @@
       url = "github:JoeRu/mcp4immich/v1.1.0";
       flake = false;
     };
+    # woob's site modules (orange, ameli, societegenerale…) for paperless-woob.
+    # They are not in the nixpkgs woob package and track portal changes weekly,
+    # so this follows master; the daily input bump keeps them fresh.
+    woob-src = {
+      url = "gitlab:woob/woob";
+      flake = false;
+    };
     pyproject-nix = {
       url = "github:pyproject-nix/pyproject.nix";
       inputs.nixpkgs.follows = "nixpkgs";
