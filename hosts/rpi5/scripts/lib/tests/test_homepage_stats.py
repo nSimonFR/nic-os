@@ -55,7 +55,6 @@ CFG = hs.Config(
     runuser="RUNUSER",
     beszel_db="/db/beszel",
     karakeep_db="/db/karakeep",
-    papra_db="/db/papra",
     vaultwarden_db="/db/vw",
     wakapi_db="/db/wakapi",
     showmycards_db="/db/smc",
@@ -72,7 +71,6 @@ def test_every_path_is_overridable_from_the_environment():
     cfg = hs.Config.from_env(
         {
             "KARAKEEP_DB": "/tmp/k.db",
-            "PAPRA_DB": "/tmp/p.db",
             "BESZEL_DB": "/tmp/b.db",
             "WAKAPI_DB": "/tmp/w.db",
             "VAULTWARDEN_DB": "/tmp/v.db",
@@ -136,20 +134,20 @@ def test_a_failed_fetcher_is_logged_not_only_recorded():
     # renders them, and the `error` beside them is read by nobody. A tile's token
     # once died at an upgrade and the journal had not one line about it.
     stats = hs.Stats()
-    stats.set("papra", {"documents": 7867})
+    stats.set("paperless", {"documents": 7867})
     lines = []
 
     def explode(cfg, run):
         raise RuntimeError("You must sign in first")
 
-    original = hs.FETCHERS["papra"]
-    hs.FETCHERS["papra"] = explode
+    original = hs.FETCHERS["paperless"]
+    hs.FETCHERS["paperless"] = explode
     try:
-        hs.run_fetcher(CFG, FakeRun(), stats, "papra", log=lines.append)
+        hs.run_fetcher(CFG, FakeRun(), stats, "paperless", log=lines.append)
     finally:
-        hs.FETCHERS["papra"] = original
-    assert lines == ["papra fetch failed: You must sign in first"]
-    assert stats.get("papra") == {
+        hs.FETCHERS["paperless"] = original
+    assert lines == ["paperless fetch failed: You must sign in first"]
+    assert stats.get("paperless") == {
         "documents": 7867,
         "error": "You must sign in first",
     }
@@ -164,17 +162,17 @@ def test_a_failed_command_does_not_echo_its_arguments():
 
 def test_snapshot_is_a_copy():
     stats = hs.Stats()
-    stats.set("papra", {"documents": 1})
+    stats.set("paperless", {"documents": 1})
     snap = stats.snapshot()
-    snap["papra"]["documents"] = 999
-    assert stats.get("papra") == {"documents": 1}
+    snap["paperless"]["documents"] = 999
+    assert stats.get("paperless") == {"documents": 1}
 
 
 def test_missing_lists_only_the_empty_keys():
     stats = hs.Stats()
-    stats.set("papra", {"documents": 1})
+    stats.set("paperless", {"documents": 1})
     missing = stats.missing()
-    assert "papra" not in missing
+    assert "paperless" not in missing
     assert len(missing) == len(hs.Stats.KEYS) - 1
 
 
@@ -188,12 +186,12 @@ def cfg_state(tmp_path):
 def test_the_cache_round_trips(tmp_path):
     cfg = cfg_state(tmp_path)
     stats = hs.Stats()
-    stats.set("papra", {"documents": 384})
+    stats.set("paperless", {"documents": 384})
     hs.save_cache(cfg, stats, 1234)
 
     fresh = hs.Stats()
     assert hs.load_cache(cfg, fresh) == 1234
-    assert fresh.get("papra") == {"documents": 384}
+    assert fresh.get("paperless") == {"documents": 384}
 
 
 def test_a_cache_from_an_older_schema_is_discarded(tmp_path):
@@ -201,12 +199,12 @@ def test_a_cache_from_an_older_schema_is_discarded(tmp_path):
     # the rebuild that changed it.
     cfg = cfg_state(tmp_path)
     (tmp_path / "stats.json").write_text(
-        json.dumps({"_schema": 1, "_fetched_at": 999, "papra": {"docs": 1}})
+        json.dumps({"_schema": 1, "_fetched_at": 999, "paperless": {"docs": 1}})
     )
     stats = hs.Stats()
     logged = []
     assert hs.load_cache(cfg, stats, log=logged.append) == 0
-    assert stats.get("papra") == {}
+    assert stats.get("paperless") == {}
     assert "refetching all" in logged[0]
 
 
@@ -299,7 +297,6 @@ def test_the_refresh_loop_runs_every_fetcher_and_saves(tmp_path):
     [
         ("beszel", "1"),
         ("karakeep", "1"),
-        ("papra", "1"),
         ("vaultwarden", "1"),
         ("wakapi", "1"),
         ("showmycards", "1"),
@@ -313,6 +310,16 @@ def test_service_databases_are_read_with_readonly(fetcher, answer):
     assert run.calls
     for argv, _env in run.calls:
         assert "-readonly" in argv
+
+
+def test_paperless_is_read_from_postgres_not_its_api():
+    run = FakeRun([("PSQL", "412|31|1873")])
+    assert hs.FETCHERS["paperless"](CFG, run) == {
+        "documents": 412,
+        "tags": 31,
+        "pages": 1873,
+    }
+    assert all("curl" not in c for c in run.commands)
 
 
 # ── the fetchers whose arithmetic has been wrong before ───────────────────────
@@ -1323,10 +1330,10 @@ def test_a_secret_is_read_from_the_shared_env_file(tmp_path):
 def test_every_tile_has_its_own_endpoint_and_the_root_serves_everything():
     # Routing off the stats object means adding a widget touches one place.
     stats = hs.Stats()
-    stats.set("papra", {"documents": 384})
-    assert "papra" in stats
+    stats.set("paperless", {"documents": 384})
+    assert "paperless" in stats
     assert "nope" not in stats
-    assert stats.get("papra") == {"documents": 384}
+    assert stats.get("paperless") == {"documents": 384}
     assert set(stats.snapshot()) == set(hs.Stats.KEYS)
 
 

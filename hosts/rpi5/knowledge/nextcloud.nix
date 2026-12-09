@@ -79,7 +79,7 @@ let
     "files_trashbin" # safety net before permanent delete
     "files_pdfviewer" # in-browser PDF preview
     "files_downloadlimit" # let admin cap download counts on shares
-    "files_external" # read-only Papra archive mount (papra.nix)
+    "files_external" # read-only Paperless archive mount (paperless.nix)
     "text" # collaborative text editor (md, txt)
     "systemtags" # tag files for organisation
     "activity" # change feed (file events) — useful as a log
@@ -380,7 +380,7 @@ in
 
   # Defensive: keep the user-files dir owned by the php-fpm user. If it ever ends
   # up root-owned (e.g. a stray privileged op in the tree), occ file scans fail
-  # ("not writable") and files dropped via the drive/PAPRA feeder never become
+  # ("not writable") and files dropped via the drive/PAPERLESS feeder never become
   # visible to Nextcloud. A tmpfiles `z` rule can't repair this — systemd-tmpfiles
   # refuses the root→nextcloud "unsafe path transition" — so use a plain chown
   # oneshot (non-recursive: only the dir itself).

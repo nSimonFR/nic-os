@@ -260,7 +260,8 @@
       mode = "0400";
     };
     papra-archive-rules = {
-      # papra-nc-sync filename → folder rules; the names they match are personal.
+      # Filename → document-type rules for paperless-import-papra; the names
+      # they match are personal. Dropped once the Papra import is done.
       file = ./secrets/papra-archive-rules.age;
       mode = "0400";
     };
@@ -279,9 +280,14 @@
       file = ./secrets/sure-mcp-env.age;
       mode = "0400";
     };
-    papra-env = {
-      file = ./secrets/papra-env.age;
-      owner = "papra"; # EnvironmentFile for papra.service (AUTH_SECRET + OPENAI_API_KEY)
+    paperless-admin-password = {
+      # Paperless admin (nsimon): the module's LoadCredential, and root's API oneshots.
+      file = ./secrets/paperless-admin-password.age;
+      mode = "0400";
+    };
+    paperless-mail = {
+      # Mail accounts + rules for paperless-setup (JSON); the senders are personal.
+      file = ./secrets/paperless-mail.age;
       mode = "0400";
     };
     nextcloud-pg-password = {

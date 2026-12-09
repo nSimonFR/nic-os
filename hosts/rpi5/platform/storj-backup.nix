@@ -10,7 +10,7 @@
 # Which means restic must not run *while* those dumps are being written. It used
 # to: the timer was 03:00 with `RandomizedDelaySec = 1h`, so it started somewhere
 # in 03:00–04:00, and the dumps ran 03:00 (postgres), 03:15 (vaultwarden,
-# forgejo), 03:45 (papra, gramps-web, wakapi), 04:00 (beaverhabits), 04:15
+# forgejo), 03:45 (gramps-web, wakapi), 04:00 (beaverhabits), 04:15
 # (karakeep). Two consequences, both silent:
 #
 #   * restic could read a `.gz` mid-`gzip` and upload a truncated dump;

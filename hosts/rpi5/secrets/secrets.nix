@@ -200,7 +200,12 @@ in
     nsimon-ed25519
     rpi5-host
   ];
-  "papra-env.age".publicKeys = [
+  "paperless-admin-password.age".publicKeys = [
+    nsimon-age
+    nsimon-ed25519
+    rpi5-host
+  ];
+  "paperless-mail.age".publicKeys = [
     nsimon-age
     nsimon-ed25519
     rpi5-host

@@ -32,8 +32,8 @@
       # are loaded into the HA binary's own interpreter, so a split would build
       # them against a different Python ABI.
       inherit (hassPkgs) buildHomeAssistantComponent;
-      # papra: needs 26.6.0+ for AI auto-tagging; unstable pin is kept ≥ that.
-      inherit (unstablePkgs) papra;
+      # paperless-ngx: 3.x for the native AI suggestions; 26.11 ships 2.20.
+      inherit (unstablePkgs) paperless-ngx;
       # searxng: 25.11 ships the 2026-02-22 snapshot, whose google engine still
       # hits the `asearch=arc` endpoint with a Google-Search-App User-Agent —
       # which Google now answers 403 to, so the engine could not be enabled at

@@ -1,7 +1,7 @@
 # Documents, notes, mail, calendars and search.
 {
   imports = [
-    ./papra.nix
+    ./paperless.nix
     ./karakeep.nix
     ./searxng.nix
     ./open-knowledge.nix
