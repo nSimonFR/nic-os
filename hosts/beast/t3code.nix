@@ -91,6 +91,7 @@ in
   home-manager.users.${username} =
     { lib, ... }:
     {
+      imports = [ ../../shared/t3-keybindings.nix ];
       home.packages = [ pkgs.t3code-desktop ];
       # The app reads this at startup and keeps unknown keys when it saves window
       # bounds; same switch as Settings > Environments > Local environment.

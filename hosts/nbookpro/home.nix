@@ -18,6 +18,7 @@
     ./beszel-agent.nix
     ./wifivault.nix
     ./symbolic-hotkeys.nix
+    ../../shared/t3-keybindings.nix
   ];
 
   home = {
