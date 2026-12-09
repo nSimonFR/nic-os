@@ -70,6 +70,10 @@ token=$("$OCC" user:auth-tokens:add --name "$token_name" -n "$NC_USER" | tr -d '
 while IFS= read -r folder; do
   [ -n "$folder" ] || continue
   path=$(jq -rn --arg p "$folder" '$p | @uri')
+  # The inbox watcher creates INGEST on its first run, which can come after
+  # this one: create a missing folder first (405 when it exists).
+  curl -sS -o /dev/null -u "$NC_USER:$token" -X MKCOL -H "Host: $NC_HOST" \
+    "$NC_URL/remote.php/dav/files/$NC_USER/$path" || true
   curl -fsS -o /dev/null -u "$NC_USER:$token" -X PROPPATCH -H "Host: $NC_HOST" \
     -H 'Content-Type: application/xml' \
     --data '<?xml version="1.0"?><d:propertyupdate xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns"><d:set><d:prop><oc:favorite>1</oc:favorite></d:prop></d:set></d:propertyupdate>' \
