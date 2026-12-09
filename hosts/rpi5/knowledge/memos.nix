@@ -57,7 +57,8 @@ let
       out=${ssoDir}/memos-idp-pocket-id.json
       rm -f "$out"
       [ -r ${config.nic.sso.clients.memos.secretFile} ] || exit 0
-      disco=$(curl -fsS --max-time 5 ${config.nic.sso.issuer}/.well-known/openid-configuration) || exit 0
+      # Retry: a start before Pocket ID answers (boot, deploy) left Memos password-only.
+      disco=$(curl -fsS --max-time 5 --retry 6 --retry-delay 5 --retry-all-errors ${config.nic.sso.issuer}/.well-known/openid-configuration) || exit 0
       jq --rawfile s ${config.nic.sso.clients.memos.secretFile} --argjson d "$disco" '
         .config.oauth2Config += {
           clientSecret: ($s | rtrimstr("\n")),
