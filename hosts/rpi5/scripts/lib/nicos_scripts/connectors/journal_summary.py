@@ -68,6 +68,38 @@ def source_hash(text, image_key=""):
     ]
 
 
+def chat(gate, model, system, user, opener=None, timeout=120):
+    """The gate's reply to one system+user exchange, or None when the gate or model is unavailable."""
+    body = json.dumps(
+        {
+            "model": model,
+            "temperature": 0.2,
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
+        }
+    ).encode()
+    req = urllib.request.Request(
+        f"{gate}/v1/chat/completions",
+        data=body,
+        method="POST",
+        headers={"Authorization": "Bearer ollama", "Content-Type": "application/json"},
+    )
+    try:
+        with (opener or urllib.request.urlopen)(req, timeout=timeout) as r:
+            return json.load(r)["choices"][0]["message"]["content"]
+    except (
+        urllib.error.URLError,
+        TimeoutError,
+        socket.timeout,
+        KeyError,
+        IndexError,
+        ValueError,
+    ):
+        return None
+
+
 def summarize(gate, model, text, opener=None, timeout=120, image=None):
     """The sentence, or None when the gate or model is unavailable. `image` =
     the collage's JPEG bytes, sent alongside the text."""
@@ -82,33 +114,26 @@ def summarize(gate, model, text, opener=None, timeout=120, image=None):
                 },
             },
         ]
-    body = json.dumps(
-        {
-            "model": model,
-            "temperature": 0.2,
-            "messages": [
-                {"role": "system", "content": PROMPT},
-                {"role": "user", "content": user},
-            ],
-        }
-    ).encode()
-    req = urllib.request.Request(
-        f"{gate}/v1/chat/completions",
-        data=body,
-        method="POST",
-        headers={"Authorization": "Bearer ollama", "Content-Type": "application/json"},
-    )
-    try:
-        with (opener or urllib.request.urlopen)(req, timeout=timeout) as r:
-            content = json.load(r)["choices"][0]["message"]["content"]
-    except (
-        urllib.error.URLError,
-        TimeoutError,
-        socket.timeout,
-        KeyError,
-        IndexError,
-        ValueError,
-    ):
+    content = chat(gate, model, PROMPT, user, opener, timeout)
+    if content is None:
         return None
     line = " ".join(content.split()).strip().strip('*_"«» ')
     return line or None
+
+
+COMMITS_PROMPT = """\
+Tu résumes une journée de travail sur un projet perso à partir des titres de ses commits (un par ligne). Écris en français, concis, comme une note de carnet.
+Format exact : d'abord UNE phrase d'accroche qui nomme les fonctionnalités ou correctifs marquants (jamais le nom du dépôt, aucune formule creuse), puis une ligne vide, puis 2 à 6 puces « - » regroupant les commits par sujet.
+Reste factuel : n'invente rien qui n'est pas dans les titres, ni numéro de version, ni de PR.
+"""
+
+
+def commit_summary(gate, model, subjects, opener=None):
+    """(intro, bullets) of a day's commit titles through the gate, or None."""
+    content = chat(gate, model, COMMITS_PROMPT, "\n".join(subjects), opener, 180)
+    if not content:
+        return None
+    lines = [l.rstrip() for l in content.splitlines()]
+    bullets = [l for l in lines if l.lstrip().startswith("- ")]
+    intro = " ".join(l.strip() for l in lines if l.strip() and l not in bullets)
+    return (intro, bullets) if intro else None
