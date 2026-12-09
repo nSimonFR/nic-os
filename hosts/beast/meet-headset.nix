@@ -48,7 +48,7 @@ in
         ${pkgs.ffmpeg}/bin/ffmpeg -hide_banner -loglevel warning \
           -fflags nobuffer -flags low_delay -probesize 32768 -analyzeduration 0 \
           -i "udp://0.0.0.0:${toString videoPort}?timeout=10000000" \
-          -pix_fmt yuyv422 -f v4l2 ${camDevice}
+          -fps_mode passthrough -pix_fmt yuyv422 -f v4l2 ${camDevice}
       '';
       Restart = "always";
       RestartSec = 1;
