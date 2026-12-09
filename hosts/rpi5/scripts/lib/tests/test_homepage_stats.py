@@ -1835,3 +1835,191 @@ def test_hermes_counts_every_profile_and_only_active_failures(tmp_path):
     )
     cfg = hs.Config(hermes_home=str(tmp_path))
     assert hs.fetch_hermes(cfg, FakeRun()) == {"jobs": 3, "paused": 1, "failing": 1}
+
+
+# ── the header band: yesterday, agenda, listening ─────────────────────────────
+
+JOURNAL_ENTRY = (
+    "*Bureau, puis concert au parc.*\n\n"
+    "### 📷 Photos - 12\n\n- [09:00](x)\n\n"
+    "### 🧭 Déplacements - 3 trajets · 14,2 km\n\n- **08:10** 🚲 A → B · 5,0 km\n\n"
+    "### 🚲 Vélo - 2 trajets · 9,9 km · 30 min\n\n- 🔥 3ᵉ jour d'affilée\n\n"
+    "### 🎵 Musique - 40 titres · 2 h 15\n\n"
+    "- **Band One** · Song A (2), Song B · 🔥 4ᵉ jour d'affilée\n- **Band Two** · Song C\n\n"
+    "### 🎮 Jeux - 1 h 05\n\n- **Some Game** · 20:00-21:05 · 1 h 05 · 🔥 2ᵉ jour d'affilée\n\n"
+    "### 🏠 Maison - ⚡ 4,1 kWh\n\n- 🔥 **Chauffage**: 2,3 kWh · Sdb 2,3\n"
+)
+
+
+def test_yesterday_reads_the_last_entry_s_summary_facts_and_streaks(tmp_path):
+    state = {
+        "2026-03-01": {"memo": "memos/old", "text": "*Avant.*"},
+        "2026-03-02": {"memo": "memos/new", "text": JOURNAL_ENTRY},
+        "2026-03-03": {},
+        "_dispatch": {"memo": "x"},
+    }
+    (tmp_path / "days.json").write_text(json.dumps(state))
+    got = hs.fetch_yesterday(hs.Config(journal_state=str(tmp_path / "days.json")), None)
+    assert got["date"] == "2026-03-02"
+    assert got["memo"] == "memos/new"
+    # No `summary` field in the state: the entry's italic first line stands in.
+    assert got["summary"] == "Bureau, puis concert au parc."
+    assert got["facts"] == [
+        # Déplacements (every trip) wins over Vélo.
+        {"kind": "km", "value": "14,2 km", "label": "3 trajets"},
+        {"kind": "music", "value": "2 h 15", "label": "40 titres"},
+        {"kind": "games", "value": "1 h 05", "label": "Some Game"},
+        {"kind": "photos", "value": "12", "label": "photos"},
+    ]
+    # The heating line carries a 🔥 too, but it is not a streak.
+    assert got["streaks"] == [
+        {"subject": "Vélo", "text": "3ᵉ jour d'affilée"},
+        {"subject": "Band One", "text": "4ᵉ jour d'affilée"},
+        {"subject": "Some Game", "text": "2ᵉ jour d'affilée"},
+    ]
+
+
+def test_yesterday_prefers_the_stored_summary_and_survives_an_empty_journal(tmp_path):
+    path = tmp_path / "days.json"
+    path.write_text(
+        json.dumps(
+            {"2026-03-02": {"memo": "m", "summary": "Court.", "text": "*Long.*"}}
+        )
+    )
+    cfg = hs.Config(journal_state=str(path))
+    assert hs.fetch_yesterday(cfg, None)["summary"] == "Court."
+    path.write_text(json.dumps({"_dispatch": {}}))
+    assert hs.fetch_yesterday(cfg, None) == {"date": None}
+
+
+def caldata(ics):
+    return (
+        '<?xml version="1.0"?><d:multistatus xmlns:d="DAV:" '
+        'xmlns:c="urn:ietf:params:xml:ns:caldav"><d:response><d:href>/e.ics</d:href>'
+        f"<d:propstat><d:prop><c:calendar-data>{ics}</c:calendar-data></d:prop>"
+        "</d:propstat></d:response></d:multistatus>"
+    )
+
+
+def vevent(start, end, summary, extra=""):
+    return (
+        f"BEGIN:VEVENT\r\nDTSTART{start}\r\nDTEND{end}\r\nSUMMARY:{summary}\r\n"
+        f"{extra}END:VEVENT\r\n"
+    )
+
+
+AGENDA_ICS = (
+    "BEGIN:VCALENDAR\r\n"
+    + vevent(":20260819T190000Z", ":20260819T200000Z", "Ongoing call")
+    + vevent(":20260819T150000Z", ":20260819T160000Z", "Already over")
+    + vevent(":20260821T080000Z", ":20260821T090000Z", "Dentist\\, early")
+    + vevent(
+        ";TZID=Europe/Paris:20260820T090000",
+        ";TZID=Europe/Paris:20260820T100000",
+        "Long title that\r\n  folds",
+    )
+    + vevent(";VALUE=DATE:20260819", ";VALUE=DATE:20260822", "Guests")
+    + vevent(
+        ":20260820T120000Z", ":20260820T130000Z", "Cancelled", "STATUS:CANCELLED\r\n"
+    )
+    + "END:VCALENDAR\r\n"
+)
+
+
+def test_agenda_lists_upcoming_events_in_local_time(tmp_path):
+    cfg = calino_cfg(tmp_path)
+    run = FakeRun([("propfind", CALDAV_HOME_XML), ("VEVENT", caldata(AGENDA_ICS))])
+    got = hs.fetch_agenda(cfg, run, now=NOW)["events"]
+    assert got == [
+        {
+            "title": "Guests",
+            "start": "2026-08-19",
+            "end": "2026-08-22",
+            "all_day": True,
+        },
+        {
+            "title": "Ongoing call",
+            "start": "2026-08-19T21:00:00+02:00",
+            "end": "2026-08-19T22:00:00+02:00",
+            "all_day": False,
+        },
+        {
+            "title": "Long title that folds",
+            "start": "2026-08-20T09:00:00+02:00",
+            "end": "2026-08-20T10:00:00+02:00",
+            "all_day": False,
+        },
+        {
+            "title": "Dentist, early",
+            "start": "2026-08-21T10:00:00+02:00",
+            "end": "2026-08-21T11:00:00+02:00",
+            "all_day": False,
+        },
+    ]
+    # Only event calendars are asked, from now to local midnight seven days on,
+    # with recurrences expanded by the server.
+    reports = [c for c in run.commands if "VEVENT" in c]
+    assert len(reports) == 1 and "calendars/nsimon/personal/" in reports[0]
+    assert '<c:expand start="20260819T183000Z" end="20260825T220000Z"/>' in reports[0]
+
+
+def test_agenda_caps_the_list(tmp_path):
+    ics = "BEGIN:VCALENDAR\r\n" + "".join(
+        vevent(f":202608{d}T080000Z", f":202608{d}T090000Z", f"E{d}")
+        for d in range(20, 26)
+    )
+    run = FakeRun(
+        [("propfind", CALDAV_HOME_XML), ("VEVENT", caldata(ics + "END:VCALENDAR"))]
+    )
+    got = hs.fetch_agenda(calino_cfg(tmp_path), run, now=NOW, limit=3)["events"]
+    assert [e["title"] for e in got] == ["E20", "E21", "E22"]
+
+
+def test_listening_names_artists_from_the_connector_cache(tmp_path):
+    (tmp_path / "artists.json").write_text(json.dumps({"t1": "Band One, Guest"}))
+    rows = [
+        {
+            "title": "Song | A",
+            "track": "t1",
+            "at": 1700000000,
+            "cover": "https://img/1",
+            "url": "https://open/t1",
+        },
+        {"title": "Song B", "track": "t2", "at": 1699999000, "cover": "", "url": ""},
+    ]
+    run = FakeRun([("entity_schema_slug = 'music'", json.dumps(rows))])
+    cfg = hs.Config(
+        psql="PSQL", runuser="RUNUSER", spotify_artists=str(tmp_path / "artists.json")
+    )
+    assert hs.fetch_listening(cfg, run) == {
+        "tracks": [
+            {
+                "title": "Song | A",
+                "artists": "Band One, Guest",
+                "at": 1700000000,
+                "cover": "https://img/1",
+                "url": "https://open/t1",
+            },
+            {
+                "title": "Song B",
+                "artists": "",
+                "at": 1699999000,
+                "cover": "",
+                "url": "",
+            },
+        ]
+    }
+    # Read as the postgres superuser from Ryot's database, newest first.
+    (cmd,) = run.commands
+    assert cmd.startswith("RUNUSER -u postgres -- PSQL -d ryotv2")
+    assert "ORDER BY ev.occurred_at DESC" in cmd and "LIMIT 4" in cmd
+
+
+def test_listening_without_the_artist_cache(tmp_path):
+    run = FakeRun([("entity_schema_slug", "[]")])
+    cfg = hs.Config(spotify_artists=str(tmp_path / "missing.json"))
+    assert hs.fetch_listening(cfg, run) == {"tracks": []}
+
+
+def test_the_band_keys_are_live():
+    assert {"yesterday", "agenda", "listening"} <= hs.LIVE_KEYS

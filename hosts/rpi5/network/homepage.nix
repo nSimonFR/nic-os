@@ -177,6 +177,9 @@ let
     inherit groups liveKeys;
     refresh = refreshOf (lib.subtractLists liveKeys widgetKeys);
     liveRefresh = refreshOf liveKeys;
+    # The header band reads stats.py's yesterday/agenda/listening keys at the
+    # liveRefresh pace and links yesterday's entry into Memos.
+    memosUrl = config.nic.services.memos.public.publicUrl;
     weather = {
       label = "Paris";
       latitude = 48.8566;
