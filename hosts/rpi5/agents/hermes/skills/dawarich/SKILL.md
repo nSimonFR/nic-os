@@ -30,7 +30,8 @@ export DAWARICH_WEB_URL="${DAWARICH_WEB_URL:-https://rpi5.gate-mintaka.ts.net:39
 AUTH=(-H "Authorization: Bearer __dawarich_api_key__")
 ```
 
-Reuse `"${AUTH[@]}"` in every request below. `DAWARICH_BASE_URL` is a local alias, only
+Reads go through Code Mode; the REST calls below remain only for what its tools lack
+(visit ids, edits, raw points). Reuse `"${AUTH[@]}"` in each. `DAWARICH_BASE_URL` is a local alias, only
 reachable from rpi5 — never put it in a message. Links you send the user must use
 `DAWARICH_WEB_URL` (the Tailscale Serve URL, reachable from their phone on the tailnet).
 
@@ -52,7 +53,7 @@ Build links off `DAWARICH_WEB_URL` so they open the right day straight from Tele
 `DAY` is `YYYY-MM-DD` (e.g. `2026-07-19`). Always include a link to the suggestions view
 in the daily message so the user can also fix the timeline visually in one tap.
 
-## Quick connectivity check
+## Quick connectivity check (REST only)
 
 ```bash
 curl -fsS "$DAWARICH_BASE_URL/api/v1/health"        # {"status":"ok"} — no auth
@@ -63,46 +64,24 @@ If the second call 401s, the key is wrong; if it connection-refuses, the service
 
 ---
 
-## Part 1 — Daily recap
+## Part 1 — Daily recap (Code Mode)
 
-Compute the target day first (default: yesterday). Run these as separate commands and
-substitute the literal dates:
+Default day: yesterday (`date -I -d yesterday`, its own command). Read it with Code Mode
+(`search` for `dawarich`):
 
-```bash
-date -I -d yesterday      # -> e.g. 2026-07-19   (call this DAY)
+```js
+await codemode.dawarich_get_timeline({ start_at: "2026-07-19", end_at: "2026-07-19" })
 ```
 
-Cities & countries touched on DAY:
+It returns per day a `summary` (distance, places, time moving), and `entries`: `journey`
+(mode, distance) and `visit` (name, `status`, place, city, duration). A midnight-crossing
+entry reappears on the next day with `continuation_of_date`: don't count it twice.
+`dawarich_search_visits({ query })` finds visits by name or place; `dawarich_get_latest_location`
+gives the newest point. Visit entries carry no id: Part 2 gets them from REST.
 
-```bash
-curl -fsS "${AUTH[@]}" \
-  "$DAWARICH_BASE_URL/api/v1/countries/visited_cities?start_at=2026-07-19T00:00:00&end_at=2026-07-19T23:59:59" | jq .
-```
-
-Points logged on DAY (activity / whether the phone was tracking):
-
-```bash
-curl -fsS "${AUTH[@]}" \
-  "$DAWARICH_BASE_URL/api/v1/points?start_at=2026-07-19T00:00:00&end_at=2026-07-19T23:59:59&per_page=1000" \
-  | jq 'length'
-```
-
-Visits (stops) on DAY — the backbone of the recap, with place, duration and status:
-
-```bash
-curl -fsS "${AUTH[@]}" \
-  "$DAWARICH_BASE_URL/api/v1/visits?start_at=2026-07-19T00:00:00&end_at=2026-07-19T23:59:59" \
-  | jq -r 'sort_by(.started_at)[] | "\(.started_at[11:16])-\(.ended_at[11:16]) | \(.name) | \(.duration)min | \(.status)"'
-```
-
-Build a compact, Telegram-friendly recap from those: cities/countries, whether tracking
-looked healthy (point count), and the ordered list of stops with names and durations.
-
-Lifetime / long-range stats (for context, not per-day): `GET /api/v1/stats` returns
-`totalDistanceKm`, `totalCitiesVisited`, and `yearlyStats[].monthlyDistanceKm` — Dawarich
-has no clean per-day km endpoint, so lead the recap with places + cities, not distance.
-
----
+Build a compact, Telegram-friendly recap: cities, the ordered stops with names and durations,
+and the journeys. Raw point counts (tracking health) still come from REST:
+`GET /api/v1/points?start_at=…&end_at=…&per_page=1000`.
 
 ## Part 2 — Fix the timeline (visits)
 
