@@ -144,6 +144,9 @@ in
 
     settings = {
       PAPERLESS_URL = appUrl;
+      # PAPERLESS_URL alone allows only the tailnet name; the ready probe,
+      # setup, the import and woob all call 127.0.0.1.
+      PAPERLESS_ALLOWED_HOSTS = "${tailnetFqdn},127.0.0.1,localhost";
       PAPERLESS_ADMIN_USER = adminUser;
       PAPERLESS_TIME_ZONE = "Europe/Paris";
       # Shared Redis; db 4 (sure 2, dawarich 3, gramps-web 6, reactive-resume 7).
@@ -220,6 +223,10 @@ in
       # The scheduler is upstream's boot entry point and pulls in the rest; here
       # the whole stack comes up on demand behind the proxy instead.
       paperless-scheduler.wants = lib.mkForce [ ];
+
+      # The ready probe waits up to 600 s on a cold start; systemd's default
+      # 90 s start timeout would kill it first.
+      paperless-proxy.serviceConfig.TimeoutStartSec = "11min";
 
       # ── DB-only config: mail accounts, mail rules, AI workflow ─────────────
       paperless-setup = {
