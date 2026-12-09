@@ -77,7 +77,12 @@ FALLBACK_TAGS = {
 # No meaningful year: filed under the "undated" storage path.
 UNDATED_TYPES = {"Carte d'identité", "Passeport", "RIB", "Bail", "Contrat", "Santé"}
 UNDATED_PATH = "Sans année"
-UNDATED_FORMAT = "{{ document_type }}/{{ title }}"
+# The classifier also gives this path to new documents with no type yet: those
+# go to "À classer", as PAPERLESS_FILENAME_FORMAT does, not the archive root.
+UNDATED_FORMAT = (
+    '{% if document_type == "none" %}À classer{% else %}{{ document_type }}{% endif %}'
+    "/{{ title }}"
+)
 
 UNCLASSIFIED = "Non classé"
 
