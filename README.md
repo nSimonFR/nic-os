@@ -73,7 +73,8 @@ nixos-install --flake .#YourConfigName
 
 ## MacOS - Install
 
-Pre-requesite: [clone](#clone-repo).
+Moving from another Mac? Follow [docs/mac-transfer.md](docs/mac-transfer.md): it wraps
+these steps with the copy, the logins and the checks.
 
 ### Install `nix`
 
@@ -81,11 +82,22 @@ Pre-requesite: [clone](#clone-repo).
 sh <(curl -L https://nixos.org/nix/install) --daemon
 ```
 
-### Install darwin-rebuild
+### Clone and switch
+
+Clone straight to the checkout you will keep (a temporary path leaves a stale copy
+behind). The account name may be imposed (MDM enrolment): set it per host in
+`flake.nix` (`macUsername`) before the first switch.
 
 ```sh
-nix run nix-darwin/nix-darwin-24.11#darwin-rebuild -- switch --flake .#nBookPro --show-trace
+git clone https://github.com/nSimonFR/nic-os.git ~/nic-os && cd ~/nic-os
+caffeinate -dis &   # a sleeping Mac breaks the first build
+sudo nix --extra-experimental-features 'nix-command flakes' run nix-darwin -- \
+  switch --flake .#nBookPro --accept-flake-config
 ```
+
+`--accept-flake-config` makes the first build use the binary caches the flake lists.
+Then, in a terminal: sign in to the App Store and run `brew-install-skipped`, then
+`mac-doctor`.
 
 ## Raspberry Pi 5 - Install
 
@@ -160,8 +172,11 @@ sudo nixos-rebuild switch --flake path:.#BeAsT
 ### MacOS / nBookPro
 
 ```sh
-darwin-rebuild switch --flake path:.#nBookPro
+sudo darwin-rebuild switch --flake path:.#nBookPro
 ```
+
+Deploys normally come from CI (`deploy-nbookpro.yml` → Cachix agent); `pull-deploy`
+builds `main` locally when CI hasn't delivered it within 30 min.
 
 ### Raspberry Pi 5
 
