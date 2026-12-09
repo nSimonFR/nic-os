@@ -9,6 +9,7 @@
   ...
 }:
 let
+  tailnet = import ../../shared/nbookpro-tailnet.nix;
   # tailmux settings; launchd.daemons.tailmux reads them from the store.
   tailmuxConfig = pkgs.writeText "tailmux-config.json" (
     builtins.toJSON {
@@ -23,41 +24,12 @@ let
           name = "personal";
           # Explicit: tailmux writes a missing `state` back into the config at start.
           state = "personal";
-          # Kept from the former Tailscale-app node: rpi5 reaches this Mac by this
-          # name and by its IP (100.78.185.89, pinned in the admin console).
-          hostname = "macbook-pro-appleosx-15";
-          # tailmux nodes only accept what is forwarded here (TCP and HTTP(S); no
-          # UDP, so no mosh, and no Funnel).
-          serve = [
-            {
-              port = 22;
-              tcp = "22";
-            } # ssh, pbpaste from rpi5
-            {
-              port = 8787;
-              tcp = "8787";
-            } # linear-t3-relay nsimon, via rpi5's path-mux
-            {
-              port = 8788;
-              tcp = "8788";
-            } # linear-t3-relay work
-            {
-              port = 8443;
-              https = "8000";
-            } # rpi5 tiny-llm-gate
-            {
-              port = 8910;
-              https = "3773";
-            } # T3 Code
-            {
-              port = 29345;
-              tcp = "29345";
-            } # mautrix-imessage appservice, pushed to by rpi5's Tuwunel
-            {
-              port = 1716;
-              tcp = "1716";
-            } # KDE Connect: peers answer the Mac's UDP hello on this port (shared/kdeconnect-home.nix)
-          ];
+          # Name and served ports: shared/nbookpro-tailnet.nix.
+          inherit (tailnet) hostname;
+          serve = lib.mapAttrsToList (_: s: {
+            inherit (s) port;
+            ${if s.https or false then "https" else "tcp"} = toString s.local;
+          }) tailnet.serve;
         }
         {
           name = "work";

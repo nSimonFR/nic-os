@@ -17,9 +17,13 @@
   ...
 }:
 let
+  inherit ((import ../../shared/nbookpro-tailnet.nix).serve)
+    linear-t3-relay-nsimon
+    linear-t3-relay-work
+    ;
   ports = {
-    nsimon = 8787;
-    work = 8788;
+    nsimon = linear-t3-relay-nsimon.local;
+    work = linear-t3-relay-work.local;
   };
   relayWithSonnetDefault = pkgs.writeShellApplication {
     name = "linear-t3-relay";

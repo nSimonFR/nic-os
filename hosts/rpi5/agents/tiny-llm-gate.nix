@@ -127,7 +127,11 @@ in
         # same posture as codex when its OAuth token is stale.
         omlx = {
           type = "openai";
-          base_url = "https://macbook-pro-appleosx-15.gate-mintaka.ts.net:8443/v1";
+          base_url =
+            let
+              mac = import ../../../shared/nbookpro-tailnet.nix;
+            in
+            "https://${mac.hostname}.gate-mintaka.ts.net:${toString mac.serve.omlx.port}/v1";
           api_key = "unused";
           discover = true;
         };

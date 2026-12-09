@@ -14,7 +14,7 @@
 #                                            /github-webhook) at root and only knows its
 #                                            public base via CYRUS_BASE_URL=…/cyrus, so
 #                                            stripping /cyrus lands each at the right route)
-#     /linear-t3/<name>/ → <mac>:8787|8788/ (linear-t3-relay on the Mac — prefix STRIPPED)
+#     /linear-t3/<name>/ → <mac>:<port>/ (linear-t3-relay on the Mac — prefix STRIPPED)
 #     /.well-known/{caldav,carddav} → 301 → /nextcloud/remote.php/dav/  (DAV auto-discovery
 #                                            lands at the domain root; redirect to Nextcloud)
 #
@@ -41,7 +41,8 @@
 # serve/funnel command for them — this vhost fronts them instead.
 { ... }:
 let
-  macIp = "100.78.185.89"; # nbookpro on the personal tailnet; also in tailnet-mitm clients
+  mac = import ../../../shared/nbookpro-tailnet.nix;
+  macIp = mac.ip;
   # Headers every proxied location forwards. X-Forwarded-Proto=https is required so
   # Nextcloud (overwritecondaddr=^127\.0\.0\.1$, overwriteprotocol=https) generates
   # https links behind the TLS-terminating Tailscale Funnel.
@@ -167,11 +168,11 @@ in
       # MagicDNS name: nginx resolves names at start, so a sleeping Mac would
       # stop it from starting; this way only these paths 502.
       "/linear-t3/nsimon/" = {
-        proxyPass = "http://${macIp}:8787/";
+        proxyPass = "http://${macIp}:${toString mac.serve.linear-t3-relay-nsimon.port}/";
         extraConfig = fwdHeaders;
       };
       "/linear-t3/work/" = {
-        proxyPass = "http://${macIp}:8788/";
+        proxyPass = "http://${macIp}:${toString mac.serve.linear-t3-relay-work.port}/";
         extraConfig = fwdHeaders;
       };
 

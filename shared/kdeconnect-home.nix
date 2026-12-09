@@ -21,7 +21,7 @@ let
   inherit (pkgs.stdenv.hostPlatform) isDarwin;
   # Tailnet IPs (pinned in the Tailscale admin console).
   hosts = {
-    nbookpro = "100.78.185.89";
+    nbookpro = (import ./nbookpro-tailnet.nix).ip;
     beast = "100.125.240.34";
     steamdeck = "100.75.79.48";
     nphone = "100.112.22.60"; # the iPhone: a peer only, it runs no Home Manager

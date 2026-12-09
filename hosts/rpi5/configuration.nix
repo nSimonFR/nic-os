@@ -246,7 +246,7 @@ in
   # target lives in sumeria-mitm.nix.
   services.tailnet-mitm.clients = [
     "100.112.22.60" # nPhone
-    "100.78.185.89" # MacBook Pro
+    (import ../../shared/nbookpro-tailnet.nix).ip # MacBook Pro
   ];
   # Apps calling openrouter.ai's API directly are served by tiny-llm-gate.
   services.tailnet-mitm.targets.openrouter = {
