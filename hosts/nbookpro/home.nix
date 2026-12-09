@@ -1,4 +1,5 @@
 {
+  lib,
   pkgs,
   username,
   unstablePkgs,
@@ -49,6 +50,15 @@
   home.file.".gnupg/gpg-agent.conf".text = ''
     default-cache-ttl 86400
     max-cache-ttl 604800
+  '';
+
+  # Stable path for the Dock's Nextcloud stack: the client's CloudStorage folder name
+  # carries the server and account name.
+  home.activation.nextcloudLink = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    for d in "$HOME"/Library/CloudStorage/Nextcloud-*; do
+      [ -d "$d" ] && run ln -sfn "$d" "$HOME/Nextcloud"
+      break
+    done
   '';
 
   # Deliberately off PATH: only inf-stg / inf-prod (private trusk checkout's zsh/trusk.zsh) run it.

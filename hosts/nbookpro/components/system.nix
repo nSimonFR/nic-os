@@ -32,6 +32,32 @@
       mru-spaces = false;
       minimize-to-application = true;
       show-recents = false;
+      tilesize = 67;
+      launchanim = false;
+      # Copied from the old Mac (09/12). The company MDM profile (static-only) hides these
+      # until IT lifts it; the next deploy then shows them.
+      persistent-apps = [
+        "/System/Applications/Preview.app"
+        "/Applications/Zen.app"
+        "/Users/${username}/Applications/Home Manager Apps/T3 Code (Beta).app"
+        "/Applications/iTerm.app"
+        "/Applications/Linear.app"
+        "/Applications/Slack.app"
+        "/Applications/Spotify.app"
+        "/Applications/WhatsApp.app"
+        "/Applications/Telegram.app"
+        "/System/Applications/Messages.app"
+        "/Applications/ChatGPT.app"
+        "/Applications/Spark Desktop.app"
+        "/System/Applications/Reminders.app"
+        "/Applications/Bitwarden.app"
+      ];
+      persistent-others = [
+        # ~/Nextcloud: symlink to the CloudStorage folder, made in home.nix.
+        { folder = { path = "/Users/${username}/Nextcloud"; arrangement = "date-added"; displayas = "folder"; }; }
+        { folder = { path = "/private/tmp"; arrangement = "date-added"; showas = "fan"; }; }
+        { folder = { path = "/Users/${username}/Downloads"; arrangement = "date-added"; showas = "fan"; }; }
+      ];
     };
 
     finder = {

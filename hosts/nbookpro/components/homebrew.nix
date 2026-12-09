@@ -47,6 +47,7 @@ in
 
     casks = [
       "bitwarden"
+      "chatgpt"
       "claude"
       "cmux"
       "grok-build-app"
@@ -57,6 +58,7 @@ in
       "godot"
       "gramps"
       "iterm2"
+      "keybase"
       "keyboardcleantool"
       "ledger-wallet"
       "linear"
