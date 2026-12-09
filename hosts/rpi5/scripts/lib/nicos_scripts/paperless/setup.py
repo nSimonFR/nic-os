@@ -6,7 +6,9 @@ in place; anything else made in the UI is left alone.
 PAPERLESS_MAIL_FILE (agenix: the senders are personal), JSON:
   {"accounts": [{"name", "imap_server", "imap_port", "imap_security",
                  "username", "password_file"}],
-   "rules": [{"account", "name", "filter_from", …any MailRule field}]}
+   "rules": [{"account", "name", "filter_from", "document_type"?,
+              …any MailRule field}]}
+A rule's "document_type" is a type name (default MAIL_TYPE; null for none).
 
 Env: PAPERLESS_URL  PAPERLESS_USER  PAPERLESS_PASSWORD_FILE  PAPERLESS_MAIL_FILE
 """
@@ -20,7 +22,7 @@ import sys
 
 from ..logs import logger
 from ..secrets import env_str, read_secret
-from .api import NO_AI_TAG, Paperless, no_ai_tag
+from .api import MATCH_AUTO, Paperless, no_ai_tag
 
 # Every rule defaults to: the account's all-mail folder (see all_mail_folder),
 # attachments only, title from the filename, tag the mail "paperless" (a Gmail
@@ -38,12 +40,19 @@ RULE_DEFAULTS = {
     "enabled": True,
 }
 
+# Every mail rule matches a sender's bills: the rule types them, so the LLM
+# never has to guess (it often returned no type for them).
+MAIL_TYPE = "Facture"
+
 AI_WORKFLOW = "AI suggestions for new documents"
+# Not "created": the LLM gave four different invoices the same day, while the
+# consumer's own parser reads the date printed on the bill.
+AI_FIELDS = ["title", "tags", "document_type", "correspondent"]
 
 
 def ai_workflow(no_ai):
-    """On every new document, ask the LLM for title, tags, type, correspondent
-    and date, unless it carries the no-AI tag (Papra import, woob bills). Only
+    """On every new document, ask the LLM for title, tags, type and
+    correspondent, unless it carries the no-AI tag (Papra import, woob bills). Only
     existing tags/types are applied, so the taxonomy cannot sprawl.
 
     The trigger must be DOCUMENT_ADDED: the AI action is ignored on CONSUMPTION
@@ -57,13 +66,7 @@ def ai_workflow(no_ai):
         "actions": [
             {
                 "type": 8,  # APPLY_AI_SUGGESTIONS
-                "ai_suggestion_fields": [
-                    "title",
-                    "tags",
-                    "document_type",
-                    "correspondent",
-                    "created",
-                ],
+                "ai_suggestion_fields": AI_FIELDS,
                 "ai_create_missing": False,
                 "ai_overwrite_existing": True,
             }
@@ -110,6 +113,20 @@ def utf7_decode(name):
     return re.sub(r"&([A-Za-z0-9+,]*)-", chunk, name)
 
 
+def outdated(flow, no_ai):
+    """True while the workflow lacks the no-AI filter or still asks for other
+    fields than AI_FIELDS: the two things nic-os must enforce."""
+    triggers_ok = all(
+        no_ai in t.get("filter_has_not_tags", []) for t in flow.get("triggers", [])
+    )
+    fields_ok = all(
+        sorted(a.get("ai_suggestion_fields") or []) == sorted(AI_FIELDS)
+        for a in flow.get("actions", [])
+        if a.get("type") == 8
+    )
+    return not (triggers_ok and fields_ok)
+
+
 def upsert(client, path, existing, payload, log):
     name = payload["name"]
     if name in existing:
@@ -145,21 +162,22 @@ def reconcile(client, mail, log, find_folder=all_mail_folder):
         folder = folders.get(rule["account"], FALLBACK_FOLDER)
         payload = {**RULE_DEFAULTS, "folder": folder, "order": i, **rule}
         payload["account"] = account_ids[payload["account"]]
+        type_name = payload.pop("document_type", MAIL_TYPE)
+        payload["assign_document_type"] = type_name and client.ensure(
+            "/api/document_types/", type_name, matching_algorithm=MATCH_AUTO
+        )
         upsert(client, "/api/mail_rules/", rules, payload, log)
 
-    # Created once, then only rewritten while its trigger lacks the no-AI
-    # filter: a PATCH replaces the nested trigger and action rows, and a tweak
+    # Created once, then only rewritten while outdated(): a PATCH replaces the nested trigger and action rows, and a tweak
     # made in the UI should survive the next deploy.
     no_ai = no_ai_tag(client)
     flow = client.by_name("/api/workflows/").get(AI_WORKFLOW)
     if flow is None:
         client.post("/api/workflows/", ai_workflow(no_ai))
         log(f"created workflow {AI_WORKFLOW!r}")
-    elif not all(
-        no_ai in t.get("filter_has_not_tags", []) for t in flow.get("triggers", [])
-    ):
+    elif outdated(flow, no_ai):
         client.patch(f"/api/workflows/{flow['id']}/", ai_workflow(no_ai))
-        log(f"workflow {AI_WORKFLOW!r} now skips {NO_AI_TAG!r} documents")
+        log(f"updated workflow {AI_WORKFLOW!r}")
     return 0
 
 

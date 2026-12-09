@@ -342,7 +342,11 @@ def test_mail_accounts_rules_and_the_ai_workflow_are_created(tmp_path):
                 "password_file": str(pw),
             }
         ],
-        "rules": [{"account": "gmail", "name": "Shop", "filter_from": "shop.example"}],
+        "rules": [
+            {"account": "gmail", "name": "Shop", "filter_from": "shop.example"},
+            {"account": "gmail", "name": "Telco", "document_type": "Facture télécom"},
+            {"account": "gmail", "name": "Misc", "document_type": None},
+        ],
     }
     client = FakePaperless()
     looked_up = []
@@ -355,10 +359,17 @@ def test_mail_accounts_rules_and_the_ai_workflow_are_created(tmp_path):
     assert rule["account"] == account["id"]
     assert rule["filter_from"] == "shop.example" and rule["action"] == 5
     assert rule["folder"] == "[Gmail]/Tous les messages"
+    types = client.by_name("/api/document_types/")
+    assert rule["assign_document_type"] == types["Facture"]["id"]
+    assert "document_type" not in rule
+    rules = client.by_name("/api/mail_rules/")
+    assert rules["Telco"]["assign_document_type"] == types["Facture télécom"]["id"]
+    assert rules["Misc"]["assign_document_type"] is None
     flow = client.by_name("/api/workflows/")[setup.AI_WORKFLOW]
     no_ai = client.by_name("/api/tags/")["no-ai"]["id"]
     assert flow["triggers"] == [{"type": 2, "filter_has_not_tags": [no_ai]}]
     assert flow["actions"][0]["ai_create_missing"] is False
+    assert "created" not in flow["actions"][0]["ai_suggestion_fields"]
 
 
 def test_existing_objects_are_patched_and_the_workflow_left_alone(tmp_path):
@@ -368,6 +379,7 @@ def test_existing_objects_are_patched_and_the_workflow_left_alone(tmp_path):
         "id": 3,
         "name": setup.AI_WORKFLOW,
         "triggers": [{"type": 2, "filter_has_not_tags": [7]}],
+        "actions": [{"type": 8, "ai_suggestion_fields": list(setup.AI_FIELDS)}],
     }
     client = FakePaperless(
         {
@@ -408,6 +420,21 @@ def test_a_workflow_without_the_no_ai_filter_is_rewritten():
     assert path == "/api/workflows/3/"
     assert payload["triggers"] == [{"type": 2, "filter_has_not_tags": [no_ai]}]
     assert payload["enabled"] is True
+
+
+def test_a_workflow_still_asking_for_the_date_is_rewritten():
+    old = {
+        "id": 3,
+        "name": setup.AI_WORKFLOW,
+        "triggers": [{"type": 2, "filter_has_not_tags": [7]}],
+        "actions": [{"type": 8, "ai_suggestion_fields": setup.AI_FIELDS + ["created"]}],
+    }
+    client = FakePaperless(
+        {"/api/tags/": [{"id": 7, "name": "no-ai"}], "/api/workflows/": [old]}
+    )
+    setup.reconcile(client, {}, lambda _m: None)
+    ((path, payload),) = client.patched
+    assert payload["actions"][0]["ai_suggestion_fields"] == setup.AI_FIELDS
 
 
 def test_the_all_mail_folder_is_found_by_its_special_use_flag():
