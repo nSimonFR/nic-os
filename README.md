@@ -73,8 +73,7 @@ nixos-install --flake .#YourConfigName
 
 ## MacOS - Install
 
-Moving from another Mac? Follow [docs/mac-transfer.md](docs/mac-transfer.md): it wraps
-these steps with the copy, the logins and the checks.
+Moving from another Mac: [docs/mac-transfer.md](docs/mac-transfer.md).
 
 ### Install `nix`
 
@@ -84,9 +83,8 @@ sh <(curl -L https://nixos.org/nix/install) --daemon
 
 ### Clone and switch
 
-Clone straight to the checkout you will keep (a temporary path leaves a stale copy
-behind). The account name may be imposed (MDM enrolment): set it per host in
-`flake.nix` (`macUsername`) before the first switch.
+Clone to the checkout you will keep. If an MDM imposes the account name, set
+`macUsername` in `flake.nix` first.
 
 ```sh
 git clone https://github.com/nSimonFR/nic-os.git ~/nic-os && cd ~/nic-os
@@ -95,9 +93,8 @@ sudo nix --extra-experimental-features 'nix-command flakes' run nix-darwin -- \
   switch --flake .#nBookPro --accept-flake-config
 ```
 
-`--accept-flake-config` makes the first build use the binary caches the flake lists.
-Then, in a terminal: sign in to the App Store and run `brew-install-skipped`, then
-`mac-doctor`.
+`--accept-flake-config` lets the first build use the flake's caches. Then sign in
+to the App Store, run `brew-install-skipped` and `mac-doctor`.
 
 ## Raspberry Pi 5 - Install
 

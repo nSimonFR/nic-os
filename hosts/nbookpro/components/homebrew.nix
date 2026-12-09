@@ -140,16 +140,11 @@ in
     (pkgs.writeShellApplication {
       name = "brew-install-skipped";
       runtimeInputs = [ pkgs.mas ];
+      # Both skip what is already installed.
       text = ''
-        brew=${cfg.prefix}/bin/brew
-        ids=(${lib.concatMapStringsSep " " toString (lib.attrValues cfg.masApps)})
-        casks=(${lib.concatStringsSep " " skippedCasks})
-        for id in "''${ids[@]}"; do
-          mas list | grep -q "^$id " || mas install "$id" || echo "mas install $id failed (signed in to the App Store?)" >&2
-        done
-        for c in "''${casks[@]}"; do
-          "$brew" list --cask "$c" >/dev/null 2>&1 || "$brew" install --cask "$c"
-        done
+        mas install ${lib.concatMapStringsSep " " toString (lib.attrValues cfg.masApps)} \
+          || echo "mas install failed: signed in to the App Store?" >&2
+        ${cfg.prefix}/bin/brew install --cask ${lib.concatStringsSep " " skippedCasks}
       '';
     })
   ];
