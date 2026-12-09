@@ -137,7 +137,10 @@ def fetch(module, backend, doc):
 
 
 def collect(backend, module, client, sent, ids, log, dry=False):
-    """Upload the backend's new documents; returns how many."""
+    """Upload the backend's new documents; returns how many.
+
+    `ids()` resolves the correspondent and type on the first upload only: a
+    run with nothing new never calls Paperless, so it stays asleep."""
     count = 0
     for sub in module.iter_subscription():
         for doc in module.iter_documents(sub):
@@ -156,8 +159,8 @@ def collect(backend, module, client, sent, ids, log, dry=False):
             fields = [
                 ("title", name.rsplit(".", 1)[0]),
                 ("created", day.isoformat() if day else None),
-                ("correspondent", ids.get("correspondent")),
-                ("document_type", ids.get("document_type")),
+                ("correspondent", ids().get("correspondent")),
+                ("document_type", ids().get("document_type")),
             ]
             client.upload(name, data, fields)
             sent.add(key)
@@ -169,6 +172,8 @@ def collect(backend, module, client, sent, ids, log, dry=False):
 def object_ids(client, backend, cache):
     """Correspondent and type ids, created on first use (MATCH_AUTO)."""
     ids = {}
+    if backend.name in cache:
+        return cache[backend.name]
     for field, endpoint in (
         ("correspondent", "/api/correspondents/"),
         ("document_type", "/api/document_types/"),
@@ -181,6 +186,7 @@ def object_ids(client, backend, cache):
                 endpoint, name, matching_algorithm=6
             )
         ids[field] = cache[(endpoint, name)]
+    cache[backend.name] = ids
     return ids
 
 
@@ -191,7 +197,7 @@ def run(backends, client, build, state_file, log=print, dry=False):
     for backend in backends:
         try:
             module = build(backend)
-            ids = {} if dry else object_ids(client, backend, cache)
+            ids = lambda b=backend: object_ids(client, b, cache)  # noqa: E731
             try:
                 total += collect(backend, module, client, sent, ids, log, dry)
             finally:

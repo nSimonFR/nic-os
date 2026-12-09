@@ -125,6 +125,18 @@ def test_an_upload_error_keeps_what_was_already_sent(tmp_path):
     assert json.loads((tmp_path / "sent.json").read_text()) == ["sosh:line1:f1"]
 
 
+def test_nothing_new_never_calls_paperless(tmp_path):
+    class Asleep(FakePaperless):
+        def by_name(self, path):
+            raise AssertionError("woke Paperless")
+
+    b = backend(correspondent="Sosh", document_type="Facture")
+    (tmp_path / "sent.json").write_text('["sosh:line1:f1"]')
+    mod = FakeModule([doc("f1", dt.date(2026, 11, 5))])
+    code, client, _ = run([b], {"sosh": mod}, tmp_path, client=Asleep())
+    assert code == 0 and client.uploads == []
+
+
 def test_dry_run_uploads_and_records_nothing(tmp_path):
     code, client, logs = run(
         [backend()],
