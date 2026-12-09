@@ -44,6 +44,13 @@
     };
   };
 
+  # gpg-agent's defaults (10 min, 2 h max) re-prompted on nearly every signed commit.
+  # Ticking "Save in Keychain" in pinentry-mac also skips the prompt after a reboot.
+  home.file.".gnupg/gpg-agent.conf".text = ''
+    default-cache-ttl 86400
+    max-cache-ttl 604800
+  '';
+
   # Deliberately off PATH: only inf-stg / inf-prod (private trusk checkout's zsh/trusk.zsh) run it.
   # A fixed path, not an env var: HM session vars are skipped by shells that
   # inherit their once-only guard (herdr panes, agent shells).
