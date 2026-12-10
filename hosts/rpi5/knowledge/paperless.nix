@@ -129,10 +129,12 @@ let
 
   # woob core from nixpkgs, its site modules from the woob-src input (master).
   # schwifty: a bank module imports it. No python-jose (nixpkgs marks it
-  # insecure), so the modules that need it can't load.
+  # insecure), so the modules that need it can't load. cryptography: the
+  # Vaultwarden org key (RSA) that opens the portal logins.
   woobPython = pkgs.python3.withPackages (ps: [
     ps.woob
     ps.schwifty
+    ps.cryptography
   ]);
 
   # Carry a feeder's dedup ledger over from its papra-* predecessor, once.
