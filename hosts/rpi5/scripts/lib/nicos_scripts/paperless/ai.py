@@ -50,6 +50,9 @@ TEXT_CHARS = 4000
 # A model wins the bench only by this many points of type accuracy.
 WIN_MARGIN = 3.0
 DATE_SLACK_DAYS = 31
+# Models answer 1900-01-01 or the Unix epoch when a document shows no date.
+OLDEST_YEAR = 1950
+PLACEHOLDER_DATES = {"1970-01-01"}
 SKIP_MODELS = ("embed",)
 
 
@@ -203,6 +206,15 @@ def day(value):
         return None
 
 
+def usable_date(value, ignore, today=None):
+    """A date worth writing: real, not ignored, not a placeholder, not future."""
+    got = day(value)
+    today = today or dt.date.today()
+    if not got or str(value)[:10] in ignore | PLACEHOLDER_DATES:
+        return None
+    return str(got) if OLDEST_YEAR <= got.year and got <= today else None
+
+
 def date_ok(answer, expected, ignore):
     got, want = day(answer), day(expected)
     if not got or not want or str(answer)[:10] in ignore:
@@ -278,7 +290,6 @@ def propose(archive, ollama, model, docs, ignore, log):
         except (urllib.error.URLError, OSError, ValueError, KeyError) as e:
             log(f"retype: {d['id']} failed: {e}")
             continue
-        date = str(ans.get("date", ""))[:10]
         out.append(
             {
                 "id": d["id"],
@@ -286,7 +297,7 @@ def propose(archive, ollama, model, docs, ignore, log):
                 "type": archive.type_of(d) or UNTYPED,
                 "new_type": ans.get("document_type"),
                 "date": str(d.get("created", ""))[:10],
-                "new_date": date if day(date) and date not in ignore else None,
+                "new_date": usable_date(ans.get("date"), ignore),
             }
         )
     return out
