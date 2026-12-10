@@ -14,7 +14,8 @@ let
   };
 in
 {
+  # -H: macOS sudo keeps root's HOME, so the script found no folder and did nothing (10/12).
   system.activationScripts.userDefaults.text = lib.mkAfter ''
-    launchctl asuser "$(id -u -- ${user})" sudo --user=${user} -- ${lib.getExe fix} || true
+    launchctl asuser "$(id -u -- ${user})" sudo -H --user=${user} -- ${lib.getExe fix} || true
   '';
 }
