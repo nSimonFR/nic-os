@@ -6,11 +6,16 @@ loads or when this process is gone). Clicks on the desktop reach the page; links
 that leave the page open in the default browser. The page keeps its localStorage
 in ~/.local/share/homepage-wallpaper.
 
-usage: homepage-wallpaper URL [--monitor MODEL_SUBSTRING]
+The page is zoomed out until it fits the screen's height (never zoomed in), and
+re-fitted every minute as its tiles fill in. --transparent drops the page's own
+background so hyprpaper's image shows around and behind it.
+
+usage: homepage-wallpaper URL [--monitor MODEL_SUBSTRING]... [--transparent]
 """
 
 import argparse
 import ctypes
+import json
 import os
 import sys
 
@@ -29,6 +34,17 @@ from gi.repository import Gdk, Gio, GLib, Gtk, WebKit  # noqa: E402
 from gi.repository import Gtk4LayerShell as Layer  # noqa: E402
 
 RETRY_SECONDS = 30
+REFIT_SECONDS = 60
+MIN_ZOOM = 0.4
+
+# Bottom of the lowest element, in CSS px: scrollHeight never drops below the
+# viewport, so it cannot tell how much room is left.
+CONTENT_HEIGHT = """JSON.stringify([innerHeight, Math.max(0, ...Array.from(
+  document.body ? document.body.querySelectorAll("*") : [],
+  (e) => e.getBoundingClientRect().bottom + scrollY))])"""
+
+TRANSPARENT_CSS = """html, body { background: transparent !important; }
+:root { color-scheme: normal !important; }"""
 
 
 def data_dirs():
@@ -67,7 +83,63 @@ def on_failed(view, event, uri, error):
     return False
 
 
-def wallpaper(app, monitor, session, url):
+def measure(view, then):
+    """Call then(fits, spare) once the page's bottom is measured at the current zoom."""
+
+    def measured(view, result):
+        try:
+            viewport, bottom = json.loads(view.evaluate_javascript_finish(result).to_string())
+        except (GLib.Error, ValueError, TypeError):
+            return
+        if bottom > 0:
+            then(bottom + 8 <= viewport, viewport / (bottom + 8))
+
+    view.evaluate_javascript(CONTENT_HEIGHT, -1, None, None, None, measured)
+
+
+def fit(view):
+    """Largest zoom (at most 1) at which the whole page fits the screen's height.
+    Zooming out widens the CSS viewport and the page reflows into more columns,
+    so height is not proportional to zoom: bisect instead of scaling once."""
+    if getattr(view, "fitting", False):
+        return
+    view.fitting = True
+
+    def check(fits, spare):
+        # Already fitting with little room to grow: nothing to do (no flicker).
+        if fits and (view.get_zoom_level() >= 1.0 or spare < 1.08):
+            view.fitting = False
+            return
+        step(MIN_ZOOM, 1.0, MIN_ZOOM)
+
+    def step(lo, hi, best):
+        if hi - lo < 0.02:
+            view.set_zoom_level(best)
+            view.fitting = False
+            return
+        mid = (lo + hi) / 2
+        view.set_zoom_level(mid)
+
+        def judged(fits, _spare):
+            if fits:
+                step(mid, hi, mid)
+            else:
+                step(lo, mid, best)
+
+        GLib.timeout_add(300, lambda: measure(view, judged) and False)
+
+    measure(view, check)
+
+
+def on_loaded(view, event):
+    if event == WebKit.LoadEvent.FINISHED:
+        fit(view)
+        # The tiles fill in over the first seconds and push the bottom down.
+        for delay in (2, 5, 10, 20):
+            GLib.timeout_add_seconds(delay, lambda: fit(view) and False)
+
+
+def wallpaper(app, monitor, session, url, transparent):
     win = Gtk.Window(application=app, decorated=False)
     Layer.init_for_window(win)
     Layer.set_namespace(win, "homepage-wallpaper")
@@ -79,6 +151,20 @@ def wallpaper(app, monitor, session, url):
         Layer.set_anchor(win, edge, True)
 
     view = WebKit.WebView(network_session=session)
+    if transparent:
+        win.add_css_class("homepage-wallpaper")
+        view.set_background_color(Gdk.RGBA(0, 0, 0, 0))
+        view.get_user_content_manager().add_style_sheet(
+            WebKit.UserStyleSheet(
+                TRANSPARENT_CSS,
+                WebKit.UserContentInjectedFrames.ALL_FRAMES,
+                WebKit.UserStyleLevel.USER,
+                None,
+                None,
+            )
+        )
+    view.connect("load-changed", on_loaded)
+    GLib.timeout_add_seconds(REFIT_SECONDS, lambda: fit(view) or True)
     view.connect("decide-policy", on_policy, url)
     view.connect("create", on_create)
     view.connect("load-failed", on_failed)
@@ -90,7 +176,12 @@ def wallpaper(app, monitor, session, url):
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="homepage-wallpaper")
     parser.add_argument("url")
-    parser.add_argument("--monitor", help="only monitors whose model contains this")
+    parser.add_argument(
+        "--monitor",
+        action="append",
+        help="only monitors whose model contains this (repeatable)",
+    )
+    parser.add_argument("--transparent", action="store_true")
     args = parser.parse_args(argv)
 
     if not Layer.is_supported():
@@ -100,11 +191,23 @@ def main(argv=None):
 
     def activate(app):
         session = WebKit.NetworkSession.new(*data_dirs())
+        if args.transparent:
+            css = Gtk.CssProvider()
+            css.load_from_string(
+                "window.homepage-wallpaper, window.homepage-wallpaper * "
+                "{ background: transparent; box-shadow: none; }"
+            )
+            # Above the user's own gtk.css, whose theme paints windows opaque.
+            Gtk.StyleContext.add_provider_for_display(
+                Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_USER + 100
+            )
         monitors = app_monitors()
         if args.monitor:
-            monitors = [m for m in monitors if args.monitor in (m.get_model() or "")]
+            monitors = [
+                m for m in monitors if any(w in (m.get_model() or "") for w in args.monitor)
+            ]
         for monitor in monitors:
-            wallpaper(app, monitor, session, args.url)
+            wallpaper(app, monitor, session, args.url, args.transparent)
 
     app.connect("activate", activate)
     app.hold()
