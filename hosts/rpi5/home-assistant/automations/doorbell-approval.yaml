@@ -6,7 +6,9 @@
 #   - the button carries the ring it was posted for, and that ring is still the latest;
 #   - the ring is under 60 s old (Intratone opens inside the ring's call, which ends soon after);
 #   - that ring was not approved before (input_datetime.doorbell_approved_ring).
-# Needs the group among the allowed chats of HA's telegram_bot entry (UI-only, already set).
+# HA's telegram_bot entry is broadcast (send-only): the tap reaches Hermes, whose door plugin
+# relays it as a telegram_callback event (plugins/door). The group must still be an allowed chat
+# of that entry (UI-only, already set) for the sends.
 # While a /door window would auto-open this ring (door.yaml's test: armed, not yet used),
 # door.yaml opens and reports on its own: no button then.
 

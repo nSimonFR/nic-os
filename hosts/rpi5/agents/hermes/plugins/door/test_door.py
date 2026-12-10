@@ -151,3 +151,32 @@ def test_status_shows_an_arrival_window():
     assert "Arrival window open (7 min left)" in door.handle(
         "status", src(), now=NOW, opener=ha
     )
+
+
+def test_callback_event_matches_ha_shape():
+    e = door.callback_event("q1", "/door_open 1796945452", -1003356011841, 82389391, "Nico", "", 42, "ci")
+    assert e["command"] == "/door_open"
+    assert e["args"] == ["1796945452"]
+    assert e["chat_id"] == -1003356011841 and e["user_id"] == 82389391
+    assert e["message"]["message_id"] == 42 and e["from_first"] == "Nico" and e["id"] == "q1"
+
+
+def test_relay_callback_fires_ha_event():
+    seen = []
+
+    def opener(req, timeout=0):
+        seen.append((req.get_method(), req.full_url, json.loads(req.data)))
+        return Resp(b"{}")
+
+    door.relay_callback({"command": "/door_open", "args": ["1"]}, opener)
+    method, url, body = seen[0]
+    assert method == "POST" and url.endswith("/api/events/telegram_callback")
+    assert body["command"] == "/door_open"
+
+
+def test_relay_callback_raises_when_ha_down():
+    def opener(req, timeout=0):
+        raise urllib.error.URLError("down")
+
+    with pytest.raises(urllib.error.URLError):
+        door.relay_callback({}, opener)
