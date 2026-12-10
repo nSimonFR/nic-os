@@ -156,6 +156,7 @@ let
   # >98 % of Postgres reads, 2026-12-08). Indexing only the uncleared runs
   # makes a batch 0.3 ms. Before Ryot starts, so no lock meets a query; the
   # table is absent on a fresh install (`-`: ignored), V11 makes it.
+  # Upstream: IgnisDa/ryot#1902; drop this once V11 indexes it itself.
   retentionIndex = pkgs.writeShellApplication {
     name = "ryot-retention-index";
     runtimeInputs = [
