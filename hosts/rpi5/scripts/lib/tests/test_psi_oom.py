@@ -10,6 +10,8 @@ from nicos_scripts.monitoring.psi_oom import (
     pick_shed,
     pick_victim,
     scan_procs,
+    some_avg10,
+    top_units,
 )
 
 PRESSURE = (
@@ -529,3 +531,68 @@ def test_parse_status_counts_swap_at_zram_ratio():
     swapped = "Name:\thermes\nRssAnon:\t 100 kB\nVmSwap:\t 800 kB\n"
     resident = "Name:\thass\nRssAnon:\t 400 kB\nVmSwap:\t 0 kB\n"
     assert parse_status(swapped)[1] < parse_status(resident)[1]
+
+
+QUIET = (
+    "some avg10=2.00 avg60=1.00 avg300=1.00 total=1\n"
+    "full avg10=1.50 avg60=1.00 avg300=1.00 total=1\n"
+)
+
+
+def test_some_avg10():
+    assert some_avg10(PRESSURE) == 61.2
+    assert some_avg10("") is None
+
+
+def test_top_units_sums_a_units_processes():
+    procs = PROCS[:3] + [Proc(21, "node", 800, 200 * MIB, "t3code.service", 0.0)]
+    assert (
+        top_units(procs, 2)
+        == "immich-server.service 400 MiB, t3code.service 290 MiB (2)"
+    )
+    unitless = [Proc(5, "kworker-ish", 0, 3 * MIB, "-", 0.0)]
+    assert top_units(unitless) == "kworker-ish 3 MiB"
+
+
+def snapshot_guard(logged, pressure, **cfg):
+    _, log = logged
+    text = [pressure]
+    g, _, _ = guard(log, **cfg)
+    g.read = lambda: text[0]
+    return g, text
+
+
+def test_snapshot_every_minute_when_quiet(logged):
+    lines, _ = logged
+    g, _ = snapshot_guard(logged, QUIET)
+    for t in (0.0, 10.0, 50.0, 60.0, 70.0):
+        g.snapshot(t)
+    assert len(lines) == 2
+    assert lines[0].startswith("pressure some avg10=2.0 full avg10=1.5; largest: ")
+    assert "immich-server.service 400 MiB" in lines[0]
+
+
+def test_snapshot_every_ten_seconds_under_pressure(logged):
+    lines, _ = logged
+    g, text = snapshot_guard(logged, QUIET)
+    g.snapshot(0.0)
+    text[0] = PRESSURE
+    for t in (5.0, 10.0, 20.0, 25.0):
+        g.snapshot(t)
+    assert len(lines) == 3
+
+
+def test_snapshot_off(logged):
+    lines, _ = logged
+    g, _ = snapshot_guard(logged, PRESSURE, snapshot_sec=0)
+    g.snapshot(0.0)
+    assert lines == []
+
+
+def test_kill_names_the_largest_units_and_counts_as_snapshot(logged):
+    lines, _ = logged
+    g, _ = snapshot_guard(logged, PRESSURE)
+    g.on_stall(100.0)
+    assert "; largest: sshd.service 900 MiB, immich-server.service 400 MiB" in lines[0]
+    g.snapshot(105.0)
+    assert len(lines) == 1

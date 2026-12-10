@@ -179,6 +179,17 @@ in
     MemoryMin = "48M";
     MemoryLow = "600M";
   };
+  # PID 1 lives in init.scope, outside system.slice, and had no protection:
+  # 1.4 MiB of it was in zram 15 min after a boot (2026-12-10). It pets the
+  # watchdog. On 2026-12-10 systemd logged nothing from 09:40:25 and the Pi
+  # reset at ~09:41:20, while psi-oom's trigger (full 4 s/10 s) first fired at
+  # 09:41:09: PID 1 was stuck before the stall was `full`. ~39 MiB in use.
+  systemd.packages = [
+    (pkgs.writeTextDir "etc/systemd/system/init.scope.d/memory-min.conf" ''
+      [Scope]
+      MemoryMin=48M
+    '')
+  ];
   systemd.services.sshd.serviceConfig.MemoryMin = "8M";
   systemd.services.systemd-journald.serviceConfig.MemoryMin = "24M";
   systemd.services.psi-oom.serviceConfig.MemoryMin = "16M";
