@@ -12,6 +12,10 @@ Arrival: automations/door-arrival.yaml opens a second 15 min window when Dawaric
 entered the approach ring; ``/door auto [on|off]`` is its switch (input_boolean.door_arrival_auto)
 and ``/door off`` closes it too.
 Nico's DM and the group with Alfie only; « Alfie Postule ! » (her job-search group) stays out.
+Doorbell button: HA's telegram_bot entry is send-only (broadcast), so the "Open the door" tap
+(callback_data ``/door_open <ring>``, automations/doorbell-approval.yaml) reaches Hermes, which
+polls the bot. relay_callback fires it into HA as the ``telegram_callback`` event HA would have
+fired itself; HA checks chat, user and ring, answers the tap and opens.
 """
 
 from __future__ import annotations
@@ -361,6 +365,74 @@ def handle(raw_args: str, source=None, now=None, opener=urllib.request.urlopen) 
         return f"⚠️ /door failed: {e}"
 
 
+CALLBACK_COMMAND = "/door_open"
+
+
+def callback_event(
+    query_id: str,
+    data: str,
+    chat_id: int,
+    user_id: int,
+    from_first: str,
+    from_last: str,
+    message_id: int,
+    chat_instance: str = "",
+) -> dict:
+    """The ``telegram_callback`` event data HA's polling bot would fire for this tap."""
+    command, *args = data.split(" ")
+    return {
+        "id": query_id,
+        "chat_instance": chat_instance,
+        "data": data,
+        "command": command,
+        "args": args,
+        "chat_id": chat_id,
+        "user_id": user_id,
+        "from_first": from_first,
+        "from_last": from_last,
+        "message": {"message_id": message_id, "chat": {"id": chat_id}},
+    }
+
+
+def relay_callback(event: dict, opener=urllib.request.urlopen) -> None:
+    """Fire the tap into HA; raises when HA is unreachable."""
+    _ha("POST", "/api/events/telegram_callback", event, opener)
+
+
+def _wire_telegram(app, adapter) -> None:
+    """Take ``/door_open`` taps before Hermes's catch-all callback handler (which drops them)."""
+    import asyncio
+
+    from telegram.ext import CallbackQueryHandler
+
+    async def on_tap(update, context) -> None:
+        q = update.callback_query
+        msg, user = q.message, q.from_user
+        event = callback_event(
+            q.id,
+            q.data or "",
+            msg.chat_id if msg else 0,
+            user.id,
+            user.first_name or "",
+            user.last_name or "",
+            msg.message_id if msg else 0,
+            q.chat_instance or "",
+        )
+        try:
+            await asyncio.to_thread(relay_callback, event)
+        except Exception:  # noqa: BLE001 — HA down: say so, the door stays locked
+            logger.warning("door: could not relay the doorbell tap to HA", exc_info=True)
+            await q.answer(
+                "Home Assistant is unreachable: the door stays locked.",
+                show_alert=True,
+            )
+        # On success HA answers the tap itself (answer_callback_query).
+
+    app.add_handler(
+        CallbackQueryHandler(on_tap, pattern=rf"^{re.escape(CALLBACK_COMMAND)}(?: |$)")
+    )
+
+
 def register(ctx):
     threading.Thread(target=resync_loop, name="door-resync", daemon=True).start()
     ctx.register_command(
@@ -369,3 +441,4 @@ def register(ctx):
         description="Auto-open the hall door on the next ring (default 30m)",
         args_hint="[on] [30m|2h|off|status|auto]",
     )
+    ctx.register_platform_handler("telegram", _wire_telegram)
