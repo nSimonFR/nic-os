@@ -53,7 +53,7 @@
         "/Applications/Bitwarden.app"
       ];
       persistent-others = [
-        # ~/Nextcloud: symlink to the CloudStorage folder, made in home.nix.
+        # ~/Nextcloud: symlink made in home.nix; dock-nextcloud.nix repoints the tile.
         {
           folder = {
             path = "/Users/${username}/Nextcloud";
