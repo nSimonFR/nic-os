@@ -9,6 +9,9 @@ were set up once by hand (PR#815).
   list     names, usernames and URIs — never a secret
   purge    permanently delete an item already in the org's trash
   confirm  hand the org key to the owner once they accepted the invite
+
+Services read logins back with `open_agent(env).credentials(name)`
+(paperless-woob): the org is the one place those passwords live.
 """
 
 import argparse
@@ -99,6 +102,15 @@ class Agent:
             else None
         )
 
+    def credentials(self, name):
+        """(username, password) of the one live login named `name`."""
+        found = [c for c in self.items() if self.dec(c["name"], c) == name]
+        if len(found) != 1:
+            raise VaultError(f"{len(found)} items named {name!r} in the Agents org")
+        c = found[0]
+        login = c.get("login") or {}
+        return self.dec(login.get("username"), c), self.dec(login.get("password"), c)
+
     def items(self):
         return [
             c
@@ -106,6 +118,18 @@ class Agent:
             if self.collection_id in (c.get("collectionIds") or [])
             and not c.get("deletedDate")
         ]
+
+
+def open_agent(env=None, opener=None):
+    """The bot's session, for a service that reads logins from the org."""
+    cfg = Config(env)
+    if not (cfg.email and cfg.password_file):
+        raise VaultError("VAULT_AGENT_EMAIL and VAULT_AGENT_PASSWORD_FILE are required")
+    return Agent(
+        cfg,
+        Vault(cfg, opener, device=(DEVICE_ID, TAG)),
+        read_secret(cfg.password_file),
+    )
 
 
 def add(agent, item, update, dry_run, log):

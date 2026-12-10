@@ -401,3 +401,27 @@ def test_update_keeps_an_items_own_key(keys, run):
     assert rc == 0 and c["key"] == wrapped
     assert dec(c["login"]["password"], ITEM_KEY) == "new"
     assert [dec(h["password"], ITEM_KEY) for h in c["passwordHistory"]] == ["old"]
+
+
+def test_credentials_reads_one_login_back(keys, run, tmp_path):
+    server = FakeVault(keys)
+    run(
+        server,
+        "add",
+        "--name",
+        "Item A",
+        "--username",
+        "0600",
+        "--password-file",
+        "-",
+        stdin="s3cret",
+    )
+    env = {
+        "VAULT_URL": "http://vw/vw",
+        "VAULT_AGENT_EMAIL": BOT,
+        "VAULT_AGENT_PASSWORD_FILE": str(tmp_path / "pw"),
+    }
+    agent = va.open_agent(env, opener=server)
+    assert agent.credentials("Item A") == ("0600", "s3cret")
+    with pytest.raises(va.VaultError, match="0 items"):
+        agent.credentials("Missing")

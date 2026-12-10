@@ -8,27 +8,34 @@ document type. The ids already uploaded are kept in a JSON state file.
 Config file (PAPERLESS_WOOB_FILE):
 
     {"backends": [
-      {"name": "sosh", "module": "orange",
-       "params": {"login": "...", "password": "..."},
-       "correspondent": "Sosh", "document_type": "Facture",
+      {"name": "phone", "module": "<woob module>", "vault": "<vault item>",
+       "correspondent": "<sender>", "document_type": "Facture",
        "since": "2025-01-01"}
     ]}
+
+`vault` names a login in the Vaultwarden "Agents" org: its username goes to the
+module's `vault_user` param ("login" by default) and its password to
+`password`, read at each run, so a password changed in the vault is picked up
+by the next run. `params` holds the module's other settings (or a login
+given inline).
 
 `request_information` is never passed, so a module that needs a code (SMS, app
 validation, captcha) raises instead of waiting: the run records it and goes on
 with the next backend. Any backend error makes the run exit 1, so the
 failed-unit alert says which portal needs a hand.
 
-Env: PAPERLESS_WOOB_FILE, PAPERLESS_WOOB_MODULES (woob's modules/ dir),
+Env: PAPERLESS_WOOB_FILE, VAULT_URL / VAULT_AGENT_EMAIL /
+VAULT_AGENT_PASSWORD_FILE (when a backend has `vault`), PAPERLESS_WOOB_MODULES (woob's modules/ dir),
 PAPERLESS_WOOB_STATE_DIR (sent ids + woob storage: cookies, 2FA trust),
 PAPERLESS_URL / PAPERLESS_USER / PAPERLESS_PASSWORD_FILE, PAPERLESS_WOOB_DRY=1.
 """
 
 import datetime as dt
+import functools
 import json
 import os
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from .api import Paperless, no_ai_tag
 
@@ -60,6 +67,8 @@ class Backend:
     correspondent: str = ""
     document_type: str = ""
     since: dt.date | None = None
+    vault: str = ""
+    vault_user: str = "login"
 
     @classmethod
     def from_dict(cls, d):
@@ -71,6 +80,8 @@ class Backend:
             correspondent=d.get("correspondent", ""),
             document_type=d.get("document_type", ""),
             since=dt.date.fromisoformat(since) if since else None,
+            vault=d.get("vault", ""),
+            vault_user=d.get("vault_user", "login"),
         )
 
 
@@ -94,6 +105,20 @@ def save_state(path, sent):
     os.replace(tmp, path)
 
 
+def with_login(backend, agent):
+    """The backend with its vault login in its params; `agent()` opens the
+    vault session (once, on the first backend that needs it)."""
+    if not backend.vault:
+        return backend
+    user, password = agent().credentials(backend.vault)
+    if not (user and password):
+        raise ValueError(f"vault item {backend.vault!r} has no username or password")
+    return replace(
+        backend,
+        params={**backend.params, backend.vault_user: user, "password": password},
+    )
+
+
 def needs_user(exc):
     return any(c.__name__ in NEEDS_USER for c in type(exc).__mro__)
 
@@ -107,7 +132,7 @@ def as_date(value):
 
 
 def filename_of(backend, doc):
-    """`2026-11-05 Sosh - Facture.pdf`; woob's labels are often just "Facture"."""
+    """`2026-11-05 Telecom - Facture.pdf`; woob's labels are often just "Facture"."""
     day = as_date(getattr(doc, "date", None))
     label = (getattr(doc, "label", None) or "").strip() or str(doc.id)
     who = backend.correspondent or backend.name
@@ -243,12 +268,15 @@ def main(env=None):
         env.get("PAPERLESS_USER", "nsimon"),
         password,
     )
+    from ..vaultwarden.agents import open_agent
+
+    agent = functools.cache(lambda: open_agent(env))
     build, close = woob_builder(env["PAPERLESS_WOOB_MODULES"], state_dir)
     try:
         return run(
             backends,
             client,
-            build,
+            lambda b: build(with_login(b, agent)),
             os.path.join(state_dir, "sent.json"),
             dry=env.get("PAPERLESS_WOOB_DRY") == "1",
         )
