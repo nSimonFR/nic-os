@@ -622,7 +622,7 @@ in
           };
           script = ''
             # messaging is in messaging/messaging-mcp.nix, the rest here.
-            for name in mail messaging karakeep nextcloud immich beszel codemode-direct paperless github places; do
+            for name in mail messaging karakeep nextcloud immich beszel codemode-direct paperless github places ryot; do
               f=${tokenDir}/$name
               [ -s "$f" ] || ${pkgs.openssl}/bin/openssl rand -hex 32 > "$f"
             done
