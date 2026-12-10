@@ -35,22 +35,32 @@ EOF
   /usr/bin/security import "$tmp/id.p12" -k "$kc" -P "$pass" -T /usr/bin/codesign
 fi
 
-for p in "$@"; do
-  [ -e "$p" ] || continue
+signed() {
   # Captured first: grep -q under pipefail can fail the pipeline (SIGPIPE).
-  info=$(/usr/bin/codesign -dv --verbose=2 "$p" 2>&1 || true)
-  if grep -qF "Authority=$id" <<<"$info"; then
-    continue
-  fi
-  log "signing $p"
-  args=(--force --sign "$id")
-  case $p in
-  *.app) args+=(--deep) ;;
-  *) args+=(--identifier "$(basename "$p")") ;;
-  esac
-  # A key prompt nobody answers must not block the job forever.
-  /usr/bin/codesign "${args[@]}" "$p" </dev/null &
-  pid=$!
-  (sleep 120 && kill "$pid" 2>/dev/null) &
-  wait "$pid" || log "codesign failed for $p" >&2
+  local info
+  info=$(/usr/bin/codesign -dv --verbose=2 "$1" 2>&1 || true)
+  grep -qF "Authority=$id" <<<"$info"
+}
+
+# WatchPaths fires while copyApps is still rewriting T3, and a codesign racing the
+# copy fails ("No such file or directory", 10/12): settle first, retry on failure.
+sleep 10
+for p in "$@"; do
+  for attempt in 1 2 3 4; do
+    [ -e "$p" ] || break
+    signed "$p" && break
+    log "signing $p (attempt $attempt)"
+    args=(--force --sign "$id")
+    case $p in
+    *.app) args+=(--deep) ;;
+    *) args+=(--identifier "$(basename "$p")") ;;
+    esac
+    # A key prompt nobody answers must not block the job forever.
+    /usr/bin/codesign "${args[@]}" "$p" </dev/null &
+    pid=$!
+    (sleep 120 && kill "$pid" 2>/dev/null) &
+    wait "$pid" && signed "$p" && break
+    log "codesign failed for $p" >&2
+    sleep 20
+  done
 done

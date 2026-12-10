@@ -134,7 +134,7 @@ in
           imessageDir
         ];
         RunAtLoad = true;
-        StartInterval = 3600;
+        StartInterval = 600; # backstop for a missed WatchPaths event; a no-op when signed
         StandardOutPath = "${home}/Library/Logs/mac-codesign.log";
         StandardErrorPath = "${home}/Library/Logs/mac-codesign.log";
       };
