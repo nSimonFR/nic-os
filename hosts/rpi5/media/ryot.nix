@@ -148,6 +148,26 @@ let
     '';
   };
 
+  # V11's artifact retention job clears `sandbox_script_id` in batches,
+  # oldest `artifacts_expire_at` first, through an index on that column alone:
+  # each batch walked the ~135k runs already cleared (734 ms, 137k buffers,
+  # ~1 GiB, for 100 runs) and 13.5k were pending, so every wake re-read the
+  # table batch after batch and was idle-stopped before catching up (Ryot was
+  # >98 % of Postgres reads, 2026-12-08). Indexing only the uncleared runs
+  # makes a batch 0.3 ms. Before Ryot starts, so no lock meets a query; the
+  # table is absent on a fresh install (`-`: ignored), V11 makes it.
+  retentionIndex = pkgs.writeShellApplication {
+    name = "ryot-retention-index";
+    runtimeInputs = [
+      config.services.postgresql.package
+      pkgs.util-linux
+    ];
+    text = ''
+      runuser -u postgres -- psql -X -q -d ryotv2 -c \
+        "create index if not exists nic_automation_run_artifact_pending_idx on automation_run (artifacts_expire_at, id) where sandbox_script_id is not null and next_attempt_at is null"
+    '';
+  };
+
   # nspawn mounts a fresh /run, so the sandbox lock the image's provision step
   # created at build time has to be recreated before dropping to uid 1001.
   inner = lib.concatStringsSep " && " [
@@ -235,6 +255,7 @@ in
         (lib.getExe prepareRootfs)
         (lib.getExe writeEnv)
         "-${lib.getExe releaseImportSlot}"
+        "-${lib.getExe retentionIndex}"
       ];
       ExecStart = lib.escapeShellArgs [
         "${config.systemd.package}/bin/systemd-nspawn"
