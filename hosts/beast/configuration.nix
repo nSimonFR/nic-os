@@ -201,11 +201,6 @@ in
   # Environment variables live in dotfiles/hypr/hyprland.lua
 
   users.users.${username} = {
-    # rpi5's own key (nsimon@rpi5-openclaw): beast-wake and the other rpi5 -> beast
-    # jobs log in with it.
-    openssh.authorizedKeys.keys = [
-      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIoO5ICofBCfox+M2Uz91qBRF794BwHhQJBL/9dSZahr nsimon@rpi5-openclaw"
-    ];
     extraGroups = [
       "wheel" # Enables 'sudo'
       "video"

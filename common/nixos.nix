@@ -62,12 +62,8 @@
   users.users.${username} = {
     isNormalUser = true;
     home = "/home/${username}";
-    # This literal used to appear in four files. `openssh.authorizedKeys.keys` is
-    # a list option, so a host that needs an extra key appends it rather than
-    # restating this one.
-    openssh.authorizedKeys.keys = [
-      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBZ7wzLFXmWeZ52SWjvsfXSZr+LbvpZYt/EE/tzVZnFd"
-    ];
+    # One list for every host (NixOS, the Mac, the Deck): ../shared/ssh-authorized-keys.
+    openssh.authorizedKeys.keyFiles = [ ../shared/ssh-authorized-keys ];
   };
 
   # Compressed swap. Sizing and algorithm are per-host (32 GB of DDR4 and 4 GB of

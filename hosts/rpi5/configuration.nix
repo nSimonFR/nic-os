@@ -274,13 +274,6 @@ in
       "video"
       "networkmanager"
     ];
-    # The shared key comes from ../../common/nixos.nix; this one is Pi-only, and
-    # mkAfter keeps it second in authorized_keys as it has always been.
-    # Comment field only — labelled for the retired OpenClaw agent (ADR 0001);
-    # the key itself is unchanged and still in use.
-    openssh.authorizedKeys.keys = lib.mkAfter [
-      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIoO5ICofBCfox+M2Uz91qBRF794BwHhQJBL/9dSZahr nsimon@rpi5-agent"
-    ];
   };
 
   # Fallback for SSH sessions where pam_systemd doesn't propagate XDG_RUNTIME_DIR
