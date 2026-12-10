@@ -7,7 +7,7 @@
 # early and the radiator idles before the towels are warm.
 # Stopping the alarm usually means going for a shower: the iPhone fires the event
 # sdb_alarm_stopped (Shortcuts personal automation, Alarm is Stopped; Home Assistant app action
-# "Fire event") and the heater pauses for 15 min, then resumes if the warmup window is still open.
+# "Fire event") and the warmup ends 15 min later instead of 1 h after the alarm.
 # Ids match the former UI automations, so entity_ids and their on/off state carry over.
 
 - id: automation.sdb_towel_warmup_start
@@ -98,11 +98,11 @@
   mode: single
 
 - id: automation.sdb_towel_pause
-  alias: SDB towel pause when the alarm is stopped
+  alias: SDB towel warmup ends after the alarm is stopped
   description: >-
-    Switches the bathroom heating off for 15 minutes when the iPhone fires
-    sdb_alarm_stopped, then heats again if the warmup window is still open and
-    nobody is away. Versioned in nic-os.
+    Turns the bathroom heating off 15 minutes after the iPhone fires
+    sdb_alarm_stopped (shower time), instead of waiting for the usual stop.
+    A second stop (snooze) restarts the 15 minutes. Versioned in nic-os.
   triggers:
     - trigger: event
       event_type: sdb_alarm_stopped
@@ -110,14 +110,11 @@
     - condition: state
       entity_id: climate.bathroom_sdb
       state: heat
-  variables:
-    # The end of today's warmup, read before the iPhone syncs the next alarm.
-    stop_at: >-
-      {%- set wake = state_attr('input_datetime.sdb_next_wake', 'timestamp') -%}
-      {{ wake + 3600 if wake is number
-         and wake | timestamp_custom('%Y-%m-%d') == now().strftime('%Y-%m-%d')
-         else today_at('08:30').timestamp() }}
   actions:
+    - delay: "00:15:00"
+    - condition: state
+      entity_id: climate.bathroom_sdb
+      state: heat
     - action: climate.set_hvac_mode
       target:
         entity_id: climate.bathroom_sdb
@@ -125,26 +122,5 @@
         hvac_mode: "off"
     - action: telegram_bot.send_message
       data:
-        message: "<b>HA:</b> SDB towel warmer paused for 15 min (alarm stopped)"
-    - delay: "00:15:00"
-    - condition: state
-      entity_id: climate.bathroom_sdb
-      state: "off"
-    - condition: template
-      value_template: >-
-        {{ now().timestamp() < stop_at
-           and not is_state('input_select.apartment_mode', ['Away', 'Vacation']) }}
-    - action: climate.set_hvac_mode
-      target:
-        entity_id: climate.bathroom_sdb
-      data:
-        hvac_mode: heat
-    - action: climate.set_temperature
-      target:
-        entity_id: climate.bathroom_sdb
-      data:
-        temperature: 30
-    - action: telegram_bot.send_message
-      data:
-        message: "<b>HA:</b> SDB towel warmer resumed"
-  mode: single
+        message: "<b>HA:</b> SDB towel warmup stopped (15 min after the alarm)"
+  mode: restart
