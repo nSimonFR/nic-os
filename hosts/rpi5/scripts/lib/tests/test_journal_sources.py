@@ -601,3 +601,23 @@ def test_dispatch_notes_fall_back_to_commit_titles_when_entire_has_nothing():
 def test_dispatch_notes_without_summarizer_stay_empty():
     run = lambda cmd: "# x\n\nNothing.\n" if "-l" in cmd else "feat: a\n"
     assert js.dispatch_notes(run, ["/r"], 100, 200) == []
+
+
+def test_level_up_only_above_every_earlier_level():
+    def s(label, up):
+        return {
+            "sessionLevel": {"label": label},
+            "isLevelUp": up,
+            "gymLabels": {"3": "vert", "4": "bleu"},
+            "topsCountsByLabel": {label: 1},
+            "tops": 1,
+        }
+
+    green, again, blue = s("3", True), s("3", True), s("4", True)
+    level = lambda sess, before: [
+        l for l in js.climbing_section([sess], before)[1] if "Niveau" in l
+    ]
+    assert level(green, []) == ["- **Niveau**: vert ⬆️"]
+    assert level(again, [green]) == ["- **Niveau**: vert"]  # the app flags it twice
+    assert level(blue, [green, again]) == ["- **Niveau**: bleu ⬆️"]
+    assert level(s("4", False), []) == ["- **Niveau**: bleu"]

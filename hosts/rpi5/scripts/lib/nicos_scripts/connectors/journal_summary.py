@@ -4,7 +4,8 @@ One-sentence summary on top of a journal-daily memo, through tiny-llm-gate.
 The model sees the memo's visible text and the day's photo collage: links,
 collapsed <details> blocks (meeting titles, family history), the past-facing
 sections, birthdays, project and work notes are stripped first, since the default
-model runs in the cloud.
+model runs in the cloud. `day_context` adds what the memo alone doesn't say: the
+date, the day before's title, which 🏡 is home and which agenda events recur.
 """
 
 import base64
@@ -14,27 +15,24 @@ import re
 import socket
 import urllib.error
 import urllib.request
+from collections import Counter
+from datetime import timedelta
 
 PROMPT = """\
-Tu écris la phrase d'accroche d'une entrée de journal personnel (celui de Nicolas, à Paris). Elle dit ce qui définit CETTE journée : ce qu'il voudra retrouver en la relisant dans un an.
+Tu écris le titre d'une entrée de journal personnel (celui de Nicolas, à Paris) : une ligne qui dit ce qui définit CETTE journée, ce qu'il voudra retrouver en la relisant dans un an.
 
-Priorités, de la plus forte à la plus faible :
-1. Ce qui sort de l'ordinaire : voyage, vol, nouveau lieu, sortie ou événement à l'agenda (théâtre, concert, fête, dîner), visite chez des proches.
-2. Les moments marquants : un record 🏆, séance d'escalade (surtout un niveau franchi ⬆️ ou des flashs), longue sortie.
-3. Le reste, seulement si la journée n'a rien d'autre.
+Repères de lieux : « 🏡 Chez moi » est son appartement, « ❤️ Alfie » est chez Alfie, sa compagne ; y être n'est jamais un événement. Les autres 🏡 sont chez des proches. Les lignes « Airbnb · … » sont des voyageurs qui louent son appartement : ne les mentionne jamais.
 
-Ignore la routine, sauf si elle est vraiment hors norme : la météo (seulement si extrême : neige, canicule, tempête), la musique écoutée, les séries d'affilée 🔥, le nombre de pas, les trajets domicile-travail, les réunions de travail, l'électricité, les dépenses, les prélèvements et la paperasse.
-Les anniversaires et la généalogie ne comptent que s'ils sont un événement de l'agenda.
-Pour dire où s'est passée la journée, fie-toi aux lieux des photos et des trajets, pas au lieu ni au titre d'un événement de l'agenda : un rendez-vous peut être annulé ou déplacé.
-Une mosaïque des photos du jour peut accompagner l'entrée : sers-t'en pour comprendre la journée (lieu, activité, repas, compagnie), sans décrire les photos ni deviner qui y figure.
-Les lignes « Airbnb · Nom » sont des voyageurs qui louent son appartement : ne les mentionne jamais.
-🏡 marque un lieu de vie : Alfie, c'est chez lui (y être n'est pas un événement) ; les autres 🏡 sont chez des proches.
-L'entrée tutoie Nicolas ; toi, écris avec sa voix, à la première personne. Ne nomme un lien de parenté que s'il est écrit dans l'entrée.
+Ce qui compte, du plus fort au plus faible :
+1. L'inhabituel : voyage, vol, nouveau lieu, visite chez des proches, sortie ou événement ponctuel (spectacle, concert, fête, dîner, anniversaire fêté), rendez-vous qui compte (entretien, examen, médecin).
+2. Le sport marquant : record sportif 🏆 (pas d'électricité), niveau d'escalade franchi ⬆️, longue sortie.
+3. Seulement si rien d'autre : un rendez-vous régulier (marqué « hebdo » dans l'entrée ; ne recopie pas ce mot), un film, une longue session de jeu.
 
-Si rien ne ressort, quelques mots suffisent (« Journée de travail tranquille. », « Dimanche calme à la maison. ») ; n'écris jamais « rien de marquant » ni « sans événement ».
-S'il y a plusieurs moments, garde l'ordre de la journée (les heures sont dans l'entrée).
+Jamais : la météo (sauf neige, canicule, tempête), la musique, les séries d'affilée 🔥, les pas, les trajets ni les retours à la maison, le travail et ses réunions, l'électricité, les dépenses, la paperasse et les rappels (déclarer, payer, organiser, ménage), les objets visibles sur les photos, les anniversaires et la généalogie hors agenda.
+Les photos montrent ce qui s'est passé (fête, repas, sortie, compagnie) : sers-t'en, sans décrire les objets ni deviner qui y figure. Un événement de l'agenda compte, sauf si les photos et les trajets montrent que tu étais ailleurs ; pour dire où s'est passée la journée, fie-toi aux photos et aux trajets, jamais au lieu d'un événement. N'écris ni « prévu » ni « peut-être ».
+Le titre de la veille n'est là que pour varier la tournure : ne le recopie pas, ne compte pas les jours.
 
-Forme : une seule phrase en français, 20 mots au plus, de préférence nominale, comme une note de carnet (« Matinée à Lisbonne, puis dîner chez des amis. »). Énonce les faits sans inventer de ressenti ni d'action (pas de « j'ai appris », « j'ai fêté », « j'ai profité »). Pas de remplissage : ni météo, ni trajet, ni formule creuse (« sans autre événement », « journée bien remplie ») pour allonger. Aucun chiffre sauf s'il fait la journée, pas d'emoji, pas de guillemets.
+Forme : une phrase nominale en français, 14 mots au plus, première personne si un verbe est nécessaire, comme une note de carnet. Commence par ce qui définit la journée ; « puis » seulement entre deux moments de même poids, dans l'ordre de la journée. Rien d'inventé (ni ressenti, ni action), pas de chiffre sauf s'il fait la journée, pas d'emoji, pas de guillemets, aucune formule creuse (tranquille, ordinaire, bien remplie). Si rien ne ressort, trois ou quatre mots : « Dimanche à la maison. », « Travail, puis Stardew Valley. »
 """
 SKIP = (
     "### 🕰",
@@ -61,11 +59,80 @@ def visible(text):
     return "\n".join(out)
 
 
-def source_hash(text, image_key=""):
-    """Changes with the visible text, the photos or the prompt: any one means a new sentence."""
-    return hashlib.sha256((PROMPT + visible(text) + image_key).encode()).hexdigest()[
-        :16
+WEEKDAYS = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
+MONTHS = (
+    "janvier",
+    "février",
+    "mars",
+    "avril",
+    "mai",
+    "juin",
+    "juillet",
+    "août",
+    "septembre",
+    "octobre",
+    "novembre",
+    "décembre",
+)
+HOME = "🏡 Chez moi"
+HOME_RE = re.compile(r"🏡 (.+?)(?= →| ·|$)", re.M)
+AGENDA_LINE = re.compile(r"^- \*\*[^*\n]*\*\* (.+)$", re.M)
+CONTEXT_WEEKS = 6
+WEEKLY_MIN = 3  # days among the last CONTEXT_WEEKS weeks an event must show up on
+
+
+def agenda_titles(text):
+    """The `### 📅 Agenda` section's event titles."""
+    m = re.search(r"^### 📅 Agenda\n(.*?)(?=^### |^_____|\Z)", text, re.S | re.M)
+    return AGENDA_LINE.findall(m.group(1)) if m else []
+
+
+def day_context(day, state):
+    """What the memo doesn't say, from the previous days' entries in `state`:
+    {"date", "prev" (the day before's title), "home" (the 🏡 label seen on most
+    days: Dawarich names the flat, not "home"), "weekly" (agenda titles seen on
+    WEEKLY_MIN+ days, Airbnb stays aside)}."""
+    past = [
+        state.get((day - timedelta(days=n)).isoformat()) or {}
+        for n in range(1, CONTEXT_WEEKS * 7 + 1)
     ]
+    texts = [p.get("text") or "" for p in past]
+    homes = Counter(h for t in texts for h in set(HOME_RE.findall(t))).most_common(1)
+    seen = Counter(a for t in texts for a in set(agenda_titles(t)))
+    return {
+        "date": f"{WEEKDAYS[day.weekday()]} {day.day} {MONTHS[day.month - 1]} {day.year}",
+        "prev": past[0].get("summary") or "",
+        "home": homes[0][0] if homes else "",
+        "weekly": sorted(
+            a for a, n in seen.items() if n >= WEEKLY_MIN and not a.startswith("Airbnb")
+        ),
+    }
+
+
+def prompt_text(text, ctx=None):
+    """The user message: the context lines, then the visible memo with home
+    relabelled and recurring events marked « (hebdo) »."""
+    body = visible(text)
+    if not ctx:
+        return body
+    if ctx.get("home"):
+        body = re.sub(
+            rf"🏡 {re.escape(ctx['home'])}(?= →| ·|$)", HOME, body, flags=re.M
+        )
+    weekly = set(ctx.get("weekly") or ())
+    body = AGENDA_LINE.sub(
+        lambda m: m.group(0) + (" (hebdo)" if m.group(1) in weekly else ""), body
+    )
+    head = [f"Date : {ctx['date']}"] if ctx.get("date") else []
+    head.append(f"Titre de la veille : {ctx.get('prev') or '-'}")
+    return "\n".join(head) + "\n\n" + body
+
+
+def source_hash(text, image_key="", ctx=None):
+    """Changes with the visible text, its context, the photos or the prompt: any one means a new sentence."""
+    return hashlib.sha256(
+        (PROMPT + prompt_text(text, ctx) + image_key).encode()
+    ).hexdigest()[:16]
 
 
 def chat(gate, model, system, user, opener=None, timeout=120):
@@ -100,10 +167,10 @@ def chat(gate, model, system, user, opener=None, timeout=120):
         return None
 
 
-def summarize(gate, model, text, opener=None, timeout=120, image=None):
+def summarize(gate, model, text, opener=None, timeout=120, image=None, ctx=None):
     """The sentence, or None when the gate or model is unavailable. `image` =
-    the collage's JPEG bytes, sent alongside the text."""
-    user = visible(text)
+    the collage's JPEG bytes, sent alongside the text; `ctx` = day_context."""
+    user = prompt_text(text, ctx)
     if image:
         user = [
             {"type": "text", "text": user},

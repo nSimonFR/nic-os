@@ -426,10 +426,19 @@ def _plural(n, word, plural=None):
     return f"{n} {word if n == 1 else plural or word + 's'}"
 
 
-def climbing_section(sessions):
+def _level(session):
+    try:
+        return int((session.get("sessionLevel") or {}).get("label", ""))
+    except ValueError:
+        return -1
+
+
+def climbing_section(sessions, before=()):
     """(heading suffix, lines), one line per category (sessions of the day
     summed — in practice one): `Arkose Chevaleret · 7 tops · 38 m`, then
-    `- 🔵 **Bleu**: 2`, `- 🟢 **Vert**: 5`, `- **Retops**: 1`, `- **Niveau**: vert ⬆️`."""
+    `- 🔵 **Bleu**: 2`, `- 🟢 **Vert**: 5`, `- **Retops**: 1`, `- **Niveau**: vert ⬆️`.
+    ⬆️ = the app's level-up flag AND a level above every one in `before` (the
+    earlier sessions): the app flags a level again after dropping back below it."""
     names, by_label = {}, {}
     for s in sessions:
         names.update(s.get("gymLabels") or {})
@@ -451,7 +460,10 @@ def climbing_section(sessions):
     last = sessions[-1]
     level = names.get(str((last.get("sessionLevel") or {}).get("label", "")))
     if level:
-        lines.append(f"- **Niveau**: {level}" + (" ⬆️" if last.get("isLevelUp") else ""))
+        up = last.get("isLevelUp") and _level(last) > max(
+            map(_level, before), default=-1
+        )
+        lines.append(f"- **Niveau**: {level}" + (" ⬆️" if up else ""))
     gyms = list(dict.fromkeys(s.get("gymName") or s.get("gym", "?") for s in sessions))
     head = [*gyms, _plural(total("tops"), "top")]
     if total("climbedHeight"):
