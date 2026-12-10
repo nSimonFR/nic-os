@@ -596,6 +596,44 @@ def test_immich_day_drops_whatsapp_images_but_not_uuid_named_camera_shots():
     ]
 
 
+def test_immich_preview_waits_out_timeouts_and_5xx():
+    import urllib.error
+
+    def boom(e):
+        def raise_():
+            raise e
+
+        return raise_
+
+    err502 = urllib.error.HTTPError("u", 502, "Bad Gateway", {}, None)
+    op = FakeOpener(
+        [boom(TimeoutError("timed out")), boom(err502), lambda: FakeResponse(b"JPG")]
+    )
+    waits = []
+    assert wm.Immich("https://im", "k", op).preview("a", waits.append) == b"JPG"
+    assert waits == [30, 120] and len(op.requests) == 3
+
+
+def test_immich_preview_gives_up_after_its_waits_and_on_4xx():
+    import urllib.error
+
+    def boom(e):
+        def raise_():
+            raise e
+
+        return raise_
+
+    waits = []
+    op = FakeOpener([boom(TimeoutError("timed out"))])
+    with pytest.raises(TimeoutError):
+        wm.Immich("https://im", "k", op).preview("a", waits.append)
+    assert waits == list(wm.Immich.PREVIEW_WAITS)
+    op = FakeOpener([boom(urllib.error.HTTPError("u", 404, "Not Found", {}, None))])
+    with pytest.raises(urllib.error.HTTPError):
+        wm.Immich("https://im", "k", op).preview("a", waits.append)
+    assert len(op.requests) == 1
+
+
 def test_immich_search_link_is_a_date_range_query():
     import urllib.parse
 
