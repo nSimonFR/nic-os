@@ -157,24 +157,38 @@ let
   # makes a batch 0.3 ms. Before Ryot starts, so no lock meets a query; the
   # table is absent on a fresh install (`-`: ignored), V11 makes it.
   #
-  # random_page_cost 1.1 (the database is on the SSD; Postgres assumes 4, a
-  # spinning disk): V11's script-liveness check runs `exists (select 1 from
-  # automation_run where sandbox_script_id = s.id or (plugin_revision_id = … and
-  # (status … or artifacts_expire_at > $1)))` once per sandbox script. With a
-  # generic plan and cost 4 it seq-scanned the 256 MB table 241 times at every
-  # wake: 1.8 M blocks (~14 GiB) read, 16 s. With 1.1 it uses the indexes:
-  # ~100 blocks, 2.8 s (2026-12-10). Applies to new connections only.
+  # Drain the expired run history. V11 keeps runs 30 days
+  # (AUTOMATIONS_HISTORY_RETENTION_DAYS) but deletes only 100 per frequent-cron
+  # pass, so the 2026-10/11 import left 145k expired runs that a sleeping Ryot
+  # never caught up on. The table's size is what made each wake read ~10 GiB:
+  # the script-liveness check (`exists (… automation_run r where
+  # r.sandbox_script_id = s.id or (r.plugin_revision_id = … and …))`, inside an
+  # OR, so one SubPlan per sandbox script) seq-scans it once per script, 241
+  # times, whatever the indexes or random_page_cost. Same predicate as V11's
+  # deleteExpired, in batches, at most 50k runs per start; attempts cascade.
+  # Upstream: IgnisDa/ryot#1902.
+  #
+  # random_page_cost 1.1: the database is on the SSD (the default 4 assumes a
+  # spinning disk). It did not change the liveness plan above.
   dbTuning = pkgs.writeShellApplication {
     name = "ryot-db-tuning";
     runtimeInputs = [
       config.services.postgresql.package
       pkgs.util-linux
+      pkgs.coreutils
     ];
     text = ''
       runuser -u postgres -- psql -X -q -d ryotv2 -c \
         "create index if not exists nic_automation_run_artifact_pending_idx on automation_run (artifacts_expire_at, id) where sandbox_script_id is not null and next_attempt_at is null"
       runuser -u postgres -- psql -X -q -d ryotv2 -c \
         "alter database ryotv2 set random_page_cost = 1.1"
+      expired="queued_at <= now() - interval '30 days' and artifacts_expire_at <= now() and next_attempt_at is null and status not in ('queued', 'running')"
+      for _ in $(seq 10); do
+        n=$(runuser -u postgres -- psql -X -q -At -d ryotv2 -c \
+          "with d as (delete from automation_run where id in (select id from automation_run where $expired order by queued_at, id limit 5000) and $expired returning 1) select count(*) from d")
+        echo "deleted $n expired automation runs"
+        [ "$n" -lt 5000 ] && break
+      done
     '';
   };
 
