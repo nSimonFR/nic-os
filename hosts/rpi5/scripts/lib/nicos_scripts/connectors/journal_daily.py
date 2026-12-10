@@ -1854,6 +1854,16 @@ def _today(now=None):
     return datetime.fromtimestamp(now, TZ).date() if now else datetime.now(TZ).date()
 
 
+def day_climbing_before(cfg, day, log):
+    """Every Arkose session before `day`, for climbing_section's level check;
+    [] when unreadable (the app's own level-up flag then stands)."""
+    try:
+        return src.climbing_sessions(cfg.arkose_sessions, 0, day_bounds(day)[0])
+    except (OSError, ValueError, KeyError) as e:
+        log(f"{day}: climbing history unavailable ({e})")
+        return []
+
+
 def day_badges(cfg, run, day, ws, climbs, activity, energy, log):
     """{section: record and streak lines}, each source on its own: one
     unreadable history drops only its own lines."""
@@ -2045,7 +2055,9 @@ def journal_day(
         extra,
         trip_legs,
         music,
-        src.climbing_section(climbs) if climbs else None,
+        src.climbing_section(climbs, day_climbing_before(cfg, day, log))
+        if climbs
+        else None,
         games,
         activity,
         notes,
@@ -2072,13 +2084,17 @@ def journal_day(
         )
         with open(collage_path, "rb") as f:
             collage = f.read()
-    summary, src_hash = None, summ.source_hash(text, ",".join(p["id"] for p in photos))
+    ctx = summ.day_context(day, state)
+    summary, src_hash = (
+        None,
+        summ.source_hash(text, ",".join(p["id"] for p in photos), ctx),
+    )
     if summary_fn:
         prev = state.get(key, {})
         summary = (
             prev.get("summary")
             if prev.get("summary_src") == src_hash
-            else summary_fn(text, summary_image(collage))
+            else summary_fn(text, summary_image(collage), ctx)
         )
         if summary:
             text = f"*{src.untagged(summary)}*\n\n{text}"
@@ -2252,8 +2268,9 @@ def journal_day(
 
 
 def catchup_days(cfg, spend_fn, state, today=None, log=print):
-    """Older days whose spending moved since their memo was written: banks
-    deliver up to ~3 weeks late. Only days with a memo, and not under JOURNAL_DAY."""
+    """Older days whose spending moved since their memo was written (banks
+    deliver up to ~3 weeks late) or whose title the gate failed to write. Only
+    days with a memo, and not under JOURNAL_DAY."""
     if cfg.day or cfg.redo_file or not spend_fn:
         return []
     today = today or _today()
@@ -2262,6 +2279,9 @@ def catchup_days(cfg, spend_fn, state, today=None, log=print):
         day = today - timedelta(days=n)
         prev = state.get(day.isoformat())
         if not prev:
+            continue
+        if prev.get("sig", "").endswith("|no-summary"):
+            days.append(day)
             continue
         now = day_spend(spend_fn, day, log, today, cfg)
         if json.loads(json.dumps(now)) != prev.get(
@@ -2383,8 +2403,13 @@ def main(env=None, run=None, opener=None, render_fn=None, today=None, sleep=time
                         render_boarding_passes, font_path=cfg.font
                     ),
                     summary_fn=(
-                        lambda t, img=None: summ.summarize(
-                            cfg.gate_url, cfg.summary_model, t, opener, image=img
+                        lambda t, img=None, ctx=None: summ.summarize(
+                            cfg.gate_url,
+                            cfg.summary_model,
+                            t,
+                            opener,
+                            image=img,
+                            ctx=ctx,
                         )
                     )
                     if cfg.gate_url

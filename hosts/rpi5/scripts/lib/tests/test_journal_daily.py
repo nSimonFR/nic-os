@@ -1000,7 +1000,12 @@ SESSION = {
 
 def test_climbing_day_gets_an_entry_with_its_section(tmp_path):
     store = tmp_path / "sessions.json"
-    other = {**SESSION, "_id": "s0", "startDate": "2026-10-18T10:00:00+00:00"}
+    other = {  # the day before, one level lower: the 19th's ⬆️ stands
+        **SESSION,
+        "_id": "s0",
+        "startDate": "2026-10-18T10:00:00+00:00",
+        "sessionLevel": {"label": 3},
+    }
     store.write_text(json.dumps({"sessions": {"s1": SESSION, "s0": other}}))
     op = memos_opener()
     wm.journal_day(
@@ -1662,7 +1667,7 @@ def test_the_day_ends_with_work_memories_home_genealogy():
 def test_summary_on_top_cached_and_retried(tmp_path):
     calls = []
 
-    def summary(text, image=None):
+    def summary(text, image=None, ctx=None):
         calls.append(text)
         return None if len(calls) == 1 else "Une sortie à vélo dans Paris."
 
@@ -1723,9 +1728,13 @@ def test_catchup_reruns_only_older_days_whose_spending_moved(tmp_path):
         "2026-10-16": {"memo": "memos/A", "spend": [same[0], same[1]]},  # unchanged
         "2026-10-15": {"memo": "memos/B"},  # written before the purchase landed
         "2026-10-01": {"memo": "memos/C"},  # past the window
-        "2026-10-24": {"memo": "memos/D"},
-    }  # a regular target day
-    assert wm.catchup_days(c, spend_fn, state, today) == [date(2026, 10, 15)]
+        "2026-10-24": {"memo": "memos/D"},  # a regular target day
+        "2026-10-12": {"memo": "memos/E", "sig": "x|no-summary", "spend": same[:2]},
+    }  # the gate was down for the 12th's title
+    assert wm.catchup_days(c, spend_fn, state, today) == [
+        date(2026, 10, 12),
+        date(2026, 10, 15),
+    ]
     assert (
         wm.catchup_days(cfg(tmp_path, day="2026-10-15"), spend_fn, state, today) == []
     )

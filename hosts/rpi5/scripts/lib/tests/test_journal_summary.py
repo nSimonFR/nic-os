@@ -1,4 +1,5 @@
 import json
+from datetime import date
 
 from conftest import FakeOpener, json_reply
 from nicos_scripts.connectors import journal_summary as js
@@ -113,3 +114,58 @@ def test_summarize_sends_the_collage_with_the_text():
     assert text["type"] == "text" and "Rome" in text["text"]
     assert img["image_url"]["url"].startswith("data:image/jpeg;base64,/9hqcGVn")
     assert js.source_hash(MEMO, "a,b") != js.source_hash(MEMO, "a")
+
+
+def _entry(agenda=(), places=(), summary=""):
+    lines = ["### 📅 Agenda", "", *[f"- **18:00-20:30** {a}" for a in agenda], ""]
+    lines += [
+        "### 🧭 Déplacements - 1 trajet",
+        "",
+        *[f"- **08:53** 🚲 🏡 {p} → 💼 Work · 6,9 km" for p in places],
+    ]
+    return {"text": "\n".join(lines) + "\n", "summary": summary}
+
+
+def test_day_context_finds_home_weekly_events_and_the_day_before():
+    state = {
+        "2026-12-09": _entry(["AfterWork", "Dentiste"], ["Rue A"], "Pizzas au bureau."),
+        "2026-12-02": _entry(["AfterWork", "Airbnb · Guest"], ["Rue A"]),
+        "2026-11-25": _entry(["AfterWork", "Airbnb · Guest"], ["Maman"]),
+        "2026-11-18": _entry(["Airbnb · Guest"], ["Rue A"]),
+        "2026-10-01": _entry(["Dentiste"] * 3, ["Maman"] * 3),  # past the window
+        "_dispatch": {},
+    }
+    ctx = js.day_context(date(2026, 12, 10), state)
+    assert ctx == {
+        "date": "jeudi 10 décembre 2026",
+        "prev": "Pizzas au bureau.",
+        "home": "Rue A",
+        "weekly": ["AfterWork"],
+    }
+    assert js.day_context(date(2026, 12, 10), {})["home"] == ""
+
+
+def test_prompt_text_relabels_home_and_marks_weekly_events():
+    memo = (
+        "### 📅 Agenda\n\n- **18:00-20:30** AfterWork\n- **Journée** Un an\n\n"
+        "### 🧭 Déplacements - 2 trajets\n\n- **08:53** 🚲 🏡 Rue A → 🏡 Rue AB · 1 km\n"
+        "- **19:00** 🚲 Paris 18e → 🏡 Rue A\n"
+    )
+    ctx = {
+        "date": "jeudi 10 décembre 2026",
+        "prev": "",
+        "home": "Rue A",
+        "weekly": ["AfterWork"],
+    }
+    t = js.prompt_text(memo, ctx)
+    assert t.startswith("Date : jeudi 10 décembre 2026\nTitre de la veille : -\n\n")
+    assert "AfterWork (hebdo)" in t and "Un an (hebdo)" not in t
+    assert "🏡 Chez moi → 🏡 Rue AB" in t and t.rstrip().endswith("→ 🏡 Chez moi")
+    assert js.prompt_text(memo) == js.visible(memo)
+
+
+def test_the_context_is_part_of_the_cache_key():
+    ctx = {"date": "jeudi 10 décembre 2026", "prev": "", "home": "", "weekly": []}
+    assert js.source_hash(MEMO, ctx=ctx) != js.source_hash(
+        MEMO, ctx={**ctx, "prev": "Ski."}
+    )
