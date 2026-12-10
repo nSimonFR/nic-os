@@ -1,4 +1,7 @@
 { lib, host, ... }:
+let
+  mac = import ../shared/nbookpro-tailnet.nix;
+in
 {
   programs.ssh = {
     enable = true;
@@ -18,6 +21,8 @@
       # The Mac account is nicolas.simon, the servers' is nsimon.
       rpi5.User = "nsimon";
       beast.User = "nsimon";
+      # pbpaste, wait-deploy and plain `ssh macbook-pro-appleosx-15` from rpi5/beast.
+      ${mac.hostname}.User = mac.user;
       # Stock SteamOS, set up by hosts/steamdeck/bootstrap.sh.
       steamdeck = {
         HostName = "steamdeck";
