@@ -76,6 +76,8 @@ live = {
 if "--check" in sys.argv:
     with open(sys.argv[1]) as f:
         sys.exit(
-            0 if live == json.load(f) else "the Dock differs from dock.json: dock-save"
+            0
+            if live == json.load(f)
+            else "warning: the Dock has changes not saved in nic-os: dock-save > hosts/nbookpro/dock.json"
         )
 print(json.dumps(live, indent=2, ensure_ascii=False))
