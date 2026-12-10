@@ -13,8 +13,10 @@
 // CODEMODE_OAUTH_JWKS_URL (where to fetch the issuer's keys; default from its discovery),
 // CODEMODE_OAUTH_ISSUER_URL (where to fetch the issuer's metadata; default the issuer),
 // CODEMODE_DIRECT (JSON: connectors served here, not by Aperture; see Direct),
-// CODEMODE_LOG_MODE (octal mode of the call log; default 600).
-import { createHash, createPublicKey, randomUUID, verify as verifySignature } from "node:crypto";
+// CODEMODE_LOG_MODE (octal mode of the call log; default 600),
+// CODEMODE_SERVE=direct (serve only the CODEMODE_DIRECT connectors, each as a plain MCP server
+// at /direct/<id> for Aperture, behind the bearer CODEMODE_DIRECT_TOKEN; see serveDirect).
+import { createHash, createPublicKey, randomUUID, timingSafeEqual, verify as verifySignature } from "node:crypto";
 import { createServer } from "node:http";
 import {
   appendFileSync,
@@ -31,9 +33,11 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport, StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { runSandbox } from "./sandbox.mjs";
 
@@ -330,13 +334,29 @@ export class Direct extends Upstream {
     const tool = (await this.tools()).get(name);
     if (!tool) throw new Error(`Unknown tool codemode.${name}; use search to find tool names`);
     const result = await this.invoke(tool.remote, input);
-    if (!sameServer(this.server, this.cache.server) || Date.now() - this.cache.at > this.refreshMs)
-      this.refreshing ??= this.list()
-        .catch((e) => console.error(`aperture-codemode: ${this.id} list refresh failed: ${e.message}`))
-        .finally(() => {
-          this.refreshing = null;
-        });
+    this.refreshIfStale();
     return result;
+  }
+
+  /** The app's own result for one of its granted tools, by its own name (serveDirect). */
+  async forward(remote, input) {
+    const tools = [...(await this.tools()).values()];
+    if (!tools.some((t) => t.remote === remote)) throw new Error(`Unknown tool ${remote}`);
+    const result = await this.withClient((client) =>
+      client.callTool({ name: remote, arguments: input }, undefined, { timeout: 120_000 }),
+    );
+    this.refreshIfStale();
+    return result;
+  }
+
+  /** The app is awake after a call: list again if it changed version or the list is old. */
+  refreshIfStale() {
+    if (sameServer(this.server, this.cache?.server) && Date.now() - this.cache.at <= this.refreshMs) return;
+    this.refreshing ??= this.list()
+      .catch((e) => console.error(`aperture-codemode: ${this.id} list refresh failed: ${e.message}`))
+      .finally(() => {
+        this.refreshing = null;
+      });
   }
 }
 
@@ -432,6 +452,62 @@ export function directConnectors(spec, { env = process.env, dir = null } = {}) {
     }
   }
   return out;
+}
+
+/** One direct connector as a plain MCP server, under the app's own tool names. */
+export function directServer(direct) {
+  const server = new Server({ name: `codemode-direct-${direct.id}`, version: "0.1.0" }, { capabilities: { tools: {} } });
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({
+    tools: [...(await direct.tools()).values()].map(({ name: _, remote, ...t }) => ({ ...t, name: remote })),
+  }));
+  server.setRequestHandler(CallToolRequestSchema, async (req) => {
+    try {
+      return await direct.forward(req.params.name, req.params.arguments ?? {});
+    } catch (e) {
+      return { content: [{ type: "text", text: e.message }], isError: true };
+    }
+  });
+  return server;
+}
+
+/**
+ * The direct connectors for Aperture, one per path: /direct/<id>. Aperture re-lists every
+ * connector about hourly; here a listing is answered from the saved list, so it wakes this
+ * small process but not the app. Every request needs `Authorization: Bearer <token>`.
+ */
+export function serveDirect(directs, token) {
+  const byId = new Map(directs.map((d) => [d.id, d]));
+  const expected = Buffer.from(`Bearer ${token}`);
+  const authorized = (header) => {
+    const got = Buffer.from(String(header ?? ""));
+    return got.length === expected.length && timingSafeEqual(got, expected);
+  };
+  return createServer(async (req, res) => {
+    let url;
+    try {
+      url = new URL(req.url ?? "/", "http://localhost");
+    } catch {
+      return res.writeHead(400).end();
+    }
+    if (url.pathname === "/health") return res.writeHead(200).end("ok\n");
+    const direct = byId.get(/^\/direct\/([a-z0-9]+)$/.exec(url.pathname)?.[1]);
+    if (!direct) return res.writeHead(404).end();
+    if (!authorized(req.headers.authorization)) return res.writeHead(401).end();
+    if (req.method !== "POST") return res.writeHead(405, { Allow: "POST" }).end();
+    try {
+      const server = directServer(direct);
+      const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+      res.on("close", () => {
+        transport.close();
+        server.close();
+      });
+      await server.connect(transport);
+      await transport.handleRequest(req, res);
+    } catch (e) {
+      console.error(`aperture-codemode: direct ${direct.id} request failed: ${e.message}`);
+      if (!res.headersSent) res.writeHead(500).end();
+    }
+  });
 }
 
 /** Keyword search over tool names and descriptions; returns TypeScript declarations. */
@@ -776,7 +852,16 @@ export function serveHttp(upstream, log = () => {}, allowedHosts = [], { auth = 
   });
 }
 
-if (import.meta.main) {
+if (import.meta.main && process.env.CODEMODE_SERVE === "direct") {
+  const directs = directConnectors(JSON.parse(process.env.CODEMODE_DIRECT || "{}"), {
+    dir: process.env.STATE_DIRECTORY || null,
+  });
+  const host = process.env.CODEMODE_HTTP_HOST || "127.0.0.1";
+  const port = Number(process.env.CODEMODE_HTTP_PORT);
+  serveDirect(directs, readSecret("CODEMODE_DIRECT_TOKEN")).listen(port, host, () =>
+    console.error(`aperture-codemode: serving ${directs.map((d) => d.id).join(", ")} at http://${host}:${port}/direct/<id>`),
+  );
+} else if (import.meta.main) {
   const url = process.env.APERTURE_MCP_URL;
   if (!url) {
     console.error("aperture-codemode: APERTURE_MCP_URL is required");

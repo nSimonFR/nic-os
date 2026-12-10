@@ -11,6 +11,11 @@
 # which only `admins` (Nico) can get. Add it in ChatGPT: chatgpt.com/plugins → + → Add custom
 # MCP server, URL `<publicUrl>/mcp`, OAuth with client id `chatgpt` and the secret
 # from `nic.sso.clients.chatgpt.secretFile` (also in Vaultwarden, "Pocket ID chatgpt client").
+#
+# A third, aperture-codemode-direct, sits behind Aperture instead of in front of it: it holds
+# the sleepy apps' connectors (`direct` in aperture-sync.nix) and serves each at /direct/<id>
+# from a tool list saved on disk, so Aperture's hourly re-list no longer boots the app. Tailnet
+# face for Aperture, bearer token from mcp-tokens.service; it alone holds those apps' secrets.
 {
   config,
   lib,
@@ -26,6 +31,8 @@ let
   chatgptInternalPort = 13371;
   chatgptProxyPort = 8481;
   chatgptMuxPath = "/chatgpt-mcp";
+  directInternalPort = 13372;
+  directProxyPort = 8482;
   chatgptResource = "${config.nic.services.aperture-codemode-chatgpt.public.publicUrl}/mcp";
 
   baseEnv = {
@@ -82,7 +89,7 @@ in
 
   nic.services.aperture-codemode = {
     backup = [ "none" ];
-    backupNote = "stateless — a rotating debug log and the direct connectors' tool lists (re-fetched)";
+    backupNote = "stateless — a rotating debug log";
   };
 
   systemd.services.aperture-codemode-chatgpt = {
@@ -130,6 +137,39 @@ in
     ];
     apiResources = [ chatgptResource ];
     secretGroup = "root";
+  };
+
+  systemd.services.aperture-codemode-direct = {
+    description = "Sleepy apps' MCP connectors for Aperture, tool lists served from disk";
+    after = [ "network-online.target" ];
+    wants = [ "network-online.target" ];
+    environment = {
+      CODEMODE_SERVE = "direct";
+      CODEMODE_HTTP_HOST = "127.0.0.1";
+      CODEMODE_HTTP_PORT = toString directInternalPort;
+    };
+    inherit serviceConfig;
+  };
+
+  services.socketActivate.aperture-codemode-direct = {
+    enable = true;
+    realUnit = "aperture-codemode-direct.service";
+    listen = [ "127.0.0.1:${toString directProxyPort}" ];
+    backend = "127.0.0.1:${toString directInternalPort}";
+    idleSec = 900;
+    readyProbe.url = "http://127.0.0.1:${toString directInternalPort}/health";
+  };
+
+  nic.services.aperture-codemode-direct = {
+    backup = [ "none" ];
+    backupNote = "stateless — the connectors' tool lists, in aperture-codemode's state (re-fetched)";
+    public = {
+      order = 353;
+      port = 4130;
+      backend = "http://127.0.0.1:${toString directProxyPort}";
+      funnel = false;
+      authenticated = true; # bearer token on every request (mcp-tokens.service)
+    };
   };
 
   nic.services.aperture-codemode-chatgpt = {

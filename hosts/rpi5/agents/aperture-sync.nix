@@ -41,10 +41,10 @@ let
   sleepy = {
     send_caller_identity = true;
   };
-  # Served by aperture-codemode itself, not by Aperture: Aperture re-lists every connector
-  # about hourly, and listing one of these boots its whole app (Sure ~515 MB, Dawarich ~340 MB…).
-  # Code Mode keeps their tool lists on disk and wakes the app only for a call. Clients that
-  # skip Code Mode (the Mac, beast) don't see them.
+  # Behind aperture-codemode-direct (aperture-codemode.nix): Aperture re-lists every connector
+  # about hourly, and listing one of these boots its whole app (Sure ~515 MB, Dawarich ~340 MB,
+  # each small MCP 30-60 MB). That server keeps their tool lists on disk and wakes the app only
+  # for a call; Aperture reaches it at /direct/<id>, so every client still sees `<id>_<tool>`.
   direct = {
     codemode = true;
   };
@@ -73,7 +73,7 @@ let
     trains = {
       url = "${publicUrl "train-prices-mcp"}/mcp";
     }
-    // sleepy;
+    // direct;
     freereps = {
       url = "${publicUrl "freereps-mcp"}/mcp";
     }
@@ -111,23 +111,23 @@ let
     searxng = {
       url = "${publicUrl "searxng-mcp"}/mcp";
     }
-    // sleepy;
+    // direct;
     # Stdio servers behind mcp-stdio-bridge (mcp-bridges.nix). Sending tools are
     # gated in Hermes and denied to Claude Code.
     mail = {
       url = "${publicUrl "mail-mcp"}/mcp";
     }
     // bearer "MAIL_MCP_TOKEN"
-    // sleepy;
+    // direct;
     mtg = {
       url = "${publicUrl "mtg-mcp"}/mcp";
     }
-    // sleepy;
+    // direct;
     karakeep = {
       url = "${publicUrl "karakeep-mcp"}/mcp";
     }
     // bearer "KARAKEEP_MCP_TOKEN"
-    // sleepy;
+    // direct;
     # Not sleepy: a cold start (11 s quiet, over Aperture's ~30 s call timeout
     # under memory pressure) made a calendar write time out. Awake costs ~30 MB.
     nextcloud = {
@@ -155,7 +155,7 @@ let
       url = "${publicUrl "beszel-mcp"}/mcp";
     }
     // bearer "BESZEL_MCP_TOKEN"
-    // sleepy;
+    // direct;
     # Per-user OAuth: connect once under Connectors in the Aperture portal.
     calcom = {
       url = "https://mcp.cal.com/mcp";
@@ -176,8 +176,20 @@ let
       auth.type = "oauth2_dcr";
     };
   };
-  connectors = lib.filterAttrs (_: c: !(c.codemode or false)) allConnectors;
-  # For Code Mode: the connector as Aperture would get it, plus its tool grant.
+  # What Aperture gets: a direct connector's entry points at aperture-codemode-direct.
+  connectors = lib.mapAttrs (
+    id: c:
+    if c.codemode or false then
+      {
+        protocol = "mcp";
+        url = "${publicUrl "aperture-codemode-direct"}/direct/${id}";
+      }
+      // bearer "CODEMODE_DIRECT_MCP_TOKEN"
+      // sleepy
+    else
+      c
+  ) allConnectors;
+  # For aperture-codemode-direct: the connector itself, plus its tool grant.
   codemodeConnectors = lib.mapAttrs (
     id: c:
     removeAttrs c [
@@ -192,14 +204,16 @@ let
     after = [ "mcp-tokens.service" ];
     wants = [ "mcp-tokens.service" ];
     environment.CODEMODE_DIRECT = builtins.toJSON codemodeConnectors;
-    serviceConfig.LoadCredential =
-      lib.imap0 (i: path: "env-${toString i}:${path}") connectorSecretFiles
-      ++ lib.mapAttrsToList (name: path: "${name}:${path}") (
-        lib.filterAttrs (
-          name: _:
-          lib.any (c: (c.auth.secret or "") == "env:${name}") (builtins.attrValues codemodeConnectors)
-        ) connectorCredentials
-      );
+    serviceConfig.LoadCredential = [
+      "CODEMODE_DIRECT_TOKEN:${connectorCredentials.CODEMODE_DIRECT_MCP_TOKEN}"
+    ]
+    ++ lib.imap0 (i: path: "env-${toString i}:${path}") connectorSecretFiles
+    ++ lib.mapAttrsToList (name: path: "${name}:${path}") (
+      lib.filterAttrs (
+        name: _:
+        lib.any (c: (c.auth.secret or "") == "env:${name}") (builtins.attrValues codemodeConnectors)
+      ) connectorCredentials
+    );
   };
 
   # Tools granted per connector (default: all). A grant also filters tools/list, which
@@ -384,6 +398,8 @@ let
       NEXTCLOUD_MCP_TOKEN = "/var/lib/mcp-tokens/nextcloud";
       IMMICH_MCP_TOKEN = "/var/lib/mcp-tokens/immich";
       BESZEL_MCP_TOKEN = "/var/lib/mcp-tokens/beszel";
+      # Aperture's bearer for aperture-codemode-direct.
+      CODEMODE_DIRECT_MCP_TOKEN = "/var/lib/mcp-tokens/codemode-direct";
       # Issued by t3-mcp-token.service (t3code.nix).
       T3_MCP_TOKEN = "/var/lib/t3-mcp-token/token";
     };
@@ -519,8 +535,7 @@ let
   isEnabled = apertureUrl != "http://127.0.0.1:4001";
 in
 {
-  systemd.services.aperture-codemode = codemodeDirect;
-  systemd.services.aperture-codemode-chatgpt = codemodeDirect;
+  systemd.services.aperture-codemode-direct = codemodeDirect;
 
   systemd.services.aperture-config-sync = lib.mkIf isEnabled {
     description = "Sync Aperture config with tiny-llm-gate's model list";
