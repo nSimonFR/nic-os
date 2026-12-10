@@ -1285,13 +1285,27 @@ class Immich:
         ]
         return sorted(items, key=lambda a: a.get("fileCreatedAt", ""))
 
-    def preview(self, asset_id):
+    # Waits (s) between tries of a preview: under load Immich takes minutes
+    # to render one, and a missing photo would leave the day's collage short.
+    PREVIEW_WAITS = (30, 120, 300, 600)
+
+    def preview(self, asset_id, sleep=time.sleep):
+        """The asset's preview JPEG. A timeout or a 5xx is waited out and
+        retried (PREVIEW_WAITS) before it fails the day."""
         req = urllib.request.Request(
             f"{self.url}/api/assets/{asset_id}/thumbnail?size=preview",
             headers={"x-api-key": self.key},
         )
-        with (self.opener or urllib.request.urlopen)(req, timeout=60) as resp:
-            return resp.read()
+        for wait in (*self.PREVIEW_WAITS, None):
+            try:
+                with (self.opener or urllib.request.urlopen)(req, timeout=60) as resp:
+                    return resp.read()
+            except OSError as e:
+                if wait is None or (
+                    isinstance(e, urllib.error.HTTPError) and e.code < 500
+                ):
+                    raise
+                sleep(wait)
 
     def link(self, asset_id):
         return f"{self.url}/photos/{asset_id}"
@@ -2268,9 +2282,10 @@ def journal_day(
 
 
 def each_day(days, do_day, log):
-    """Run do_day on each day; one day's I/O failure (Immich timing out on a
-    preview, a 502) is logged and skipped instead of ending the run. Returns
-    the failed days; the unit still exits non-zero for them."""
+    """Run do_day on each day; a day whose I/O still fails after its own
+    retries (Immich.preview waits ~17 min) is logged and left for the next run
+    instead of ending this one. Returns the failed days; the unit still exits
+    non-zero for them."""
     failed = []
     for day in days:
         try:
