@@ -644,3 +644,26 @@ def test_main_appends_to_the_seen_file_and_logs_out(tmp_path):
     assert proton_poll.main(env=env, imap=imap) == 0
     assert (tmp_path / "seen").read_text() == "<old@x>\n<m3@x>\n"
     assert imap.logged_out is True
+
+
+def test_client_retries_a_dropped_connection_on_patch_only():
+    import http.client
+
+    from conftest import FakeResponse
+
+    calls = []
+
+    def flaky(req, timeout):
+        calls.append(req.get_method())
+        if len(calls) == 1:
+            raise http.client.RemoteDisconnected("closed")
+        return FakeResponse(b'{"ok": 1}')
+
+    client = api.Paperless("http://p", "u", "pw", opener=flaky, sleep=lambda s: None)
+    assert client.patch("/api/documents/1/", {}) == {"ok": 1}
+    assert calls == ["PATCH", "PATCH"]
+
+    calls.clear()
+    with pytest.raises(http.client.RemoteDisconnected):
+        client.post("/api/tags/", {})
+    assert calls == ["POST"]
