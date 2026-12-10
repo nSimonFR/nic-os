@@ -151,6 +151,11 @@ let
     }
     // bearer "T3_MCP_TOKEN"
     // sleepy;
+    ryot = {
+      url = "${publicUrl "ryot-mcp"}/mcp";
+    }
+    // bearer "RYOT_MCP_TOKEN"
+    // sleepy;
     beszel = {
       url = "${publicUrl "beszel-mcp"}/mcp";
     }
@@ -398,6 +403,7 @@ let
       NEXTCLOUD_MCP_TOKEN = "/var/lib/mcp-tokens/nextcloud";
       IMMICH_MCP_TOKEN = "/var/lib/mcp-tokens/immich";
       BESZEL_MCP_TOKEN = "/var/lib/mcp-tokens/beszel";
+      RYOT_MCP_TOKEN = "/var/lib/mcp-tokens/ryot";
       # Aperture's bearer for aperture-codemode-direct.
       CODEMODE_DIRECT_MCP_TOKEN = "/var/lib/mcp-tokens/codemode-direct";
       # Issued by t3-mcp-token.service (t3code.nix).

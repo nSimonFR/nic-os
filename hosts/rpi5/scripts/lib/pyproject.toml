@@ -94,6 +94,9 @@ hermes-zen-watch = "nicos_scripts.hermes.zen_watch:main"
 # stdio; the HTTP one serves Aperture (agents/train-prices-mcp.nix).
 train-prices-mcp = "nicos_scripts.trains.mcp:main"
 train-prices-mcp-http = "nicos_scripts.trains.mcp:main_http"
+# Ryot as MCP (agents/ryot-mcp.nix).
+ryot-mcp = "nicos_scripts.ryot_mcp:main"
+ryot-mcp-http = "nicos_scripts.ryot_mcp:main_http"
 # Streamable HTTP for Aperture's `messaging` connector (messaging/messaging-mcp.nix).
 messaging-mcp = "nicos_scripts.messaging.mcp:main"
 # A stdio MCP server behind Streamable HTTP + bearer, for Aperture (agents/mcp-bridges.nix).
