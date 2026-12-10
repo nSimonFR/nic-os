@@ -35,15 +35,17 @@ let
     killall Dock || true
     mkdir -p "''${marker%/*}" && echo "$0" >"$marker"
   '';
+  save = pkgs.writeShellScriptBin "dock-save" ''exec ${pkgs.python3}/bin/python3 -I ${./scripts/dock-save.py} ${./dock.json} "$@"'';
+  asUser = "launchctl asuser \"$(id -u -- ${user})\" sudo -H --user=${user} --";
 in
 {
-  environment.systemPackages = [
-    (pkgs.writeShellScriptBin "dock-save" ''exec ${pkgs.python3}/bin/python3 -I ${./scripts/dock-save.py} ${./dock.json} "$@"'')
-  ];
+  environment.systemPackages = [ save ];
 
   # Before dock-nextcloud.nix (mkAfter = 1500), which repoints the ~/Nextcloud tile.
   # -H: macOS sudo keeps root's HOME.
-  system.activationScripts.userDefaults.text = lib.mkOrder 1450 ''
-    launchctl asuser "$(id -u -- ${user})" sudo -H --user=${user} -- ${apply} || true
-  '';
+  # The check runs after dock-nextcloud.nix, and lands in the switch and deploy logs.
+  system.activationScripts.userDefaults.text = lib.mkMerge [
+    (lib.mkOrder 1450 "${asUser} ${apply} || true")
+    (lib.mkOrder 1600 "${asUser} ${lib.getExe save} --check || true")
+  ];
 }
