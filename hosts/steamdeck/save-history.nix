@@ -60,9 +60,10 @@ in
         # by hand from Decky Cloud Save's config (not in Nix: it is a secret).
         "RCLONE_CONFIG=${home}/.config/rclone/rclone.conf"
         "PATH=${pkgs.rclone}/bin"
-        "RESTIC_PASSWORD_COMMAND=${password}"
+        # Quoted: the value has a space, which systemd rejects in a bare assignment.
+        "\"RESTIC_PASSWORD_COMMAND=${password}\""
         "RESTIC_FROM_REPOSITORY=${localRepo}"
-        "RESTIC_FROM_PASSWORD_COMMAND=${password}"
+        "\"RESTIC_FROM_PASSWORD_COMMAND=${password}\""
         "RESTIC_CACHE_DIR=%C/restic-saves-storj"
       ];
       # First run only: same chunker as the local repository, so copies deduplicate.
