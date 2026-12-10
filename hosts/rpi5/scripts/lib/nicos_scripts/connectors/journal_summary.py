@@ -123,8 +123,11 @@ def prompt_text(text, ctx=None):
     body = AGENDA_LINE.sub(
         lambda m: m.group(0) + (" (hebdo)" if m.group(1) in weekly else ""), body
     )
+    prev = ctx.get("prev") or "-"
+    if ctx.get("home"):  # titles written before the relabel name the flat
+        prev = re.sub(rf"\b(chez|à) {re.escape(ctx['home'])}\b", "chez moi", prev)
     head = [f"Date : {ctx['date']}"] if ctx.get("date") else []
-    head.append(f"Titre de la veille : {ctx.get('prev') or '-'}")
+    head.append(f"Titre de la veille : {prev}")
     return "\n".join(head) + "\n\n" + body
 
 
