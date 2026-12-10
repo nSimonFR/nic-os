@@ -285,6 +285,12 @@
       file = ./secrets/paperless-admin-password.age;
       mode = "0400";
     };
+    paperless-env = {
+      # Extra PAPERLESS_* settings that are personal: IGNORE_DATES lists dates
+      # of birth, which the date parser would otherwise take for the document date.
+      file = ./secrets/paperless-env.age;
+      mode = "0400";
+    };
     paperless-woob = {
       # Portal backends for paperless-woob (JSON, see nicos_scripts/paperless/woob_bills.py);
       # no password: those are read from the Vaultwarden Agents org.

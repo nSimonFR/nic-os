@@ -197,6 +197,9 @@ in
       # the "Sans année" storage path (paperless-import-papra) instead.
       PAPERLESS_FILENAME_FORMAT = ''{% if document_type == "none" %}À classer{% else %}{{ document_type }}{% endif %}/{{ created_year }}/{{ title }}'';
       PAPERLESS_FILENAME_FORMAT_REMOVE_NONE = true;
+      # Feeders name files "YYYY-MM-DD …": take that date before parsing the text,
+      # which on ID papers and tickets finds a date of birth first.
+      PAPERLESS_FILENAME_DATE_ORDER = "YMD";
 
       # paperless-drain fetches mail: beat only ticks while the stack is awake.
       PAPERLESS_EMAIL_TASK_CRON = "disable";
@@ -208,7 +211,9 @@ in
       PAPERLESS_AI_ENABLED = true;
       PAPERLESS_AI_LLM_BACKEND = "ollama";
       PAPERLESS_AI_LLM_ENDPOINT = beastOllamaUrl;
-      PAPERLESS_AI_LLM_MODEL = "qwen3-vl:8b";
+      # 87% right types on a 61-document bench of hard cases (2026-12), ~3.5 s
+      # each. Text only: Paperless sends the OCR text, not the image.
+      PAPERLESS_AI_LLM_MODEL = "qwen3.8:27b";
       PAPERLESS_AI_LLM_CONTEXT_SIZE = 16384;
       PAPERLESS_AI_LLM_REQUEST_TIMEOUT = 300;
 
@@ -222,6 +227,8 @@ in
   systemd.services = lib.mkMerge [
     (lib.genAttrs stackUnits (_: {
       serviceConfig = {
+        # PAPERLESS_IGNORE_DATES (dates of birth) lives in agenix, not here.
+        EnvironmentFile = [ config.age.secrets.paperless-env.path ];
         # The RPi5 kernel has no user namespaces.
         PrivateUsers = lib.mkForce false;
         # Group-readable files, for the Nextcloud archive (nextcloud is in the
