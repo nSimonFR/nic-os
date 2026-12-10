@@ -242,3 +242,10 @@ def test_main_retype_writes_a_proposals_file(tmp_path, capsys):
         len(files) == 1 and json.loads(files[0].read_text())[0]["new_type"] == "Facture"
     )
     assert "paperless-ai apply" in capsys.readouterr().out
+
+
+def test_usable_date_drops_placeholders_and_future():
+    today = dt.date(2026, 1, 1)
+    assert ai.usable_date("2024-03-01", set(), today) == "2024-03-01"
+    for bad in ("1900-01-01", "1970-01-01", "2027-05-01", "2024-03-02", "n/a", None):
+        assert ai.usable_date(bad, {"2024-03-02"}, today) is None
