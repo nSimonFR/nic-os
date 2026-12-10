@@ -97,7 +97,7 @@
           {%- if trigger.id == 'away' %} ({{ trigger.to_state.state }}){% endif %}
   mode: single
 
-- id: automation.sdb_towel_pause
+- id: automation.sdb_towel_warmup_alarm_stopped
   alias: SDB towel warmup ends after the alarm is stopped
   description: >-
     Turns the bathroom heating off 15 minutes after the iPhone fires
