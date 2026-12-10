@@ -8,10 +8,6 @@ set -euo pipefail
 NIC_OS_REF=${NIC_OS_REF:-main}
 # tailscale-dev/deck-tailscale, pinned: it runs as root.
 DECK_TAILSCALE_REV=4691bb20d492ae9b2f5121c3eaf6e2dc1950e73f
-KEYS=(
-  "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBZ7wzLFXmWeZ52SWjvsfXSZr+LbvpZYt/EE/tzVZnFd nsimon"
-  "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIoO5ICofBCfox+M2Uz91qBRF794BwHhQJBL/9dSZahr nsimon@rpi5-agent"
-)
 
 [ "$(id -un)" = deck ] || {
   echo "run as the deck user" >&2
@@ -36,9 +32,12 @@ install -d -m 700 ~/.ssh
 touch ~/.ssh/authorized_keys
 chmod 600 ~/.ssh/authorized_keys
 [ -z "$(tail -c1 ~/.ssh/authorized_keys)" ] || echo >>~/.ssh/authorized_keys
-for k in "${KEYS[@]}"; do
-  grep -qF "${k% *}" ~/.ssh/authorized_keys || echo "$k" >>~/.ssh/authorized_keys
-done
+# The list every nic-os host trusts (shared/ssh-authorized-keys).
+keys=$(curl -fsSL "https://raw.githubusercontent.com/nSimonFR/nic-os/$NIC_OS_REF/shared/ssh-authorized-keys")
+while read -r t k _; do
+  [ -n "$k" ] || continue
+  grep -qF "$t $k" ~/.ssh/authorized_keys || echo "$t $k" >>~/.ssh/authorized_keys
+done <<<"$keys"
 
 sudo install -d /etc/ssh/sshd_config.d /etc/atomic-update.conf.d
 sudo tee /etc/ssh/sshd_config.d/10-nic-os.conf >/dev/null <<'EOF'

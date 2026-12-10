@@ -130,12 +130,7 @@ in
     # hand-placed ~/.ssh/authorized_keys. nix-darwin writes them to
     # /etc/ssh/nix_authorized_keys.d (read through AuthorizedKeysCommand);
     # ~/.ssh/authorized_keys still works beside it.
-    openssh.authorizedKeys.keys = [
-      # nsimon-ed25519 (Bitwarden agent), the key every NixOS host trusts.
-      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBZ7wzLFXmWeZ52SWjvsfXSZr+LbvpZYt/EE/tzVZnFd"
-      # rpi5's own key: pbpaste from rpi5, agents and deploy checks use it.
-      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIoO5ICofBCfox+M2Uz91qBRF794BwHhQJBL/9dSZahr nsimon@rpi5-agent"
-    ];
+    openssh.authorizedKeys.keyFiles = [ ../../shared/ssh-authorized-keys ];
   };
 
   environment.systemPackages = [
