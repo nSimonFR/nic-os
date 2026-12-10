@@ -22,6 +22,8 @@ check "Brewfile satisfied" "brew bundle install; brew-install-skipped" grep -q "
 check "no stray /Applications/T3 Code.app" "trash it: same bundle id, it runs instead of the nix build" test ! -e "/Applications/T3 Code.app"
 check "mautrix-imessage reads chat.db" "Full Disk Access for ~/.local/libexec/mautrix-imessage/mautrix-imessage" \
   grep -q chat.db <<<"$(/usr/sbin/lsof -c mautrix-imessage 2>/dev/null)"
+check "T3 signed with the local certificate" "launchctl kickstart gui/$(id -u)/org.nix-community.home.codesign" \
+  grep -q "Authority=nic-os local code signing" <<<"$(/usr/bin/codesign -dvv "$HOME/Applications/Home Manager Apps/T3 Code (Beta).app" 2>&1)"
 procs=$(/bin/ps -axo command=)
 while IFS= read -r app; do
   check "$(basename "$app" .app) running" mac-desktop-setup grep -qF "$app/Contents/MacOS/" <<<"$procs"

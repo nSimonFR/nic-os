@@ -28,8 +28,10 @@ scripts and the list of personal folders live outside this public repo.
 6. Permissions, by hand: Full Disk Access for
    `~/.local/libexec/mautrix-imessage/mautrix-imessage`; Accessibility for Thaw,
    Raycast, Rocket, Maccy, T3; Screen Recording for Thaw, T3; Thaw's file dialog
-   for `com.apple.MenuBar.plist`. nix-built apps are ad-hoc signed: their grants
-   break at each rebuild.
+   for `com.apple.MenuBar.plist`. T3 and the bridge are re-signed with a local
+   certificate (`desktop.nix`, log `~/Library/Logs/mac-codesign.log`), so their grants
+   survive rebuilds; grant them after its first run. Other nix apps are ad-hoc
+   signed: their grants break at each rebuild.
 7. Add desktops in Mission Control (macOS keeps fewer; yabai can't create them),
    then `mac-desktop-setup`.
 8. `mac-doctor` until every line is ✓.
