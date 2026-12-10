@@ -22,7 +22,11 @@ in
       rpi5.User = "nsimon";
       beast.User = "nsimon";
       # pbpaste, wait-deploy and plain `ssh macbook-pro-appleosx-15` from rpi5/beast.
-      ${mac.hostname}.User = mac.user;
+      # A locked Bitwarden agent refuses to sign: fall back to the key the Mac accepts.
+      ${mac.hostname} = {
+        User = mac.user;
+        IdentityFile = "~/.ssh/ai_id_ed25519";
+      };
       # Stock SteamOS, set up by hosts/steamdeck/bootstrap.sh.
       steamdeck = {
         HostName = "steamdeck";
