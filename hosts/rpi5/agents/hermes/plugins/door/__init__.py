@@ -38,8 +38,12 @@ SENSOR = "sensor.door_auto_open_until"
 TOKEN = "__ha_token__"
 # Everything the window depends on, as a JSON list of problems. A rotated push
 # token leaves push_channel_connected "on": only the repair says rings stopped.
+#
+# go2rtc_unreachable is left out: rpi5 runs no go2rtc, so the repair is always
+# there, and opening the door never waits for go2rtc (ha-intratone PR #9).
 HEALTH = """{%- set ns = namespace(p=[]) -%}
-{%- for i in issues() | list | map('join', '/') | select('match', 'intratone/') -%}
+{%- for i in issues() | list | map('join', '/') | select('match', 'intratone/')
+     | reject('match', 'intratone/go2rtc_unreachable') -%}
   {%- set ns.p = ns.p + ['repair:' ~ i.split('/')[1]] -%}
 {%- endfor -%}
 {%- if not is_state('binary_sensor.intratone_push_channel_connected', 'on') -%}
