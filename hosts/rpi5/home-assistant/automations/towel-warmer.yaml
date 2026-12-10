@@ -5,9 +5,10 @@
 # during a warmup cuts it short. A return to Home does not restart a missed warmup.
 # Setpoint 30 °C (Voltalis max): it has no room sensor, so a low setpoint is reached
 # early and the radiator idles before the towels are warm.
-# Stopping the alarm usually means going for a shower: the iPhone fires the event
-# sdb_alarm_stopped (Shortcuts personal automation, Alarm is Stopped; Home Assistant app action
-# "Fire event") and the warmup ends 15 min later instead of 1 h after the alarm.
+# Stopping the alarm usually means going for a shower: a second iPhone personal automation
+# (Alarm is Stopped) runs the same Shortcut, which moves sdb_next_wake from today's alarm to
+# the next one; the warmup then ends 15 min later instead of 1 h after the alarm. Since that
+# hides today's alarm from the stop automation, heating also stops after 2 h at most.
 # Ids match the former UI automations, so entity_ids and their on/off state carry over.
 
 - id: automation.sdb_towel_warmup_start
@@ -60,7 +61,8 @@
   alias: SDB towel warmup stop
   description: >-
     Turns the bathroom heating off 1 h after the alarm, or at 08:30 on a
-    workday with no alarm synced for today. Versioned in nic-os.
+    workday with no alarm synced for today, or after 2 h of heating at most.
+    Versioned in nic-os.
   triggers:
     - trigger: template
       id: alarm
@@ -75,6 +77,11 @@
       id: away
       entity_id: input_select.apartment_mode
       to: [Away, Vacation]
+    - trigger: template
+      id: cap
+      value_template: >-
+        {{ is_state('climate.bathroom_sdb', 'heat')
+           and now() - states.climate.bathroom_sdb.last_changed >= timedelta(hours=2) }}
   conditions:
     - condition: state
       entity_id: climate.bathroom_sdb
@@ -82,7 +89,7 @@
     - condition: template
       value_template: >-
         {%- set wake = state_attr('input_datetime.sdb_next_wake', 'timestamp') -%}
-        {{ trigger.id in ['alarm', 'away'] or wake is not number
+        {{ trigger.id in ['alarm', 'away', 'cap'] or wake is not number
            or wake | timestamp_custom('%Y-%m-%d') != now().strftime('%Y-%m-%d') }}
   actions:
     - action: climate.set_hvac_mode
@@ -100,16 +107,21 @@
 - id: automation.sdb_towel_warmup_alarm_stopped
   alias: SDB towel warmup ends after the alarm is stopped
   description: >-
-    Turns the bathroom heating off 15 minutes after the iPhone fires
-    sdb_alarm_stopped (shower time), instead of waiting for the usual stop.
-    A second stop (snooze) restarts the 15 minutes. Versioned in nic-os.
+    Turns the bathroom heating off 15 minutes after the alarm is stopped (shower
+    time): the iPhone re-syncs sdb_next_wake from today's alarm, already rung, to
+    the next one. Another re-sync (snooze) restarts the 15 minutes. Versioned in nic-os.
   triggers:
-    - trigger: event
-      event_type: sdb_alarm_stopped
+    - trigger: state
+      entity_id: input_datetime.sdb_next_wake
   conditions:
     - condition: state
       entity_id: climate.bathroom_sdb
       state: heat
+    - condition: template
+      value_template: >-
+        {%- set old = trigger.from_state.attributes.timestamp | default(none) if trigger.from_state else none -%}
+        {%- set new = trigger.to_state.attributes.timestamp | default(none) if trigger.to_state else none -%}
+        {{ old is number and new is number and old <= now().timestamp() < new }}
   actions:
     - delay: "00:15:00"
     - condition: state
