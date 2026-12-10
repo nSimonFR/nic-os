@@ -875,16 +875,24 @@ function kick(title, meta, href) {
   return k;
 }
 
+// The band re-renders every minute. Rebuilding the same markup reloads its
+// images (the map, the covers), which flashes on a desktop that shows the page
+// all day (Plash, homepage-wallpaper): swap a block only when it changed.
+function swap(box, next) {
+  if (next.innerHTML !== box.innerHTML) box.replaceChildren(...next.childNodes);
+}
+
 function renderYesterday(d, now) {
-  const col = document.getElementById("yesterday");
-  if (!d || !d.date) return (col.hidden = true);
+  const box = document.getElementById("yesterday");
+  if (!d || !d.date) return (box.hidden = true);
+  const col = el("div");
   const day = parseDay(d.date);
   const label = daysFrom(day, now) === 1 ? "Hier" : "Dernière entrée";
   const meta = longDay.format(day);
-  col.replaceChildren(kick(label, meta[0].toUpperCase() + meta.slice(1), d.memo && cfg.memosUrl ? `${cfg.memosUrl}/${d.memo}` : null));
+  col.append(kick(label, meta[0].toUpperCase() + meta.slice(1), d.memo && cfg.memosUrl ? `${cfg.memosUrl}/${d.memo}` : null));
   if (d.summary) col.append(el("p", "lede", d.summary));
   const showMap = d.map && opts.map !== "off";
-  col.classList.toggle("has-map", Boolean(showMap));
+  box.classList.toggle("has-map", Boolean(showMap));
   if (showMap) {
     const a = el(d.dawarich ? "a" : "div", "ymap");
     if (d.dawarich) {
@@ -921,18 +929,21 @@ function renderYesterday(d, now) {
     }
     col.append(st);
   }
-  col.hidden = false;
+  swap(box, col);
+  box.hidden = false;
 }
 
 function renderAgenda(d, now) {
-  const col = document.getElementById("agenda");
-  if (!d || !d.events) return (col.hidden = true);
-  col.replaceChildren(kick("À venir", cfg.calinoUrl ? "Calino" : "7 jours", cfg.calinoUrl));
+  const box = document.getElementById("agenda");
+  if (!d || !d.events) return (box.hidden = true);
+  const col = el("div");
+  col.append(kick("À venir", cfg.calinoUrl ? "Calino" : "7 jours", cfg.calinoUrl));
   const events = d.events.map((e) => ({ ...e, s: parseDay(e.start), e: parseDay(e.end) }))
     .filter((e) => e.e > now || (e.all_day && daysFrom(now, e.e) > 0)).slice(0, 4);
   if (!events.length) {
     col.append(el("p", "empty", "Rien de prévu cette semaine."));
-    return (col.hidden = false);
+    swap(box, col);
+    return (box.hidden = false);
   }
   const list = el("div", "list");
   const next = events.find((e) => !e.all_day);
@@ -980,7 +991,8 @@ function renderAgenda(d, now) {
     list.append(it);
   }
   col.append(list);
-  col.hidden = false;
+  swap(box, col);
+  box.hidden = false;
 }
 
 function renderBand() {
@@ -1069,7 +1081,9 @@ function renderWeekLine(id, title, source, d, days, unit, played, each) {
     tops.append(a);
   }
   if (!tops.children.length) tops.append(el("p", "quiet", "Rien cette semaine"));
-  line.replaceChildren(head, sum, tops);
+  const next = el("div");
+  next.append(head, sum, tops);
+  swap(line, next);
   line.hidden = false;
 }
 const plural = (n, word) => `${n} ${word}${n > 1 ? "s" : ""}`;
