@@ -35,6 +35,13 @@ On 2026-12-02 immich-server was restored and re-stopped 3-5 minutes later,
 over and over. Units in PSI_OOM_SHED_ON_DEMAND (socket-activated) are not
 started again at all: their socket starts them when a request comes.
 
+Every SNAPSHOT_SEC (every SNAPSHOT_BUSY_SEC while full avg10 is at least
+SNAPSHOT_BUSY_FULL) it logs PSI and the units whose death would free the most
+RAM, and each action names them too: the 2026-12-10 09:41 reset left only one
+kill line and no trace of what had grown. Lines carry the time they were
+written, since journald stamps them on receipt and stalls with everything else
+(three kills at the same 05:04:37.9 that morning).
+
 Not sysrq f: it picks by oom_score, where T3's agents (adj 800) and
 ryot-sandboxd (adj 1000) outrank everything. On 2026-11-11 it killed sleep,
 bash and a 1 MiB ryot-sandboxd over and over until the watchdog reset.
@@ -74,9 +81,16 @@ SHED_STOP_GRACE_SEC = 30
 SHED_BACKOFF_MAX = 8
 # Start attempts per shed unit before it is left to its socket or the next boot.
 SHED_START_TRIES = 3
+# Log PSI and the largest units this often, and every SNAPSHOT_BUSY_SEC while
+# full avg10 is at least SNAPSHOT_BUSY_FULL (%). 0 turns the snapshot off.
+SNAPSHOT_SEC = 60
+SNAPSHOT_BUSY_SEC = 10
+SNAPSHOT_BUSY_FULL = 10.0
+SNAPSHOT_TOP = 5
 DEFERRABLE_CGROUP = "/sys/fs/cgroup/system.slice/nix-daemon.service"
 
 FULL_RE = re.compile(r"^full avg10=([\d.]+)", re.M)
+SOME_RE = re.compile(r"^some avg10=([\d.]+)", re.M)
 STATUS_RE = re.compile(r"^(Name|RssAnon|VmSwap):\s+(\S+)", re.M)
 UNIT_RE = re.compile(r"[^/]+\.(?:service|scope)(?=/|$)")
 
@@ -99,6 +113,7 @@ class Config:
     shed: tuple = ()
     shed_on_demand: tuple = ()
     shed_restore_sec: int = SHED_RESTORE_SEC
+    snapshot_sec: int = SNAPSHOT_SEC
 
     def __init__(self, **kw):
         for k, v in kw.items():
@@ -119,6 +134,7 @@ class Config:
             shed=tuple(env_str("PSI_OOM_SHED", "", env).split()),
             shed_on_demand=tuple(env_str("PSI_OOM_SHED_ON_DEMAND", "", env).split()),
             shed_restore_sec=env_int("PSI_OOM_SHED_RESTORE_SEC", SHED_RESTORE_SEC, env),
+            snapshot_sec=env_int("PSI_OOM_SNAPSHOT_SEC", SNAPSHOT_SEC, env),
         )
 
     @property
@@ -137,6 +153,25 @@ class Config:
 def full_avg10(text):
     m = FULL_RE.search(text)
     return float(m[1]) if m else None
+
+
+def some_avg10(text):
+    m = SOME_RE.search(text)
+    return float(m[1]) if m else None
+
+
+def top_units(procs, n=SNAPSHOT_TOP):
+    """The n units whose death frees the most RAM, as "unit MiB (processes)"."""
+    size, count = {}, {}
+    for p in procs:
+        key = p.name if p.unit == "-" else p.unit
+        size[key] = size.get(key, 0) + p.kib
+        count[key] = count.get(key, 0) + 1
+    top = sorted(size, key=size.get, reverse=True)[:n]
+    return ", ".join(
+        f"{u} {size[u] // 1024} MiB" + (f" ({count[u]})" if count[u] > 1 else "")
+        for u in top
+    )
 
 
 def parse_status(text):
@@ -260,6 +295,32 @@ class Guard:
         self.last_stall = float("-inf")
         self.frozen = False
         self.killed = {}  # unit -> time of its last kill
+        self.last_snapshot = float("-inf")
+
+    def snapshot(self, now):
+        """Log PSI and the largest units, more often while the stall builds."""
+        if self.cfg.snapshot_sec <= 0:
+            return
+        text = self.read()
+        full = full_avg10(text) or 0.0
+        busy = full >= SNAPSHOT_BUSY_FULL
+        every = (
+            min(SNAPSHOT_BUSY_SEC, self.cfg.snapshot_sec)
+            if busy
+            else self.cfg.snapshot_sec
+        )
+        if now - self.last_snapshot < every:
+            return
+        self.last_snapshot = now
+        self.log(
+            f"pressure some avg10={some_avg10(text)} full avg10={full}; "
+            f"largest: {top_units(self.procs())}"
+        )
+
+    def _largest(self, procs, now):
+        """Suffix naming the largest units; an action stands in for a snapshot."""
+        self.last_snapshot = now
+        return f"; largest: {top_units(procs)}"
 
     def on_stall(self, now):
         self.last_stall = now
@@ -374,7 +435,10 @@ class Guard:
             if unit not in self.shed:
                 self.shed.append(unit)
                 self._back_off(unit, now)
-            self.log(f"memory stall (full avg10={avg}): stopped {what}")
+            self.log(
+                f"memory stall (full avg10={avg}): stopped {what}"
+                + self._largest(procs, now)
+            )
             return True
 
     def _back_off(self, unit, now):
@@ -395,8 +459,9 @@ class Guard:
         self.killed = {
             u: t for u, t in self.killed.items() if now - t < self.cfg.respawn_sec
         }
+        procs = list(self.procs())
         victim = pick_victim(
-            self.procs(),
+            procs,
             self.cfg.min_victim_mib * 1024,
             os.getpid(),
             self.killed,
@@ -420,7 +485,10 @@ class Guard:
             self.kill(p.pid)
         except ProcessLookupError:
             return
-        self.log(f"memory stall (full avg10={avg}): killed {what}")
+        self.log(
+            f"memory stall (full avg10={avg}): killed {what}"
+            + self._largest(procs, now)
+        )
         self.last_action = now
         if p.unit != "-":
             self.killed[p.unit] = now
@@ -438,7 +506,12 @@ def lock_memory(log):
 
 def main(argv=None, env=None, log=None):
     cfg = Config.from_env(env)
-    log = log or logger(TAG)
+    if log is None:
+        tagged = logger(TAG)
+
+        def log(msg):
+            tagged(f"{time.strftime('%H:%M:%S')} {msg}")
+
     # Under thrash this process must not wait on its own pages.
     lock_memory(log)
 
@@ -486,6 +559,7 @@ def main(argv=None, env=None, log=None):
                     raise SystemExit("PSI trigger closed")
                 guard.on_stall(now())
             guard.on_quiet(now())
+            guard.snapshot(now())
     finally:
         guard.thaw()
         # A restart would forget them, leaving them down until the next boot.
