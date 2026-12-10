@@ -1919,3 +1919,15 @@ def test_the_homepage_maps_are_kept_for_a_week(tmp_path):
     wm.keep_mono_maps(wm.Config(state_path=cfg.state_path), path, "2026-03-10")
     wm.keep_mono_maps(cfg, str(tmp_path / "none.jpg"), "2026-03-11")
     assert sorted(os.listdir(tmp_path / "maps")) == kept
+
+
+def test_each_day_skips_a_failing_day_and_goes_on():
+    done, lines = [], []
+
+    def do_day(day):
+        if day == 2:
+            raise TimeoutError("The read operation timed out")
+        done.append(day)
+
+    assert wm.each_day([1, 2, 3], do_day, lines.append) == [2]
+    assert done == [1, 3] and lines == ["2: skipped (The read operation timed out)"]
