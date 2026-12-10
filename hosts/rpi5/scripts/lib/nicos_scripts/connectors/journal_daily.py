@@ -2267,6 +2267,20 @@ def journal_day(
     return name
 
 
+def each_day(days, do_day, log):
+    """Run do_day on each day; one day's I/O failure (Immich timing out on a
+    preview, a 502) is logged and skipped instead of ending the run. Returns
+    the failed days; the unit still exits non-zero for them."""
+    failed = []
+    for day in days:
+        try:
+            do_day(day)
+        except (OSError, ValueError, subprocess.CalledProcessError) as e:
+            log(f"{day}: skipped ({e})")
+            failed.append(day)
+    return failed
+
+
 def catchup_days(cfg, spend_fn, state, today=None, log=print):
     """Older days whose spending moved since their memo was written (banks
     deliver up to ~3 weeks late) or whose title the gate failed to write. Only
@@ -2384,9 +2398,8 @@ def main(env=None, run=None, opener=None, render_fn=None, today=None, sleep=time
                 log(f"no family tree: {e}")
         spend_fn = sure_spends(cfg, opener)
         with tempfile.TemporaryDirectory() as tmp:
-            for day in target_days(cfg, today) + catchup_days(
-                cfg, spend_fn, state, today, log
-            ):
+
+            def one_day(day):
                 journal_day(
                     cfg,
                     run,
@@ -2422,6 +2435,13 @@ def main(env=None, run=None, opener=None, render_fn=None, today=None, sleep=time
                 )
                 if cfg.state_path and not cfg.dry_run:
                     save_json(cfg.state_path, state)
+
+            failed = each_day(
+                target_days(cfg, today)
+                + catchup_days(cfg, spend_fn, state, today, log),
+                one_day,
+                log,
+            )
             send_day(
                 cfg,
                 state,
@@ -2436,7 +2456,7 @@ def main(env=None, run=None, opener=None, render_fn=None, today=None, sleep=time
     except (RuntimeError, OSError, ValueError, subprocess.CalledProcessError) as e:
         log(f"FATAL: {e}")
         return 1
-    return 0
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
