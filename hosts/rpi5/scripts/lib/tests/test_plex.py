@@ -664,3 +664,80 @@ def test_dry_run_writes_imports_and_saves_nothing(tmp_path):
     assert not (tmp_path / "plex-cursor.json").exists()
     assert any(l.startswith("would log movie: Amélie") for l in lines)
     assert any(l.startswith("would import + log movie Spirited Away") for l in lines)
+
+
+DOWN = "http://down:32400"
+
+
+def unreachable(world, host=DOWN):
+    """The world's opener, with every request to `host` failing like a dead server."""
+
+    def opener(req, timeout=None):
+        if req.full_url.startswith(host):
+            raise urllib.error.URLError(OSError(113, "No route to host"))
+        return world(req, timeout=timeout)
+
+    return opener
+
+
+def test_an_unreachable_server_is_skipped_and_the_others_still_log(tmp_path):
+    w = full_world()
+    lines = []
+    rc = plex.main(
+        [],
+        env={
+            "PLEX_SERVERS": f"{PLEX}|{TOKEN},{DOWN}|other-token",
+            "RYOT_API_KEY": "key",
+            "RYOT_URL": "http://ryot",
+            "STATE_DIR": str(tmp_path),
+        },
+        opener=unreachable(w),
+        sleep=lambda _s: None,
+        now=lambda: 2_000_000_000,
+        log=lines.append,
+    )
+    assert rc == 0
+    assert len(w.ops) == 4
+    warn = [line for line in lines if line.startswith("WARN: server 2")]
+    assert warn and "No route to host" in warn[0]
+    assert not any("other-token" in line or TOKEN in line for line in lines)
+    assert set(saved(tmp_path)["cursors"]) == {"1/1", "1/2", "1/4"}
+
+
+def test_a_cursor_of_an_unreachable_server_is_kept(tmp_path):
+    state = {"start_at": T0, "cursors": {"2/7": T0 + 5}, "attempts": {}}
+    (tmp_path / "plex-cursor.json").write_text(json.dumps(state))
+    rc = plex.main(
+        [],
+        env={
+            "PLEX_SERVERS": f"{PLEX}|{TOKEN},{DOWN}|other-token",
+            "RYOT_API_KEY": "key",
+            "RYOT_URL": "http://ryot",
+            "STATE_DIR": str(tmp_path),
+        },
+        opener=unreachable(full_world()),
+        sleep=lambda _s: None,
+        now=lambda: 2_000_000_000,
+        log=lambda _l: None,
+    )
+    assert rc == 0
+    assert saved(tmp_path)["cursors"]["2/7"] == T0 + 5
+
+
+def test_every_server_unreachable_is_fatal(tmp_path):
+    lines = []
+    rc = plex.main(
+        [],
+        env={
+            "PLEX_SERVERS": f"{DOWN}|other-token",
+            "RYOT_API_KEY": "key",
+            "RYOT_URL": "http://ryot",
+            "STATE_DIR": str(tmp_path),
+        },
+        opener=unreachable(full_world()),
+        sleep=lambda _s: None,
+        now=lambda: 2_000_000_000,
+        log=lines.append,
+    )
+    assert rc == 1
+    assert any(line.startswith("FATAL") for line in lines)

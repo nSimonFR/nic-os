@@ -31,6 +31,10 @@ nightly import already put every earlier view into Ryot. A view is also skipped
 when its target already has a complete/progress at that exact time. A view that
 fails holds its library's cursor just before it, for MAX_ATTEMPTS runs.
 
+A server that cannot be reached is skipped with a WARN line: its libraries keep
+their cursors, the other servers still log, and the run exits 0. Every server
+unreachable is FATAL.
+
 Idempotency: submissionId `plex-<server#>-<ratingKey>-<lastViewedAt>`, with
 submittedAt = the view time, so a retry replays rather than writes twice.
 
@@ -581,38 +585,55 @@ def activity_payload(view, target):
 
 
 def collect_views(cfg, cursors, start_at, show_cache, opener=None, log=log):
-    """{library key: [View]} of finished views after each library's cursor, oldest first."""
+    """{library key: [View]} of finished views after each library's cursor, oldest first.
+
+    A server that cannot be reached is skipped with a warning: its libraries keep
+    their cursors and the other servers still log. Every server down is fatal.
+    """
     out = {}
+    down = 0
     for n, server in enumerate(cfg.servers, 1):
-        for section in list_sections(server, opener=opener):
-            if section["type"] not in ("movie", "show"):
-                continue
-            lib = f"{n}/{section['key']}"
-            since = cursors.get(lib, start_at)
-            anime = section["title"] in cfg.anime_libraries
-            plex_type = PLEX_TYPE["movie" if section["type"] == "movie" else "episode"]
-            items = viewed_since(
-                server, section["key"], plex_type, since, opener=opener
+        try:
+            collect_server(
+                n, server, cfg, cursors, start_at, show_cache, out, opener, log
             )
-            views = []
-            for item in items:
-                if int(item.get("lastViewedAt") or 0) <= since or not finished(item):
-                    continue
-                if section["type"] == "movie":
-                    v = movie_view(n, lib, item)
-                else:
-                    show = show_guids(
-                        n, server, item["grandparentRatingKey"], show_cache, opener
-                    )
-                    v = episode_view(n, lib, item, show)
-                    if anime:
-                        v = replace(v, kind="anime")
-                views.append(v)
-            log(
-                f"{lib} {section['title']!r}: {len(views)} new views since {ms_to_iso(since * 1000)}"
-            )
-            out[lib] = sorted(views, key=lambda v: (v.at, v.rating_key))
+        except (urllib.error.URLError, OSError) as e:
+            down += 1
+            reason = getattr(e, "reason", e)
+            log(f"WARN: server {n} unreachable, skipped (cursors kept): {reason}")
+    if down == len(cfg.servers):
+        raise OSError(f"no Plex server reachable ({down})")
     return out
+
+
+def collect_server(n, server, cfg, cursors, start_at, show_cache, out, opener, log):
+    """Add one server's libraries to `out`; a library is added only once complete."""
+    for section in list_sections(server, opener=opener):
+        if section["type"] not in ("movie", "show"):
+            continue
+        lib = f"{n}/{section['key']}"
+        since = cursors.get(lib, start_at)
+        anime = section["title"] in cfg.anime_libraries
+        plex_type = PLEX_TYPE["movie" if section["type"] == "movie" else "episode"]
+        items = viewed_since(server, section["key"], plex_type, since, opener=opener)
+        views = []
+        for item in items:
+            if int(item.get("lastViewedAt") or 0) <= since or not finished(item):
+                continue
+            if section["type"] == "movie":
+                v = movie_view(n, lib, item)
+            else:
+                show = show_guids(
+                    n, server, item["grandparentRatingKey"], show_cache, opener
+                )
+                v = episode_view(n, lib, item, show)
+                if anime:
+                    v = replace(v, kind="anime")
+            views.append(v)
+        log(
+            f"{lib} {section['title']!r}: {len(views)} new views since {ms_to_iso(since * 1000)}"
+        )
+        out[lib] = sorted(views, key=lambda v: (v.at, v.rating_key))
 
 
 def map_anime_views(views, index_loader, log=log):
