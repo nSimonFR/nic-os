@@ -137,6 +137,25 @@ let
     ps.cryptography
   ]);
 
+  # Root-only CLI: model bench, re-typing, quality audit (nicos_scripts/paperless/ai.py).
+  aiState = "/var/lib/paperless-ai";
+  paperlessAi = pkgs.writeShellApplication {
+    name = "paperless-ai";
+    text = ''
+      set -a
+      # shellcheck disable=SC1091
+      . ${config.age.secrets.paperless-env.path}
+      set +a
+      export PAPERLESS_URL=${apiEnv.PAPERLESS_URL} PAPERLESS_USER=${apiEnv.PAPERLESS_USER}
+      export PAPERLESS_PASSWORD_FILE=${apiEnv.PAPERLESS_PASSWORD_FILE}
+      export PAPERLESS_AI_LLM_ENDPOINT=${cfg.settings.PAPERLESS_AI_LLM_ENDPOINT}
+      export PAPERLESS_AI_LLM_MODEL=${cfg.settings.PAPERLESS_AI_LLM_MODEL}
+      export PAPERLESS_AI_STATE=${aiState}
+      ${wake}
+      exec ${pkgs.nicos-scripts}/bin/paperless-ai "$@"
+    '';
+  };
+
   # Carry a feeder's dedup ledger over from its papra-* predecessor, once.
   carryState = old: new: ''
     if [ -e ${old} ] && [ ! -e ${new} ]; then cp ${old} ${new}; fi
@@ -516,7 +535,15 @@ in
       group = "paperless";
       mode = "0750";
     };
+    # paperless-ai's reports and proposals: titles of personal documents.
+    "${aiState}".d = {
+      user = "root";
+      group = "root";
+      mode = "0700";
+    };
   };
+
+  environment.systemPackages = [ paperlessAi ];
 
   nic.sso.clients.paperless = {
     name = "Paperless";
