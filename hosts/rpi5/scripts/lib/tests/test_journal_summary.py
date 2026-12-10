@@ -169,3 +169,15 @@ def test_the_context_is_part_of_the_cache_key():
     assert js.source_hash(MEMO, ctx=ctx) != js.source_hash(
         MEMO, ctx={**ctx, "prev": "Ski."}
     )
+
+
+def test_the_day_before_title_gets_home_relabelled_too():
+    ctx = {
+        "date": "",
+        "prev": "Entretien, puis soirée chez Rue A.",
+        "home": "Rue A",
+        "weekly": [],
+    }
+    assert "Titre de la veille : Entretien, puis soirée chez moi." in js.prompt_text(
+        "### 📷 Photos - 1\n\n- 12:00\n", ctx
+    )
