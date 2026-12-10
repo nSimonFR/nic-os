@@ -8,6 +8,7 @@
     ./aperture-sync.nix
     ./hermes-tile.nix
     ./train-prices-mcp.nix
+    ./ryot-mcp.nix
     ./forgejo-mcp.nix
     ./searxng-mcp.nix
     ./mcp-bridges.nix
