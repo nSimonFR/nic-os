@@ -8,6 +8,9 @@
   ip = "100.78.185.89";
   # Kept from the former Tailscale-app node: rpi5 reaches the Mac by this name.
   hostname = "macbook-pro-appleosx-15";
+  # The Mac's login account (Trusk's MDM creates it; the servers' account is nsimon).
+  # Same value as macUsername in flake.nix.
+  user = "nicolas.simon";
 
   # name = { port = <tailnet port>; local = <port on the Mac>; https = true
   # when tailmux terminates TLS for it }.

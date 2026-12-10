@@ -60,7 +60,7 @@ let
     {
       name = "mac";
       label = "Mac";
-      target = "nsimon@macbook-pro-appleosx-15";
+      target = with import ../../../shared/nbookpro-tailnet.nix; "${user}@${hostname}";
       steam_dir = "Library/Application Support/Steam";
     }
   ];
