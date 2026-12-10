@@ -41,7 +41,11 @@
     CustomUserPreferences = {
       # Plash (masApps) shows the homepage as the desktop: on every Space, not
       # only the one it started on. The page itself is added once by hand.
-      "com.sindresorhus.Plash".showOnAllSpaces = true;
+      "com.sindresorhus.Plash" = {
+        showOnAllSpaces = true;
+        # ⌥⌘B toggles Browsing Mode: the page takes clicks (links, search).
+        KeyboardShortcuts_toggleBrowsingMode = ''{"carbonKeyCode":11,"carbonModifiers":2304}'';
+      };
 
       "com.apple.AppleMultitouchTrackpad" = {
         DragLock = false;
