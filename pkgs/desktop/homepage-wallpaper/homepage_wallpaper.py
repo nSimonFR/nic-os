@@ -88,7 +88,9 @@ def measure(view, then):
 
     def measured(view, result):
         try:
-            viewport, bottom = json.loads(view.evaluate_javascript_finish(result).to_string())
+            viewport, bottom = json.loads(
+                view.evaluate_javascript_finish(result).to_string()
+            )
         except (GLib.Error, ValueError, TypeError):
             return
         if bottom > 0:
@@ -204,7 +206,9 @@ def main(argv=None):
         monitors = app_monitors()
         if args.monitor:
             monitors = [
-                m for m in monitors if any(w in (m.get_model() or "") for w in args.monitor)
+                m
+                for m in monitors
+                if any(w in (m.get_model() or "") for w in args.monitor)
             ]
         for monitor in monitors:
             wallpaper(app, monitor, session, args.url, args.transparent)
