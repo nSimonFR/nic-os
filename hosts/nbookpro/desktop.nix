@@ -7,6 +7,22 @@
 }:
 let
   home = config.home.homeDirectory;
+  t3App = "${home}/Applications/Home Manager Apps/T3 Code (Beta).app";
+  imessageDir = "${home}/.local/libexec/mautrix-imessage"; # mautrix-imessage.nix
+
+  # nix-built apps are ad-hoc signed, so TCC pins each grant to one build. Signed
+  # with one local certificate, their grants (Screen Recording, Accessibility, Full
+  # Disk Access) survive rebuilds. Paths whose grants matter only.
+  signingIdentity = "nic-os local code signing";
+  signedPaths = [
+    t3App
+    "${imessageDir}/mautrix-imessage"
+  ];
+  codesign = pkgs.writeShellApplication {
+    name = "mac-codesign";
+    runtimeInputs = [ pkgs.openssl ];
+    text = builtins.readFile ./scripts/mac-codesign.sh;
+  };
   cfg = pkgs.writeText "mac-desktop.json" (
     builtins.toJSON {
       # Started when not running: their own login items need a first manual launch.
@@ -24,7 +40,7 @@ let
           "Nextcloud"
           "Bitwarden"
         ]
-        ++ [ "${home}/Applications/Home Manager Apps/T3 Code (Beta).app" ];
+        ++ [ t3App ];
       # Bundle id → desktop number; macOS keys bindings by desktop UUIDs, new on each Mac.
       spaceBindings = {
         "com.t3tools.t3code" = 2;
@@ -99,6 +115,28 @@ in
         RunAtLoad = true;
         StartInterval = 300;
         AbandonProcessGroup = true; # the daemon outlives gpgconf
+      };
+    };
+
+    # In the login session: activation runs outside it, where the login keychain is
+    # out of reach. copyApps rewrites T3 at every switch (rsync --checksum), so
+    # WatchPaths re-signs it seconds later.
+    codesign = {
+      enable = true;
+      config = {
+        ProgramArguments = [
+          (lib.getExe codesign)
+          signingIdentity
+        ]
+        ++ signedPaths;
+        WatchPaths = [
+          "${t3App}/Contents/MacOS"
+          imessageDir
+        ];
+        RunAtLoad = true;
+        StartInterval = 3600;
+        StandardOutPath = "${home}/Library/Logs/mac-codesign.log";
+        StandardErrorPath = "${home}/Library/Logs/mac-codesign.log";
       };
     };
   };

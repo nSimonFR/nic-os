@@ -8,7 +8,7 @@
 # launchd runs a copy of the binary at a fixed path,
 # ~/.local/libexec/mautrix-imessage/mautrix-imessage, with no wrapper script: TCC
 # blamed a wrapper's nix bash, so a grant on the binary stayed denied (09/12).
-# The grant still breaks when a bump replaces the copy.
+# desktop.nix signs the copy with the local certificate, so the grant survives bumps.
 #
 # Needs, by hand and once (`mautrix-imessage -p` only tests the terminal you run
 # it from; check the agent with `lsof -c mautrix-imessage` showing chat.db open,
@@ -73,14 +73,13 @@ let
   configTemplate = (pkgs.formats.yaml { }).generate "mautrix-imessage.yaml" settings;
 
   # Writes config.yaml with the tokens filled in; refreshes the copy only when the
-  # binary changed, so its grant holds between deploys.
+  # package changed. Compared by store path: the signed copy never matches the build.
   prepare = pkgs.writeShellApplication {
     name = "mautrix-imessage-prepare";
     runtimeInputs = [
       pkgs.age
       pkgs.envsubst
       pkgs.coreutils
-      pkgs.diffutils
     ];
     text = ''
       umask 077
@@ -93,9 +92,10 @@ let
       set +a
       envsubst < ${configTemplate} > "${stateDir}/config.yaml.new"
       mv "${stateDir}/config.yaml.new" "${stateDir}/config.yaml"
-      if ! cmp -s ${lib.getExe package} "${bin}"; then
+      if [ ! -e "${bin}" ] || [ "$(cat "${bin}.src" 2>/dev/null)" != ${lib.getExe package} ]; then
         install -m 755 ${lib.getExe package} "${bin}.new"
         mv "${bin}.new" "${bin}"
+        echo ${lib.getExe package} > "${bin}.src"
       fi
     '';
   };
