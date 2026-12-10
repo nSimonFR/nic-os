@@ -249,3 +249,73 @@ def test_usable_date_drops_placeholders_and_future():
     assert ai.usable_date("2024-03-01", set(), today) == "2024-03-01"
     for bad in ("1900-01-01", "1970-01-01", "2027-05-01", "2024-03-02", "n/a", None):
         assert ai.usable_date(bad, {"2024-03-02"}, today) is None
+
+
+class PullingModel(FakeModel):
+    def __init__(self, answers, installed):
+        super().__init__(answers)
+        self.installed, self.pulled = list(installed), []
+
+    def models(self):
+        return self.installed
+
+    def pull(self, model):
+        self.pulled.append(model)
+
+
+def check_setup(tmp_path, installed=("cur", "new")):
+    docs = [doc(1, 1, tags=[10]), doc(2, 2, tags=[11]), doc(3, None)]
+    answers = {
+        "cur": {
+            1: ("Facture", "2024-03-01"),
+            2: ("Facture", "2024-03-01"),
+            3: ("Bail", "2024-01-01"),
+        },
+        "new": {1: ("Facture", "2024-03-01"), 2: ("Billets", "2024-03-01")},
+    }
+    cfg = ai.Config(model="cur", state=str(tmp_path), candidates=("new",))
+    return cfg, archive(docs), PullingModel(answers, installed)
+
+
+def test_check_pulls_proposes_benches_new_models_and_runs_once_a_month(tmp_path):
+    cfg, arch, model = check_setup(tmp_path, installed=("cur",))
+    may = dt.date(2026, 5, 1)
+    r = ai.check(cfg, arch, model, lambda m: None, may)
+    assert model.pulled == ["new"]
+    assert r["proposal_count"] == 1 and r["audit"]["untyped"] == 1
+    assert r["winner"] == "new" and set(r["bench"]) == {"cur", "new"}
+    text = ai.summary(r)
+    assert "better model: new" in text and "paperless-ai apply" in text
+    assert ai.check(cfg, arch, model, lambda m: None, may) is None
+
+
+def test_check_benches_only_new_models_or_each_quarter(tmp_path):
+    cfg, arch, model = check_setup(tmp_path)
+    (tmp_path / "benched.json").write_text('["cur", "new"]')
+    assert (
+        ai.check(cfg, arch, model, lambda m: None, dt.date(2026, 5, 1))["bench"] is None
+    )
+    assert ai.check(cfg, arch, model, lambda m: None, dt.date(2026, 7, 1))["bench"]
+
+
+def test_main_check_asks_for_a_retry_while_ollama_sleeps(tmp_path, capsys, monkeypatch):
+    class Down:
+        def models(self):
+            raise urllib.error.URLError("asleep")
+
+    env = {"PAPERLESS_AI_LLM_MODEL": "cur", "PAPERLESS_AI_STATE": str(tmp_path)}
+    run = lambda: ai.main(
+        ["check"], env=env, client=FakeClient([]), ollama=Down(), log=lambda m: None
+    )
+    monkeypatch.setattr(
+        ai.dt,
+        "date",
+        type("D", (dt.date,), {"today": staticmethod(lambda: dt.date(2026, 5, 2))}),
+    )
+    assert run() == ai.UNREACHABLE and capsys.readouterr().out == ""
+    monkeypatch.setattr(
+        ai.dt,
+        "date",
+        type("D", (dt.date,), {"today": staticmethod(lambda: dt.date(2026, 5, 7))}),
+    )
+    assert run() == 0 and "unreachable" in capsys.readouterr().out

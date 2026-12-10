@@ -6,6 +6,8 @@ best one, and audit the archive's quality.
   paperless-ai retype [--scope S]      propose types and dates (writes a file)
   paperless-ai apply FILE [--dates]    apply a reviewed proposals file
   paperless-ai audit                   list what looks wrong in the archive
+  paperless-ai check                   monthly: pull candidates, audit, propose,
+                                       bench when due; prints a summary, applies nothing
 
 Ground truth is a typed document with the VERIFIED_TAG (a human approved its
 type; `apply` adds it) or the no-ai tag (Papra import, woob bills). `bench`
@@ -19,6 +21,7 @@ Env: PAPERLESS_URL  PAPERLESS_USER  PAPERLESS_PASSWORD_FILE
      PAPERLESS_AI_LLM_ENDPOINT (Ollama)  PAPERLESS_AI_LLM_MODEL (current model)
      PAPERLESS_IGNORE_DATES (comma list, never answered as a document date)
      PAPERLESS_AI_STATE (where reports and proposals go)
+     PAPERLESS_AI_CANDIDATES (space list of models `check` pulls and benches)
 """
 
 import argparse
@@ -54,6 +57,14 @@ DATE_SLACK_DAYS = 31
 OLDEST_YEAR = 1950
 PLACEHOLDER_DATES = {"1970-01-01"}
 SKIP_MODELS = ("embed",)
+PULL_TIMEOUT = 3 * 3600
+# `check` benches every quarter even with no new candidate: the verified set
+# grows with each reviewed batch, so scores drift.
+BENCH_MONTHS = {1, 4, 7, 10}
+# The timer fires daily from the 1st to this day; past it, an unreachable
+# Ollama is reported instead of retried.
+CHECK_LAST_DAY = 7
+UNREACHABLE = 75  # EX_TEMPFAIL: the timer tries again tomorrow
 
 
 @dataclass
@@ -65,6 +76,7 @@ class Config:
     model: str = ""
     ignore_dates: frozenset = field(default_factory=frozenset)
     state: str = "/var/lib/paperless-ai"
+    candidates: tuple = ()
 
     @classmethod
     def from_env(cls, env=None):
@@ -80,6 +92,7 @@ class Config:
             model=get("PAPERLESS_AI_LLM_MODEL"),
             ignore_dates=frozenset(d for d in ignore if d),
             state=get("PAPERLESS_AI_STATE", cls.state),
+            candidates=tuple(get("PAPERLESS_AI_CANDIDATES").split()),
         )
 
 
@@ -103,6 +116,14 @@ class Ollama:
         tags = http_json(req, timeout=30, opener=self.opener)
         names = [m["name"] for m in tags.get("models", [])]
         return [n for n in names if not any(s in n for s in SKIP_MODELS)]
+
+    def pull(self, model):
+        req = urllib.request.Request(
+            f"{self.url}/api/pull",
+            json.dumps({"model": model, "stream": False}).encode(),
+            {"Content-Type": "application/json"},
+        )
+        return http_json(req, timeout=PULL_TIMEOUT, opener=self.opener)
 
     def classify(self, model, types, doc):
         """{"document_type", "date"} for one document; the type is one of `types`."""
@@ -363,6 +384,104 @@ def audit(archive, ignore, today):
 # ── cli ──────────────────────────────────────────────────────────────────────
 
 
+# ── check ────────────────────────────────────────────────────────────────────
+
+
+def check(cfg, archive, ollama, log, today):
+    """The monthly maintenance pass. Returns its result, or None when this
+    month already ran. Raises OSError (URLError) when Ollama is unreachable."""
+    path = f"{cfg.state}/check-{today:%Y-%m}.json"
+    if os.path.exists(path):
+        return None
+    installed = ollama.models()
+    candidates = sorted(set(cfg.candidates) | {cfg.model})
+    pulled = []
+    for m in candidates:
+        if m not in installed:
+            log(f"check: pulling {m}")
+            ollama.pull(m)
+            pulled.append(m)
+
+    found = audit(archive, cfg.ignore_dates, today)
+    rows = changes(
+        propose(
+            archive, ollama, cfg.model, archive.scope("untyped"), cfg.ignore_dates, log
+        )
+    )
+    proposals = None
+    if rows:
+        proposals = f"{cfg.state}/proposals-{stamp()}.json"
+        write_json(proposals, rows)
+
+    seen_path = f"{cfg.state}/benched.json"
+    seen = set(read_json(seen_path, []))
+    new = [m for m in candidates if m not in seen]
+    report = best = None
+    if new or today.month in BENCH_MONTHS:
+        report = bench(archive, ollama, candidates, 4, cfg.ignore_dates, log)
+        best = winner(report, cfg.model)
+        write_json(
+            f"{cfg.state}/bench-{stamp()}.json",
+            {"current": cfg.model, "winner": best, "report": report},
+        )
+        write_json(seen_path, sorted(seen | set(candidates)))
+
+    result = {
+        "month": f"{today:%Y-%m}",
+        "model": cfg.model,
+        "pulled": pulled,
+        "audit": {k: len(v) for k, v in found.items() if isinstance(v, list)},
+        "unused_types": found["unused_types"],
+        "proposals": proposals,
+        "proposal_count": len(rows),
+        "bench": report,
+        "winner": best,
+    }
+    write_json(path, result)
+    return result
+
+
+def summary(r):
+    """The Telegram text for one check result."""
+    a = r["audit"]
+    lines = [f"Paperless monthly check ({r['month']}, {r['model']})", ""]
+    if r["pulled"]:
+        lines.append(f"- pulled: {', '.join(r['pulled'])}")
+    lines.append(
+        f"- audit: {a['untyped']} untyped, {a['date_is_added_day']} dated on their "
+        f"added day, {a['ignored_date']} on an ignored date, "
+        f"{a['implausible_year']} implausible years"
+    )
+    if r["unused_types"]:
+        lines.append(f"- unused types: {', '.join(r['unused_types'])}")
+    if r["proposals"]:
+        lines.append(
+            f"- {r['proposal_count']} proposals for untyped documents, review then: "
+            f"sudo paperless-ai apply {r['proposals']} --dates"
+        )
+    if r["bench"]:
+        scores = ", ".join(
+            f"{m} {s['type_pct']}%/{s['date_pct']}%"
+            for m, s in sorted(r["bench"].items())
+        )
+        lines.append(f"- bench (type/date): {scores}")
+        lines.append(
+            f"- better model: {r['winner']} (set PAPERLESS_AI_LLM_MODEL in nic-os, "
+            f"then retype --scope ai)"
+            if r["winner"]
+            else "- current model stays the best"
+        )
+    return "\n".join(lines)
+
+
+def read_json(path, default):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return default
+
+
 def stamp(now=None):
     return (now or dt.datetime.now()).strftime("%Y%m%d-%H%M%S")
 
@@ -398,6 +517,7 @@ def parse(argv):
     a.add_argument("file")
     a.add_argument("--dates", action="store_true", help="also set the created date")
     sub.add_parser("audit")
+    sub.add_parser("check")
     return ap.parse_args(argv)
 
 
@@ -434,6 +554,18 @@ def main(argv=None, env=None, client=None, ollama=None, log=None):
         print(
             f"\n{len(rows)} changes in {path}; review, then: paperless-ai apply {path}"
         )
+    elif args.cmd == "check":
+        today = dt.date.today()
+        try:
+            result = check(cfg, archive, ollama, log, today)
+        except (urllib.error.URLError, OSError) as e:
+            log(f"check: Ollama unreachable: {e}")
+            if today.day < CHECK_LAST_DAY:
+                return UNREACHABLE
+            print(f"Paperless monthly check skipped: Ollama unreachable all week ({e})")
+            return 0
+        if result:
+            print(summary(result))
     elif args.cmd == "apply":
         with open(args.file, encoding="utf-8") as f:
             apply(client, archive, json.load(f), args.dates, log)

@@ -24,6 +24,7 @@
   redisHost,
   redisPort,
   username,
+  telegramChatId,
   ...
 }:
 let
@@ -148,6 +149,23 @@ let
 
   # Root-only CLI: model bench, re-typing, quality audit (nicos_scripts/paperless/ai.py).
   aiState = "/var/lib/paperless-ai";
+  # Models the monthly check pulls on beast and benches against the current one
+  # (PAPERLESS_AI_LLM_MODEL). Add a new release here to have it tried.
+  aiCandidates = [ ];
+
+  telegramSend = (import ../../../shared/notify.nix { inherit pkgs; }).send {
+    tokenFile = config.age.secrets.telegram-bot-token.path;
+    chatId = telegramChatId;
+    name = "paperless-ai-telegram-send";
+  };
+
+  # Monthly maintenance: one Telegram summary, nothing applied. Exit 75 means
+  # Ollama is asleep; the timer tries again the next day, up to the 7th.
+  paperlessAiCheck = pkgs.writeShellScript "paperless-ai-check" ''
+    set -euo pipefail
+    out=$(${paperlessAi}/bin/paperless-ai check)
+    if [ -n "$out" ]; then printf '%s' "$out" | ${telegramSend} -m plain; fi
+  '';
   paperlessAi = pkgs.writeShellApplication {
     name = "paperless-ai";
     text = ''
@@ -160,6 +178,7 @@ let
       export PAPERLESS_AI_LLM_ENDPOINT=${cfg.settings.PAPERLESS_AI_LLM_ENDPOINT}
       export PAPERLESS_AI_LLM_MODEL=${cfg.settings.PAPERLESS_AI_LLM_MODEL}
       export PAPERLESS_AI_STATE=${aiState}
+      export PAPERLESS_AI_CANDIDATES=${lib.escapeShellArg (lib.concatStringsSep " " aiCandidates)}
       ${wake}
       exec ${pkgs.nicos-scripts}/bin/paperless-ai "$@"
     '';
@@ -479,9 +498,31 @@ in
         };
       };
     }
+    {
+      paperless-ai-check = {
+        description = "Monthly Paperless AI check: audit, proposals, model bench";
+        after = [ "network-online.target" ];
+        wants = [ "network-online.target" ];
+        serviceConfig = {
+          Type = "oneshot";
+          ExecStart = paperlessAiCheck;
+          SuccessExitStatus = [ 75 ];
+        };
+      };
+    }
   ];
 
   systemd.timers = {
+    paperless-ai-check = {
+      description = "Monthly Paperless AI check, retried daily until beast answers";
+      wantedBy = [ "timers.target" ];
+      timerConfig = {
+        # Daily on the 1st-7th: the first run that reaches Ollama does the
+        # month's check; the others find its report and stop.
+        OnCalendar = "*-*-01..07 11:00:00";
+        Persistent = true;
+      };
+    };
     paperless-drain = {
       description = "Fetch Paperless mail and drain its queue";
       wantedBy = [ "timers.target" ];
