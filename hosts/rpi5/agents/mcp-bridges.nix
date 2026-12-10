@@ -422,7 +422,7 @@ let
       description = "GitHub MCP (github-mcp-server)";
       internalPort = 13372;
       proxyPort = 8490;
-      publicPort = 4130;
+      publicPort = 4150;
       order = 186;
       token = true;
       units = [ ];
@@ -443,7 +443,7 @@ let
       description = "Google Maps MCP (cablate/mcp-google-map)";
       internalPort = 13373;
       proxyPort = 8500;
-      publicPort = 4140;
+      publicPort = 4160;
       order = 187;
       token = true;
       units = [ ];
