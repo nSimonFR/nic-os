@@ -45,6 +45,7 @@ in
 {
   imports = [
     ./components/homebrew.nix
+    ./dock.nix
     ./dock-nextcloud.nix
     ./cachix-agent.nix
     ./entire.nix

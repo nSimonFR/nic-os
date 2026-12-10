@@ -1,4 +1,4 @@
-# Runs right after nix-darwin's Dock writes and restart (userDefaults), as the user in
+# Runs right after dock.nix's Dock write (userDefaults), as the user in
 # their GUI session, so `defaults` reaches the Dock's own preferences.
 {
   config,

@@ -1,0 +1,52 @@
+{
+  "settings": {
+    "autohide": true,
+    "launchanim": false,
+    "minimize-to-application": true,
+    "mru-spaces": false,
+    "show-recents": false,
+    "tilesize": 60
+  },
+  "apps": [
+    "/System/Applications/Preview.app",
+    "/Applications/Zen.app",
+    "~/Applications/Home Manager Apps/T3 Code (Beta).app",
+    "/Applications/iTerm.app",
+    "/Applications/Linear.app",
+    "/Applications/Slack.app",
+    "/Applications/Spotify.app",
+    "/Applications/WhatsApp.app",
+    "/Applications/Telegram.app",
+    "/System/Applications/Messages.app",
+    "/Applications/ChatGPT.app",
+    "/Applications/Spark Desktop.app",
+    "/System/Applications/Reminders.app",
+    "/Applications/Bitwarden.app"
+  ],
+  "others": [
+    {
+      "folder": {
+        "path": "~/Nextcloud",
+        "arrangement": "date-added",
+        "displayas": "folder",
+        "showas": "automatic"
+      }
+    },
+    {
+      "folder": {
+        "path": "/private/tmp",
+        "arrangement": "date-added",
+        "displayas": "stack",
+        "showas": "fan"
+      }
+    },
+    {
+      "folder": {
+        "path": "~/Downloads",
+        "arrangement": "date-added",
+        "displayas": "stack",
+        "showas": "fan"
+      }
+    }
+  ]
+}
