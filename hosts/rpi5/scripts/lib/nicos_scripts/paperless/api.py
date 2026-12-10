@@ -5,8 +5,11 @@ call keeps it awake for another idle period.
 """
 
 import base64
+import http.client
 import json
 import mimetypes
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
@@ -22,9 +25,14 @@ MATCH_NONE = 0
 # woob bills): the AI-suggestions workflow skips them instead of overwriting it.
 NO_AI_TAG = "no-ai"
 
+# The proxy drops a connection now and then while the stack restarts or is
+# busy; GET and PATCH are idempotent, so they are sent again.
+RETRIES = 5
+RETRY_METHODS = {"GET", "PATCH"}
+
 
 class Paperless:
-    def __init__(self, url, user, password, opener=None, timeout=120):
+    def __init__(self, url, user, password, opener=None, timeout=120, sleep=time.sleep):
         self.url = url.rstrip("/")
         token = base64.b64encode(f"{user}:{password}".encode()).decode()
         self.headers = {
@@ -33,6 +41,7 @@ class Paperless:
         }
         self.opener = opener
         self.timeout = timeout
+        self.sleep = sleep
 
     def _req(self, method, path, payload=None):
         data, headers = None, dict(self.headers)
@@ -42,7 +51,17 @@ class Paperless:
         req = urllib.request.Request(
             self._abs(path), data=data, headers=headers, method=method
         )
-        return http_json(req, timeout=self.timeout, opener=self.opener)
+        tries = RETRIES if method in RETRY_METHODS else 1
+        for attempt in range(1, tries + 1):
+            try:
+                return http_json(req, timeout=self.timeout, opener=self.opener)
+            except urllib.error.HTTPError as e:
+                if e.code < 500 or attempt == tries:
+                    raise
+            except (urllib.error.URLError, http.client.HTTPException, OSError):
+                if attempt == tries:
+                    raise
+            self.sleep(5 * attempt)
 
     def _abs(self, path):
         return path if path.startswith("http") else f"{self.url}{path}"
