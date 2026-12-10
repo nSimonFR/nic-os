@@ -10,10 +10,16 @@ usage: homepage-wallpaper URL [--monitor MODEL_SUBSTRING]
 """
 
 import argparse
+import ctypes
 import os
 import sys
 
-import gi
+# Hyprland hands its children an ambient capability (CAP_WAKE_ALARM) and WebKit's
+# bwrap sandbox refuses to start with one ("Unexpected capabilities"). Ambient sets
+# are per thread: clear it before GTK starts any thread, so every child execs bare.
+ctypes.CDLL(None).prctl(47, 4, 0, 0, 0)  # PR_CAP_AMBIENT, PR_CAP_AMBIENT_CLEAR_ALL
+
+import gi  # noqa: E402
 
 gi.require_version("Gdk", "4.0")
 gi.require_version("Gtk", "4.0")
