@@ -10,7 +10,7 @@ scripts and the list of personal folders live outside this public repo.
   keep data in `~/Library/{Containers,Group Containers}`, which an agent shell
   can't read: run it as `ssh <user>@localhost mac-app-inventory`.
 - Export what has an export: Raycast (`.rayconfig`), `defaults export` of
-  `com.apple.dock`, `com.apple.spaces`, `com.stonerl.Thaw`.
+  `com.apple.spaces`, `com.stonerl.Thaw`.
 - An MDM may impose the account name: set `macUsername` in `flake.nix` first.
 
 ## D-day
