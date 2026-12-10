@@ -469,7 +469,7 @@ in
           };
           script = ''
             # messaging is in messaging/messaging-mcp.nix, the rest here.
-            for name in mail messaging karakeep nextcloud immich beszel; do
+            for name in mail messaging karakeep nextcloud immich beszel codemode-direct; do
               f=${tokenDir}/$name
               [ -s "$f" ] || ${pkgs.openssl}/bin/openssl rand -hex 32 > "$f"
             done

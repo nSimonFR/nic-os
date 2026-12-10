@@ -20,6 +20,7 @@ import {
   makeAuth,
   makeLogger,
   search,
+  serveDirect,
   serveHttp,
   Upstream,
 } from "./server.mjs";
@@ -807,4 +808,64 @@ test("direct connectors take Aperture's auth shapes, secrets from env or credent
   const again = directConnectors({ ...spec, freereps: { ...spec.freereps, tools: [] } }, { env: { CREDENTIALS_DIRECTORY: dir } });
   assert.equal(again[0].revision, out[0].revision);
   assert.notEqual(again[2].revision, out[2].revision);
+});
+
+test("serveDirect: Aperture lists a direct connector from disk and calls it by the app's names", async () => {
+  const app = await fakeApp();
+  const file = join(mkdtempSync(join(tmpdir(), "codemode-")), "direct-sure.json");
+  writeFileSync(
+    file,
+    JSON.stringify({
+      revision: "r",
+      at: Date.now(),
+      tools: [
+        { name: "get_accounts", description: "List accounts", inputSchema: { type: "object" } },
+        { name: "delete_all", inputSchema: { type: "object" } },
+      ],
+    }),
+  );
+  const sure = new Direct("sure", app.url, {
+    headers: { Authorization: "Bearer secret" },
+    include: ["get_accounts"],
+    revision: "r",
+    file,
+  });
+  const http = serveDirect([sure], "tok");
+  await new Promise((r) => http.listen(0, "127.0.0.1", r));
+  const base = `http://127.0.0.1:${http.address().port}`;
+  try {
+    const post = (path, auth) =>
+      fetch(`${base}${path}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream", ...(auth && { Authorization: auth }) },
+        body: "{}",
+      });
+    assert.equal((await post("/direct/sure")).status, 401);
+    assert.equal((await post("/direct/sure", "Bearer nope")).status, 401);
+    assert.equal((await post("/direct/other", "Bearer tok")).status, 404);
+    assert.equal((await post("/mcp", "Bearer tok")).status, 404);
+
+    const client = new Client({ name: "aperture", version: "1" });
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(`${base}/direct/sure`), {
+        requestInit: { headers: { Authorization: "Bearer tok" } },
+      }),
+    );
+    const { tools } = await client.listTools();
+    // The grant applies, names are the app's own (Aperture adds `sure_`), and the app sleeps.
+    assert.deepEqual(tools.map((t) => [t.name, t.description]), [["get_accounts", "List accounts"]]);
+    assert.equal(app.hits.list, 0);
+
+    const r = await client.callTool({ name: "get_accounts", arguments: { page: 3 } });
+    assert.deepEqual(JSON.parse(r.content[0].text), { accounts: [1], page: 3 });
+    assert.equal(app.hits.call, 1);
+    const refused = await client.callTool({ name: "delete_all", arguments: {} });
+    assert.equal(refused.isError, true);
+    assert.equal(app.hits.call, 1);
+    await client.close();
+    await sure.refreshing;
+  } finally {
+    http.close();
+    app.http.close();
+  }
 });
