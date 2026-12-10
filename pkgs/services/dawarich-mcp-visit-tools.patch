@@ -1,0 +1,188 @@
+diff --git a/app/controllers/api/v1/mcp_controller.rb b/app/controllers/api/v1/mcp_controller.rb
+index 8b12ca7..ef87894 100644
+--- a/app/controllers/api/v1/mcp_controller.rb
++++ b/app/controllers/api/v1/mcp_controller.rb
+@@ -3,7 +3,10 @@
+ module Api
+   module V1
+     class McpController < ApiController
+-      TOOLS = [McpTools::GetTimeline, McpTools::GetLatestLocation, McpTools::SearchVisits].freeze
++      TOOLS = [
++        McpTools::GetTimeline, McpTools::GetLatestLocation, McpTools::SearchVisits,
++        McpTools::ListVisits, McpTools::UpdateVisit, McpTools::MergeVisits, McpTools::BulkUpdateVisits
++      ].freeze
+ 
+       before_action :require_pro_api!
+ 
+@@ -26,7 +29,7 @@ module Api
+           name: 'dawarich',
+           title: 'Dawarich',
+           version: APP_VERSION,
+-          instructions: "Use these read-only tools to inspect the authenticated user's own location history.",
++          instructions: "Use these tools to inspect the authenticated user's own location history; update_visit, merge_visits and bulk_update_visits change it.",
+           tools: TOOLS,
+           server_context: { user: current_api_user }
+         )
+diff --git a/app/services/mcp_tools/bulk_update_visits.rb b/app/services/mcp_tools/bulk_update_visits.rb
+new file mode 100644
+index 0000000..81aebc1
+--- /dev/null
++++ b/app/services/mcp_tools/bulk_update_visits.rb
+@@ -0,0 +1,29 @@
++# frozen_string_literal: true
++
++module McpTools
++  class BulkUpdateVisits < BaseTool
++    tool_name 'bulk_update_visits'
++    title 'Set the status of several visits'
++    description 'Confirm or decline several of the authenticated user\'s visits at once. Only on the user\'s ' \
++                'explicit decision.'
++    annotations(read_only_hint: false, destructive_hint: false, idempotent_hint: true, open_world_hint: false)
++    input_schema(
++      properties: {
++        ids: { type: 'array', items: { type: 'integer' }, minItems: 1, description: 'Visit ids from list_visits.' },
++        status: { type: 'string', enum: Visit.statuses.keys }
++      },
++      required: %w[ids status],
++      additionalProperties: false
++    )
++
++    class << self
++      def call(ids:, status:, server_context:)
++        service = Visits::BulkUpdate.new(server_context.fetch(:user), ids, status)
++        result = service.call
++        return failure(service.errors.join(', ')) unless result
++
++        success(updated_count: result[:count])
++      end
++    end
++  end
++end
+diff --git a/app/services/mcp_tools/list_visits.rb b/app/services/mcp_tools/list_visits.rb
+new file mode 100644
+index 0000000..a3219cb
+--- /dev/null
++++ b/app/services/mcp_tools/list_visits.rb
+@@ -0,0 +1,49 @@
++# frozen_string_literal: true
++
++module McpTools
++  class ListVisits < BaseTool
++    MAX_LIMIT = 200
++
++    tool_name 'list_visits'
++    title 'List visits'
++    description "List the authenticated user's visits that start in a time range, oldest first, with their ids " \
++                "(needed by update_visit, merge_visits and bulk_update_visits). #{VISIT_STATUS_NOTE}"
++    annotations(read_only_hint: true, destructive_hint: false, idempotent_hint: true, open_world_hint: false)
++    input_schema(
++      properties: {
++        start_at: { type: 'string', description: 'Range start, ISO 8601 date or timestamp.' },
++        end_at: { type: 'string', description: 'Inclusive range end, ISO 8601 date or timestamp.' },
++        status: { type: 'string', enum: Visit.statuses.keys, description: 'Only visits with this status.' },
++        limit: { type: 'integer', minimum: 1, maximum: MAX_LIMIT, description: "Defaults to #{MAX_LIMIT}." }
++      },
++      required: %w[start_at end_at],
++      additionalProperties: false
++    )
++
++    class << self
++      def call(start_at:, end_at:, server_context:, status: nil, limit: MAX_LIMIT)
++        user = server_context.fetch(:user)
++        Time.use_zone(user.safe_settings.timezone) do
++          from = Time.zone.parse(start_at)
++          to = Time.zone.parse(end_at)
++          to = to.end_of_day if end_at.length <= 10
++          visits = user.scoped_visits.where(started_at: from..to).preload(:place).order(:started_at)
++          visits = visits.where(status: status) if status
++          success(visits: visits.limit(limit).map { |visit| entry(visit) })
++        end
++      rescue ArgumentError, TypeError
++        failure('start_at and end_at must be ISO 8601 dates or timestamps')
++      end
++
++      private
++
++      def entry(visit)
++        {
++          id: visit.id, name: visit.display_name, status: visit.status,
++          started_at: visit.started_at.iso8601, ended_at: visit.ended_at.iso8601, duration: visit.duration,
++          place_name: visit.place&.name, city: visit.place&.city
++        }
++      end
++    end
++  end
++end
+diff --git a/app/services/mcp_tools/merge_visits.rb b/app/services/mcp_tools/merge_visits.rb
+new file mode 100644
+index 0000000..2795745
+--- /dev/null
++++ b/app/services/mcp_tools/merge_visits.rb
+@@ -0,0 +1,29 @@
++# frozen_string_literal: true
++
++module McpTools
++  class MergeVisits < BaseTool
++    tool_name 'merge_visits'
++    title 'Merge visits'
++    description 'Merge several of the authenticated user\'s visits (one real stop split in pieces) into one. ' \
++                'Cannot be undone. Only on the user\'s explicit decision.'
++    annotations(read_only_hint: false, destructive_hint: true, idempotent_hint: false, open_world_hint: false)
++    input_schema(
++      properties: { ids: { type: 'array', items: { type: 'integer' }, minItems: 2, description: 'Visit ids.' } },
++      required: %w[ids],
++      additionalProperties: false
++    )
++
++    class << self
++      def call(ids:, server_context:)
++        visits = server_context.fetch(:user).scoped_visits.where(id: ids).order(started_at: :asc)
++        return failure('one or more visits not found') if visits.length != ids.uniq.length
++
++        service = Visits::MergeService.new(visits)
++        merged = service.call
++        return failure(service.errors.join(', ')) unless merged&.persisted?
++
++        success(id: merged.id, name: merged.display_name, status: merged.status)
++      end
++    end
++  end
++end
+diff --git a/app/services/mcp_tools/update_visit.rb b/app/services/mcp_tools/update_visit.rb
+new file mode 100644
+index 0000000..d9f6a31
+--- /dev/null
++++ b/app/services/mcp_tools/update_visit.rb
+@@ -0,0 +1,32 @@
++# frozen_string_literal: true
++
++module McpTools
++  class UpdateVisit < BaseTool
++    tool_name 'update_visit'
++    title 'Update a visit'
++    description "Confirm, decline or rename one of the authenticated user's visits. Naming a suggested visit " \
++                'confirms it unless a status is given. Only on the user\'s explicit decision.'
++    annotations(read_only_hint: false, destructive_hint: false, idempotent_hint: true, open_world_hint: false)
++    input_schema(
++      properties: {
++        id: { type: 'integer', description: 'Visit id from list_visits.' },
++        status: { type: 'string', enum: Visit.statuses.keys },
++        name: { type: 'string', description: 'New visit name.' }
++      },
++      required: %w[id],
++      additionalProperties: false
++    )
++
++    class << self
++      def call(id:, server_context:, status: nil, name: nil)
++        visit = server_context.fetch(:user).scoped_visits.find_by(id: id)
++        return failure('visit not found') unless visit
++
++        visit.name = name.presence if name
++        visit.status = status || (name && visit.suggested? ? 'confirmed' : visit.status)
++        visit.save!
++        success(id: visit.id, name: visit.display_name, status: visit.status)
++      end
++    end
++  end
++end
