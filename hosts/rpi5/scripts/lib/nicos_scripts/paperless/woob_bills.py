@@ -56,6 +56,7 @@ NEEDS_USER = {
     "DecoupledValidation",
     "ActionNeeded",
     "AuthMethodNotImplemented",
+    "SentOTPQuestion",
 }
 
 
