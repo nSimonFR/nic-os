@@ -286,7 +286,8 @@
       mode = "0400";
     };
     paperless-woob = {
-      # Portal logins for paperless-woob (JSON, see nicos_scripts/paperless/woob_bills.py).
+      # Portal backends for paperless-woob (JSON, see nicos_scripts/paperless/woob_bills.py);
+      # no password: those are read from the Vaultwarden Agents org.
       file = ./secrets/paperless-woob.age;
       mode = "0400";
     };

@@ -23,6 +23,7 @@
   beastOllamaUrl,
   redisHost,
   redisPort,
+  username,
   ...
 }:
 let
@@ -127,8 +128,8 @@ let
   };
 
   # woob core from nixpkgs, its site modules from the woob-src input (master).
-  # schwifty: the societegenerale module. No python-jose (nixpkgs marks it
-  # insecure), so the bouygues module can't load.
+  # schwifty: a bank module imports it. No python-jose (nixpkgs marks it
+  # insecure), so the modules that need it can't load.
   woobPython = pkgs.python3.withPackages (ps: [
     ps.woob
     ps.schwifty
@@ -373,15 +374,17 @@ in
         };
       };
 
-      # ── Portal bills via woob (orange/Sosh, ameli, societegenerale, cesu…) ─
-      # Backends and logins live in agenix paperless-woob; with none it is a
-      # no-op. A portal asking for a code fails the unit (alert) and is retried
-      # the next day; the cookies and 2FA trust persist in the state dir.
+      # ── Portal bills via woob (one backend per portal, see woob_bills.py) ──
+      # Backends live in agenix paperless-woob; their logins are read at each
+      # run from the Vaultwarden Agents org (vault-agent's bot). With no backend
+      # it is a no-op. A portal asking for a code fails the unit (alert) and is
+      # retried the next day; the cookies and 2FA trust persist in the state dir.
       paperless-woob = {
         description = "Fetch portal bills with woob into Paperless";
         after = [
           "paperless-proxy.socket"
           "network-online.target"
+          "vaultwarden-proxy.socket"
         ];
         wants = [ "network-online.target" ];
         unitConfig.ConditionMemoryPressure = "10%/1min";
@@ -389,6 +392,9 @@ in
           PAPERLESS_WOOB_FILE = config.age.secrets.paperless-woob.path;
           PAPERLESS_WOOB_MODULES = "${inputs.woob-src}/modules";
           PAPERLESS_WOOB_STATE_DIR = "/var/lib/paperless-woob";
+          VAULT_URL = "http://127.0.0.1:8222/vaultwarden";
+          VAULT_AGENT_EMAIL = "${username}+agents@pm.me";
+          VAULT_AGENT_PASSWORD_FILE = config.age.secrets.vaultwarden-agent-password.path;
           PYTHONPATH = "${pkgs.nicos-scripts}/${pkgs.python3.sitePackages}";
         };
         serviceConfig = {
