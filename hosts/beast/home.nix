@@ -110,6 +110,8 @@
   home.packages = [
     (lib.hiPrio (pkgs.btop.override { cudaSupport = true; }))
     (pkgs.callPackage ../../pkgs/desktop/hypr-alttab.nix { })
+    # The homepage over wallpaper.png, under every window (started in hyprland.lua).
+    (pkgs.callPackage ../../pkgs/desktop/homepage-wallpaper { })
   ];
 
   # The daemon outlives upgrades; the next Super+Tab starts the new build.
