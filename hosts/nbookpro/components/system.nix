@@ -39,6 +39,10 @@
     };
 
     CustomUserPreferences = {
+      # Plash (masApps) shows the homepage as the desktop: on every Space, not
+      # only the one it started on. The page itself is added once by hand.
+      "com.sindresorhus.Plash".showOnAllSpaces = true;
+
       "com.apple.AppleMultitouchTrackpad" = {
         DragLock = false;
         Dragging = false;
