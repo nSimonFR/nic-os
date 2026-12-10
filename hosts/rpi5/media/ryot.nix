@@ -156,8 +156,16 @@ let
   # >98 % of Postgres reads, 2026-12-08). Indexing only the uncleared runs
   # makes a batch 0.3 ms. Before Ryot starts, so no lock meets a query; the
   # table is absent on a fresh install (`-`: ignored), V11 makes it.
-  retentionIndex = pkgs.writeShellApplication {
-    name = "ryot-retention-index";
+  #
+  # random_page_cost 1.1 (the database is on the SSD; Postgres assumes 4, a
+  # spinning disk): V11's script-liveness check runs `exists (select 1 from
+  # automation_run where sandbox_script_id = s.id or (plugin_revision_id = … and
+  # (status … or artifacts_expire_at > $1)))` once per sandbox script. With a
+  # generic plan and cost 4 it seq-scanned the 256 MB table 241 times at every
+  # wake: 1.8 M blocks (~14 GiB) read, 16 s. With 1.1 it uses the indexes:
+  # ~100 blocks, 2.8 s (2026-12-10). Applies to new connections only.
+  dbTuning = pkgs.writeShellApplication {
+    name = "ryot-db-tuning";
     runtimeInputs = [
       config.services.postgresql.package
       pkgs.util-linux
@@ -165,6 +173,8 @@ let
     text = ''
       runuser -u postgres -- psql -X -q -d ryotv2 -c \
         "create index if not exists nic_automation_run_artifact_pending_idx on automation_run (artifacts_expire_at, id) where sandbox_script_id is not null and next_attempt_at is null"
+      runuser -u postgres -- psql -X -q -d ryotv2 -c \
+        "alter database ryotv2 set random_page_cost = 1.1"
     '';
   };
 
@@ -255,7 +265,7 @@ in
         (lib.getExe prepareRootfs)
         (lib.getExe writeEnv)
         "-${lib.getExe releaseImportSlot}"
-        "-${lib.getExe retentionIndex}"
+        "-${lib.getExe dbTuning}"
       ];
       ExecStart = lib.escapeShellArgs [
         "${config.systemd.package}/bin/systemd-nspawn"
