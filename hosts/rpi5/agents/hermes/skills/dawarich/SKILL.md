@@ -77,7 +77,7 @@ It returns per day a `summary` (distance, places, time moving), and `entries`: `
 (mode, distance) and `visit` (name, `status`, place, city, duration). A midnight-crossing
 entry reappears on the next day with `continuation_of_date`: don't count it twice.
 `dawarich_search_visits({ query })` finds visits by name or place; `dawarich_get_latest_location`
-gives the newest point. Visit entries carry no id: Part 2 gets them from REST.
+gives the newest point. Visit entries carry no id: Part 2 lists them with ids.
 
 Build a compact, Telegram-friendly recap: cities, the ordered stops with names and durations,
 and the journeys. Raw point counts (tracking health) still come from REST:
@@ -85,84 +85,20 @@ and the journeys. Raw point counts (tracking health) still come from REST:
 
 ## Part 2 — Fix the timeline (visits)
 
-Visit object shape (from the list endpoint):
+`status` is `suggested` (needs review), `confirmed` or `declined`. Code Mode tools:
 
-```
-{ id, started_at, ended_at, duration(min), name, status, confidence,
-  place: { id, latitude, longitude }, area_id }
-```
+- `dawarich_list_visits({ start_at, end_at, status? })`: visits with their **ids**, oldest first.
+  Use it with `status: "suggested"` to list what needs review; keep the sort stable so a place
+  the user names maps back to an id. Don't send the raw list: format it per the Telegram section.
+- `dawarich_update_visit({ id, status?, name? })`: confirm, decline or rename one. Naming a
+  suggested visit confirms it unless `status` is given.
+- `dawarich_bulk_update_visits({ ids, status })`: confirm or decline several.
+- `dawarich_merge_visits({ ids })`: merge one real stop split into pieces (cannot be undone).
 
-`status` is one of: **`suggested`** (needs review), **`confirmed`** (kept), **`declined`** (rejected).
-
-### List the visits that still need review
-
-The list endpoint has **no** status query param — filter client-side with jq:
-
-```bash
-curl -fsS "${AUTH[@]}" \
-  "$DAWARICH_BASE_URL/api/v1/visits?start_at=2026-07-19T00:00:00&end_at=2026-07-19T23:59:59" \
-  | jq -r '[.[] | select(.status=="suggested")]
-           | to_entries[]
-           | "\(.key+1). id=\(.value.id) | \(.value.name) | \(.value.started_at[11:16])-\(.value.ended_at[11:16]) | \(.value.duration)min"'
-```
-
-This is the raw list for your own use — do **not** send it verbatim. Format it for the user
-per "Sending the daily message to Telegram" below (one bullet list, trimmed names, no raw
-`id=`), keeping the sort stable so a place the user references maps back to these ids.
-
-### Name suggestions for a visit
-
-If a suggested visit is unnamed or wrong, ask Dawarich for candidate places (nearby POIs
-from reverse-geocoding), then offer them:
-
-```bash
-curl -fsS "${AUTH[@]}" "$DAWARICH_BASE_URL/api/v1/visits/218/possible_places" | jq .
-```
-
-### Confirm / rename a single visit — `PATCH /api/v1/visits/{id}`
-
-Body accepts `name`, `status`, and `place_id` (attach one of the possible_places).
-
-```bash
-# confirm as-is
-curl -fsS -X PATCH "${AUTH[@]}" -H "Content-Type: application/json" \
-  "$DAWARICH_BASE_URL/api/v1/visits/218" -d '{"status":"confirmed"}' | jq '{id,name,status}'
-
-# rename + confirm
-curl -fsS -X PATCH "${AUTH[@]}" -H "Content-Type: application/json" \
-  "$DAWARICH_BASE_URL/api/v1/visits/218" -d '{"name":"Gym","status":"confirmed"}' | jq '{id,name,status}'
-
-# attach a specific place from possible_places, and confirm
-curl -fsS -X PATCH "${AUTH[@]}" -H "Content-Type: application/json" \
-  "$DAWARICH_BASE_URL/api/v1/visits/218" -d '{"place_id":3,"status":"confirmed"}' | jq '{id,name,status}'
-```
-
-### Decline noise
-
-```bash
-curl -fsS -X PATCH "${AUTH[@]}" -H "Content-Type: application/json" \
-  "$DAWARICH_BASE_URL/api/v1/visits/218" -d '{"status":"declined"}' | jq '{id,status}'
-```
-
-### Bulk confirm / decline — `POST /api/v1/visits/bulk_update`
-
-Body: `visit_ids` (array) + `status` (`suggested`|`confirmed`|`declined`), both required.
-
-```bash
-curl -fsS -X POST "${AUTH[@]}" -H "Content-Type: application/json" \
-  "$DAWARICH_BASE_URL/api/v1/visits/bulk_update" \
-  -d '{"visit_ids":[218,219,221],"status":"confirmed"}' | jq .
-```
-
-### Merge duplicate/split visits — `POST /api/v1/visits/merge`
-
-When one real stop got split into several suggestions, merge them into one. Body:
-`visit_ids` (array, required).
-
-```bash
-curl -fsS -X POST "${AUTH[@]}" -H "Content-Type: application/json" \
-  "$DAWARICH_BASE_URL/api/v1/visits/merge" -d '{"visit_ids":[220,221]}' | jq .
-```
+Never call these without an explicit user decision: the recap is read-only.
+Place suggestions (`possible_places`) and attaching a place have no tool: use
+`GET $DAWARICH_BASE_URL/api/v1/visits/<id>/possible_places` and
+`PATCH …/visits/<id>` with `{"place_id":…}` (REST, setup above).
 
 ---
 
@@ -234,10 +170,10 @@ by **replying in Telegram** referencing the place — e.g. `rename Place des Vos
 a visit id, re-fetch that day's **suggested** visits (same `started_at` sort) and match by name
 or time, then apply:
 
-- confirm / keep → `PATCH status=confirmed`
-- a new name → `PATCH name=… status=confirmed`
-- drop / no → `PATCH status=declined`
-- merge → `POST /visits/merge` with the matched ids
+- confirm / keep → `update_visit` with `status: "confirmed"`
+- a new name → `update_visit` with `name` (confirms it)
+- drop / no → `update_visit` with `status: "declined"`
+- merge → `merge_visits` with the matched ids
 
 Default to yesterday (the last recap's day) unless the user names a date. Reply confirming
 exactly what changed.
@@ -254,7 +190,7 @@ This is the intended daily flow (also driven by a cron job):
 4. Reply confirming exactly what changed.
 
 Never mutate a visit without an explicit user decision — the recap is read-only;
-PATCH/merge/bulk_update only run in response to the user's reply.
+the update, merge and bulk tools only run in response to the user's reply.
 
 ## Notes / gotchas
 

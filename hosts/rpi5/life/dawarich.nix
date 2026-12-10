@@ -37,7 +37,10 @@ in
     enable = true;
     # release-25.11's dawarich is frozen at 1.7.5; track the unstable package
     # for the latest release (mirrors immich in hosts/rpi5/media/immich.nix).
-    package = unstablePkgs.dawarich;
+    # + visit tools (list, update, merge, bulk status) for its MCP, whose upstream is read-only.
+    package = unstablePkgs.dawarich.overrideAttrs (old: {
+      patches = (old.patches or [ ]) ++ [ ../../../pkgs/services/dawarich-mcp-visit-tools.patch ];
+    });
     localDomain = tailnetFqdn;
     webPort = backendPort;
     configureNginx = false; # Tailscale Serve handles HTTPS
