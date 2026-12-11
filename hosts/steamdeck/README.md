@@ -87,8 +87,10 @@ snapshots Storj does not have yet are sent, then it forgets with the same policy
 `backend` in `~/.config/rclone/rclone.conf`, a Storj grant for the `deck-saves` bucket
 only, copied by hand from the former Decky Cloud Save plugin (a secret, so not in Nix;
 on a new Deck, create a grant in Storj's console). Offline, the local history keeps
-working and Storj catches up later. Saves reached through a link (emulator folders EmuDeck links in) are not
-followed; the `by-user` folders are real files.
+working and Storj catches up later. EmuDeck links emulator folders (Dolphin, RetroArch
+outside `by-user`...) into `~/Emulation/saves`, and restic would store only the links: each
+run first copies the tree with links followed (`rsync -aL`) into
+`~/.local/state/save-history-stage` and snapshots that copy. Restore paths are unchanged.
 
 A second RetroArch on the same game (a second press on Play during the EmuDeck launcher's
 ~11 s blank start) writes its older save over the first one's when it closes last. To
