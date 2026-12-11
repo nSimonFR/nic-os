@@ -9,6 +9,7 @@ let
   home = config.home.homeDirectory;
   t3App = "${home}/Applications/Home Manager Apps/T3 Code (Beta).app";
   imessageDir = "${home}/.local/libexec/mautrix-imessage"; # mautrix-imessage.nix
+  shortcutsDir = "${home}/.local/libexec/shortcuts-backup"; # shortcuts-backup.nix
 
   # nix-built apps are ad-hoc signed, so TCC pins each grant to one build. Signed
   # with one local certificate, their grants (Screen Recording, Accessibility, Full
@@ -17,6 +18,7 @@ let
   signedPaths = [
     t3App
     "${imessageDir}/mautrix-imessage"
+    "${shortcutsDir}/shortcuts-copy"
   ];
   codesign = pkgs.writeShellApplication {
     name = "mac-codesign";
@@ -132,6 +134,7 @@ in
         WatchPaths = [
           "${t3App}/Contents/MacOS"
           imessageDir
+          shortcutsDir
         ];
         RunAtLoad = true;
         StartInterval = 600; # backstop for a missed WatchPaths event; a no-op when signed

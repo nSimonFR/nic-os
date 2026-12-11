@@ -22,6 +22,8 @@ check "Brewfile satisfied" "brew bundle install; brew-install-skipped" grep -q "
 check "no stray /Applications/T3 Code.app" "trash it: same bundle id, it runs instead of the nix build" test ! -e "/Applications/T3 Code.app"
 check "mautrix-imessage reads chat.db" "Full Disk Access for ~/.local/libexec/mautrix-imessage/mautrix-imessage" \
   grep -q chat.db <<<"$(/usr/sbin/lsof -c mautrix-imessage 2>/dev/null)"
+check "shortcuts-backup reads Shortcuts.sqlite" "Full Disk Access for ~/.local/libexec/shortcuts-backup/shortcuts-copy" \
+  test "$(tail -1 "$HOME/Library/Logs/shortcuts-backup.log" 2>/dev/null)" != "Shortcuts.sqlite not readable: Full Disk Access missing?"
 check "Dock saved in nic-os" "dock-save > hosts/nbookpro/dock.json, commit" dock-save --check
 check "T3 signed with the local certificate" "launchctl kickstart gui/$(id -u)/org.nix-community.home.codesign" \
   grep -q "Authority=nic-os local code signing" <<<"$(/usr/bin/codesign -dvv "$HOME/Applications/Home Manager Apps/T3 Code (Beta).app" 2>&1)"
