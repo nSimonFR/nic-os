@@ -42,7 +42,11 @@
          else as_timestamp(trigger.event.data.payload.occurred_at, 0) | int(0) }}
     accuracy: >-
       {{ 0 if ios else trigger.event.data.payload.location.accuracy_m | default(none) }}
-    left_at: "{{ state_attr('input_datetime.door_nico_left_at', 'timestamp') | int(0) }}"
+    # Find My saying away also counts as a departure: a lost "leave" (shortcut not run, HA
+    # restored an older helper after a crash) must not block the next arrival.
+    left_at: >-
+      {{ [state_attr('input_datetime.door_nico_left_at', 'timestamp') | int(0),
+          0 if is_state('person.nico', 'home') else as_timestamp(states.person.nico.last_changed, 0) | int(0)] | max }}
     entered_at: "{{ state_attr('input_datetime.door_arrival_last_enter', 'timestamp') | int(0) }}"
     window_live: >-
       {%- set until = states('sensor.door_auto_open_until') | as_datetime(none) -%}
@@ -105,6 +109,20 @@
                 entity_id: input_datetime.door_arrival_until
               data:
                 timestamp: "{{ now().timestamp() + 900 }}"
+      # A refused enter says why: a silent no-op left Nico ringing at a locked door.
+      default:
+        - if: "{{ trusted and kind == 'enter' }}"
+          then:
+            - action: telegram_bot.send_message
+              data:
+                chat_id: 82389391
+                message: >-
+                  {%- set ns = namespace(r=[]) -%}
+                  {%- if not is_state('input_boolean.door_arrival_auto', 'on') %}{% set ns.r = ns.r + ['auto is off'] %}{% endif -%}
+                  {%- if left_at <= entered_at or at - left_at < 3600 %}{% set ns.r = ns.r + ['no departure over 1 h before'] %}{% endif -%}
+                  {%- if is_state('person.nico', 'home') %}{% set ns.r = ns.r + ['Find My already says home'] %}{% endif -%}
+                  {%- if window_live %}{% set ns.r = ns.r + ['a window is already open'] %}{% endif -%}
+                  <b>HA:</b> 🔒 Arrival ignored ({{ ns.r | join(', ') or 'stale or inaccurate event' }}): the door stays locked. /door opens it.
   mode: queued
   max: 5
 
