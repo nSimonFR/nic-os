@@ -132,7 +132,10 @@ in
     # hand-placed ~/.ssh/authorized_keys. nix-darwin writes them to
     # /etc/ssh/nix_authorized_keys.d (read through AuthorizedKeysCommand);
     # ~/.ssh/authorized_keys still works beside it.
-    openssh.authorizedKeys.keyFiles = [ ../../shared/ssh-authorized-keys ];
+    # The Deck is driven from here, never the other way: its key is dropped.
+    openssh.authorizedKeys.keys = lib.filter (k: k != "" && !lib.hasSuffix "deck@steamdeck" k) (
+      lib.splitString "\n" (builtins.readFile ../../shared/ssh-authorized-keys)
+    );
   };
 
   environment.systemPackages = [
