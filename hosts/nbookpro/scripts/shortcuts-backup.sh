@@ -5,17 +5,22 @@ state="$HOME/.local/state/shortcuts-backup"
 repo="$state/repo"
 GH_TOKEN=$(gh auth token --user nSimonFR-ai)
 export GH_TOKEN
-g() { git -C "$repo" -c credential.helper= -c credential.helper='!gh auth git-credential' "$@"; }
+g() { git -C "$repo" -c core.quotePath=false -c credential.helper= -c credential.helper='!gh auth git-credential' "$@"; }
 
 if [ ! -d "$repo/.git" ]; then
   git -c init.defaultBranch=main -c credential.helper='!gh auth git-credential' clone -q "$1" "$repo"
 fi
-g pull -q --rebase 2>/dev/null || true # an empty repo has nothing to pull
+# The Mac is the only writer: realign on the remote, never rebase.
+g fetch -q origin
+if g rev-parse -q --verify origin/main >/dev/null; then
+  g checkout -q -B main origin/main
+fi
 shortcuts-export "$state/Shortcuts.sqlite" "$repo/shortcuts"
 rm -f "$state/Shortcuts.sqlite"
 g add -A
-if g diff --cached --quiet; then exit 0; fi
-g -c commit.gpgsign=false -c user.name=nSimonFR-ai -c user.email=nSimonFR-ai@users.noreply.github.com \
-  commit -q -m "shortcuts: $(g diff --cached --name-only | sed 's#^shortcuts/##; s#\.plist$##' | paste -sd, - | cut -c1-200)"
-g push -q origin HEAD
-echo "$(date '+%F %T') pushed $(g rev-parse --short HEAD)"
+if ! g diff --cached --quiet; then
+  g -c commit.gpgsign=false -c user.name=nSimonFR-ai -c user.email=nSimonFR-ai@users.noreply.github.com \
+    commit -q -m "shortcuts: $(g diff --cached --name-only | sed 's#^shortcuts/##; s#\.plist$##' | paste -sd, - | cut -c1-200)"
+  g push -q origin HEAD:main
+fi
+echo "$(date '+%F %T') ok $(g rev-parse --short HEAD)"
