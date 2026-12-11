@@ -1,11 +1,18 @@
-# Game save history: a local restic snapshot of ~/Emulation/saves every minute (skipped
-# when nothing changed), so a save overwritten by an older copy is a restore away; every
-# hour, `restic copy` sends the snapshots Storj does not have yet. README: "Save history".
+# Game save history: a local restic snapshot of ~/Emulation/saves (links followed) every
+# minute (skipped when nothing changed), so a save overwritten by an older copy is a
+# restore away; every hour, `restic copy` sends the snapshots Storj does not have yet.
+# README: "Save history".
 { config, pkgs, ... }:
 let
   home = config.home.homeDirectory;
   restic = "${pkgs.restic}/bin/restic";
   localRepo = "${home}/.local/share/save-history";
+  saves = "${home}/Emulation/saves";
+  # restic stores a symlink as a link, and EmuDeck links the emulator folders (Dolphin,
+  # RetroArch outside by-user...) into ~/Emulation/saves: snapshot a copy with the links
+  # followed instead. rsync keeps mtimes, so unchanged files stay unchanged for restic.
+  # Created by systemd (StateDirectory) before it enters it as WorkingDirectory.
+  stage = "${config.xdg.stateHome}/save-history-stage";
   # Fixed password for both repositories: the local one never leaves the Deck, and Storj
   # already encrypts end to end with the access grant's passphrase.
   password = "${pkgs.coreutils}/bin/echo saves"; # absolute: the units set a minimal PATH
@@ -31,10 +38,17 @@ in
       # Relative to WorkingDirectory: an absolute path also records its parents
       # (/home/deck changes all the time), so --skip-if-unchanged would never skip.
       paths = [ "." ];
-      exclude = [
-        "by-user/.backup"
-        "by-user/.pre-split"
-      ];
+      # Links to emulators that are not installed point nowhere: rsync -L would fail on
+      # them, so they are excluded by name.
+      backupPrepareCommand = ''
+        set -eu
+        dangling=$(${pkgs.coreutils}/bin/mktemp)
+        trap '${pkgs.coreutils}/bin/rm -f "$dangling"' EXIT
+        ${pkgs.findutils}/bin/find ${saves} -xtype l -printf '/%P\n' > "$dangling"
+        ${pkgs.rsync}/bin/rsync -aL --delete --delete-excluded \
+          --exclude=/by-user/.backup --exclude=/by-user/.pre-split \
+          --exclude-from="$dangling" ${saves}/ ${stage}/
+      '';
       extraBackupArgs = [ "--skip-if-unchanged" ];
       timerConfig.OnCalendar = "minutely";
     };
@@ -48,7 +62,10 @@ in
       pruneOpts = retention;
     };
   };
-  systemd.user.services.restic-backups-saves.Service.WorkingDirectory = "${home}/Emulation/saves";
+  systemd.user.services.restic-backups-saves.Service = {
+    StateDirectory = "save-history-stage";
+    WorkingDirectory = stage;
+  };
 
   systemd.user.services.restic-saves-storj = {
     Unit.Description = "Copy the game save history to Storj";
