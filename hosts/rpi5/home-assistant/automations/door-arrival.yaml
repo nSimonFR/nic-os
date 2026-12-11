@@ -142,9 +142,11 @@
         timestamp: 0
   mode: single
 
-# Find My leaving home also records a departure: a lost "leave" (shortcut not run, HA restored an
-# older helper after a crash) must not block the next arrival. Only the move away from home
-# counts: person.nico also changes when Nico leaves another zone (office -> not_home).
+# Find My leaving home fills in a lost departure (shortcut not run, HA restored an older helper
+# after a crash), so it cannot block the next arrival. Only when no departure has been recorded
+# since the last arrival: Find My flaps home <-> not_home while Nico is out, and a flap must never
+# replace the real iOS "leave". Only the move away from home counts: person.nico also changes
+# when Nico leaves another zone (office -> not_home).
 - id: door_departure_findmy
   alias: Door departure from Find My
   description: Records Nico's departure when person.nico leaves home. Versioned in nic-os.
@@ -154,7 +156,9 @@
       from: home
   conditions:
     - condition: template
-      value_template: "{{ now().timestamp() > state_attr('input_datetime.door_nico_left_at', 'timestamp') | float(0) }}"
+      value_template: >-
+        {{ state_attr('input_datetime.door_nico_left_at', 'timestamp') | float(0)
+           <= state_attr('input_datetime.door_arrival_last_enter', 'timestamp') | float(0) }}
   actions:
     - action: input_datetime.set_datetime
       target:
