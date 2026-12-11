@@ -42,11 +42,8 @@
          else as_timestamp(trigger.event.data.payload.occurred_at, 0) | int(0) }}
     accuracy: >-
       {{ 0 if ios else trigger.event.data.payload.location.accuracy_m | default(none) }}
-    # Find My saying away also counts as a departure: a lost "leave" (shortcut not run, HA
-    # restored an older helper after a crash) must not block the next arrival.
-    left_at: >-
-      {{ [state_attr('input_datetime.door_nico_left_at', 'timestamp') | int(0),
-          0 if is_state('person.nico', 'home') else as_timestamp(states.person.nico.last_changed, 0) | int(0)] | max }}
+    # Also set when Find My leaves home (door_departure_findmy below).
+    left_at: "{{ state_attr('input_datetime.door_nico_left_at', 'timestamp') | int(0) }}"
     entered_at: "{{ state_attr('input_datetime.door_arrival_last_enter', 'timestamp') | int(0) }}"
     window_live: >-
       {%- set until = states('sensor.door_auto_open_until') | as_datetime(none) -%}
@@ -143,4 +140,25 @@
         entity_id: input_datetime.door_arrival_until
       data:
         timestamp: 0
+  mode: single
+
+# Find My leaving home also records a departure: a lost "leave" (shortcut not run, HA restored an
+# older helper after a crash) must not block the next arrival. Only the move away from home
+# counts: person.nico also changes when Nico leaves another zone (office -> not_home).
+- id: door_departure_findmy
+  alias: Door departure from Find My
+  description: Records Nico's departure when person.nico leaves home. Versioned in nic-os.
+  triggers:
+    - trigger: state
+      entity_id: person.nico
+      from: home
+  conditions:
+    - condition: template
+      value_template: "{{ now().timestamp() > state_attr('input_datetime.door_nico_left_at', 'timestamp') | float(0) }}"
+  actions:
+    - action: input_datetime.set_datetime
+      target:
+        entity_id: input_datetime.door_nico_left_at
+      data:
+        timestamp: "{{ now().timestamp() | int }}"
   mode: single
