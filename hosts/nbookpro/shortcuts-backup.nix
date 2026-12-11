@@ -1,6 +1,7 @@
 # Hourly export of the Shortcuts library (iCloud-synced from the iPhone) to the
-# private repo nSimonFR/shortcuts: one XML plist per shortcut; `shortcuts sign -i
-# <file> -o x.shortcut` makes it importable again. iPhone personal automations
+# private repo nSimonFR/shortcuts: one XML plist per shortcut, name and actions only
+# (no icon, input types or widget/share-sheet settings); `shortcuts sign -i <file>
+# -o x.shortcut` imports it again. iPhone personal automations
 # never reach the Mac, so they stay one-step wrappers around a named shortcut.
 #
 # Needs, by hand and once: Full Disk Access for ~/.local/libexec/shortcuts-backup/
@@ -45,7 +46,7 @@ in
     if [ ! -e "${bin}" ] || [ "$(cat "${bin}.src" 2>/dev/null)" != ${copy} ]; then
       run install -m 755 ${copy}/bin/shortcuts-copy "${bin}.new"
       run mv "${bin}.new" "${bin}"
-      echo ${copy} > "${bin}.src"
+      run sh -c 'echo ${copy} > "$1"' _ "${bin}.src"
     fi
   '';
 
