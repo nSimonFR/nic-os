@@ -153,13 +153,16 @@ def test_status_shows_an_arrival_window():
     )
 
 
-
 def test_relay_tap_fires_ha_event():
     from types import SimpleNamespace as NS
 
     seen = []
-    q = NS(id="q1", data="/door_open 17", from_user=NS(id=82389391, first_name="Nico"),
-           message=NS(chat_id=-1003356011841, message_id=42))
+    q = NS(
+        id="q1",
+        data="/door_open 17",
+        from_user=NS(id=82389391, first_name="Nico"),
+        message=NS(chat_id=-1003356011841, message_id=42),
+    )
     door.relay_tap(q, lambda req, timeout=0: seen.append(req) or Resp(b"{}"))
     assert seen[0].full_url.endswith("/api/events/telegram_callback")
     body = json.loads(seen[0].data)
