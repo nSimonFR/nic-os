@@ -125,6 +125,14 @@ in
   };
 
   programs.zsh.enable = true;
+  # An app started from a terminal passes on __NIX_DARWIN_SET_ENVIRONMENT_DONE
+  # but its `zsh -ilc` probe gets a plain PATH, so set-environment is skipped and
+  # no nix dir is on PATH (T3 lost `gh`, every https fetch failed auth).
+  programs.zsh.shellInit = ''
+    if [[ ":$PATH:" != *":/run/current-system/sw/bin:"* ]]; then
+      . ${config.system.build.setEnvironment}
+    fi
+  '';
 
   users.users.${username} = {
     home = "/Users/${username}";
