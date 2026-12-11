@@ -5,9 +5,10 @@
 # during a warmup cuts it short. A return to Home does not restart a missed warmup.
 # Setpoint 30 °C (Voltalis max): it has no room sensor, so a low setpoint is reached
 # early and the radiator idles before the towels are warm.
-# Stopping the alarm usually means going for a shower: a second iPhone personal automation
-# (Alarm is Stopped) runs the same Shortcut, which moves sdb_next_wake from today's alarm to
-# the next one; the warmup then ends 15 min later instead of 1 h after the alarm. Since that
+# Waking up usually means going for a shower: a second iPhone personal automation
+# (When Waking Up, which also fires before the alarm rings) runs the same Shortcut, which
+# moves sdb_next_wake from today's alarm to the next one; the warmup then ends 15 min later
+# instead of 1 h after the alarm. Since that
 # hides today's alarm from the stop automation, heating also stops after 2 h at most.
 # Ids match the former UI automations, so entity_ids and their on/off state carry over.
 
@@ -107,9 +108,9 @@
 - id: automation.sdb_towel_warmup_alarm_stopped
   alias: SDB towel warmup ends after the alarm is stopped
   description: >-
-    Turns the bathroom heating off 15 minutes after the alarm is stopped (shower
-    time): the iPhone re-syncs sdb_next_wake from today's alarm, already rung, to
-    the next one. Another re-sync (snooze) restarts the 15 minutes. Versioned in nic-os.
+    Turns the bathroom heating off 15 minutes after waking up (shower time): the
+    iPhone re-syncs sdb_next_wake from today's alarm to the next one, also when
+    waking up before the alarm rings. Another re-sync (snooze) restarts the 15 minutes. Versioned in nic-os.
   triggers:
     - trigger: state
       entity_id: input_datetime.sdb_next_wake
@@ -121,7 +122,10 @@
       value_template: >-
         {%- set old = trigger.from_state.attributes.timestamp | default(none) if trigger.from_state else none -%}
         {%- set new = trigger.to_state.attributes.timestamp | default(none) if trigger.to_state else none -%}
-        {{ old is number and new is number and old <= now().timestamp() < new }}
+        {#- Woken inside today's warmup (it starts 30 min before the alarm), even before
+            the alarm rang: the phone moved the wake to a later alarm. -#}
+        {{ old is number and new is number and new > old
+           and old - 3600 <= now().timestamp() < new }}
   actions:
     - delay: "00:15:00"
     - condition: state
@@ -134,5 +138,5 @@
         hvac_mode: "off"
     - action: telegram_bot.send_message
       data:
-        message: "<b>HA:</b> SDB towel warmup stopped (15 min after the alarm)"
+        message: "<b>HA:</b> SDB towel warmup stopped (15 min after waking up)"
   mode: restart
