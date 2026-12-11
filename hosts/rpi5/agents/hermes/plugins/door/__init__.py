@@ -369,11 +369,21 @@ def relay_tap(q, opener=urllib.request.urlopen) -> None:
     """Fire a ``/door_open <ring>`` tap into HA as the event its own bot would fire."""
     command, *args = q.data.split(" ")
     chat = q.message.chat_id
-    _ha("POST", "/api/events/telegram_callback", {
-        "id": q.id, "data": q.data, "command": command, "args": args,
-        "chat_id": chat, "user_id": q.from_user.id, "from_first": q.from_user.first_name,
-        "message": {"message_id": q.message.message_id, "chat": {"id": chat}},
-    }, opener)
+    _ha(
+        "POST",
+        "/api/events/telegram_callback",
+        {
+            "id": q.id,
+            "data": q.data,
+            "command": command,
+            "args": args,
+            "chat_id": chat,
+            "user_id": q.from_user.id,
+            "from_first": q.from_user.first_name,
+            "message": {"message_id": q.message.message_id, "chat": {"id": chat}},
+        },
+        opener,
+    )
 
 
 def _wire_telegram(app, adapter) -> None:
@@ -386,7 +396,9 @@ def _wire_telegram(app, adapter) -> None:
             await asyncio.to_thread(relay_tap, update.callback_query)
         except Exception:  # noqa: BLE001
             logger.warning("door: tap relay to HA failed", exc_info=True)
-            await update.callback_query.answer("HA unreachable: the door stays locked.", show_alert=True)
+            await update.callback_query.answer(
+                "HA unreachable: the door stays locked.", show_alert=True
+            )
 
     app.add_handler(CallbackQueryHandler(on_tap, pattern=r"^/door_open "))
 
