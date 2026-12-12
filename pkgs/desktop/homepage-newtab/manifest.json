@@ -1,0 +1,8 @@
+{
+  "manifest_version": 2,
+  "name": "Homepage New Tab",
+  "version": "1.0",
+  "description": "Shows the homepage in new tabs, under an empty address bar.",
+  "chrome_url_overrides": { "newtab": "newtab.html" },
+  "browser_specific_settings": { "gecko": { "id": "homepage-newtab@nic-os" } }
+}
