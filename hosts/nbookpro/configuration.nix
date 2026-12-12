@@ -50,6 +50,7 @@ in
     ./cachix-agent.nix
     ./entire.nix
     ./home-manager-activation.nix
+    ./t3-policy.nix
     ./pull-deploy.nix
   ];
 

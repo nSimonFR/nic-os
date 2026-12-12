@@ -22,11 +22,9 @@
 # (pkgs/agents/agent-browser.nix + pkgs.chromium) and raise MemoryMax to fit a
 # headless Chromium in the unit's cgroup.
 #
-# Aperture path: ANTHROPIC_BASE_URL points at Aperture (ai.gate-mintaka.ts.net).
-# Aperture forwards to tiny-llm-gate (127.0.0.1:4001) which injects the rotated
-# OAuth token from /run/claude-oauth/token. Aperture logs every request +
-# response for observability (/api/sessions). Cyrus's ANTHROPIC_API_KEY is a
-# placeholder; tiny-llm-gate replaces the header before hitting Anthropic.
+# Aperture path: ANTHROPIC_BASE_URL points at Aperture (ai.gate-mintaka.ts.net),
+# whose passthrough provider forwards the personal Pro `claude setup-token`
+# (CLAUDE_CODE_OAUTH_TOKEN) to Anthropic and logs every request.
 #
 # Flip `services.cyrus.enable = true` in configuration.nix AFTER:
 #   1. Creating the Linear OAuth app (see manual steps below).
@@ -519,6 +517,7 @@ in
         config.age.secrets.cyrus-linear-client-secret.file
         config.age.secrets.cyrus-linear-webhook-secret.file
         config.age.secrets.cyrus-github-webhook-secret.file
+        config.age.secrets.claude-token-perso.file
       ];
       serviceConfig = {
         Type = "oneshot";
@@ -542,7 +541,7 @@ in
         CYRUS_SERVER_PORT=${toString cfg.port}
         CYRUS_HOME=/var/lib/cyrus/.cyrus
         ANTHROPIC_BASE_URL=${cfg.anthropicBaseUrl}
-        ANTHROPIC_API_KEY=injected-by-tiny-llm-gate
+        CLAUDE_CODE_OAUTH_TOKEN=$(cat ${config.age.secrets.claude-token-perso.path})
         NODE_ENV=production
         # ── GitHub bot identity ──
         # GITHUB_BOT_USERNAME drives two behaviours in EdgeWorker.ts:

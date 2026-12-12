@@ -5,6 +5,9 @@ let
     telegram-bot-token = ./telegram-bot-token.age;
     mcp-secrets = ./mcp-secrets.age;
     wakatime-cfg = ./wakatime.cfg.age;
+    # `claude setup-token` per subscription, read by home/claude.nix on Linux.
+    claude-token-perso = ./claude-token-perso.age;
+    claude-token-trusk = ./claude-token-trusk.age;
   };
   fromSystem = config.nic.userSecretsFromSystem;
   declared = removeAttrs files config.nic.userSecretsSkip;

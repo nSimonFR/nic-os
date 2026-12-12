@@ -24,6 +24,12 @@
     ../../shared/t3-keybindings.nix
   ];
 
+  # The Mac's Claude logins live in the Keychain, one per account dir (home/claude.nix).
+  nic.userSecretsSkip = [
+    "claude-token-perso"
+    "claude-token-trusk"
+  ];
+
   home = {
     inherit username;
     homeDirectory = "/Users/${username}";

@@ -30,6 +30,12 @@ let
   claudeCode = pkgs.callPackage ../../../pkgs/agents/claude-code.nix {
     inherit (unstablePkgs) claude-code;
   };
+  # Its Claude Code sessions run on the personal Pro token, through Aperture.
+  okStart = pkgs.writeShellScript "open-knowledge-start" ''
+    CLAUDE_CODE_OAUTH_TOKEN="$(cat "$CREDENTIALS_DIRECTORY/claude-token")"
+    export CLAUDE_CODE_OAUTH_TOKEN
+    exec ${lib.getExe pkg} "$@"
+  '';
 
   # Telemetry: no remote export without OTEL_* vars; this also stops the local span log,
   # which otherwise grows inside the notes folder (.ok/local/telemetry, ~34 MB in a week).
@@ -69,7 +75,6 @@ in
       CLAUDE_CODE_EXECUTABLE = lib.getExe claudeCode;
       USE_BUILTIN_RIPGREP = "0";
       ANTHROPIC_BASE_URL = apertureUrl;
-      ANTHROPIC_API_KEY = "injected-by-tiny-llm-gate";
       CLAUDE_CODE_ENABLE_TELEMETRY = "0";
     };
 
@@ -80,8 +85,9 @@ in
       StateDirectory = "open-knowledge";
       WorkingDirectory = notesDir;
       ExecStartPre = "${pkgs.coreutils}/bin/install -D -m 0644 ${globalConfig} ${stateDir}/.ok/global.yml";
+      LoadCredential = "claude-token:${config.age.secrets.claude-token-perso.path}";
       ExecStart = lib.concatStringsSep " " [
-        (lib.getExe pkg)
+        "${okStart}"
         "start"
         "--bind 127.0.0.1"
         "-p ${toString internalPort}"

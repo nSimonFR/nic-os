@@ -55,22 +55,13 @@ let
       provider = "ollama";
       default_embed_dimensions = 1024;
     }
-    # "auto"'s last resort, on the shared Anthropic OAuth pool.
-    {
-      id = "claude";
-      provider = "claude";
-      upstream = "claude-opus-5";
-    }
-    # Local-first with a resilience cascade: beast → codex → Claude. Fallback
+    # Local-first with a resilience cascade: beast → codex. Fallback
     # fires on transport errors and 5xx.
     {
       id = "auto";
       provider = "ollama";
       upstream = "gemma4:e4b";
-      fallback = [
-        "gpt-5.6"
-        "claude"
-      ];
+      fallback = [ "gpt-5.6" ];
     }
   ];
 

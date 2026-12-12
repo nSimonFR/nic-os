@@ -449,6 +449,23 @@
                 pytest -q -p no:cacheprovider
                 touch $out
               '';
+          # The shared T3 policy (shared/t3-policy.nix), as each host renders it: T3
+          # refuses to start on an invalid one.
+          t3-policy =
+            let
+              t3 = pkgs.callPackage ./pkgs/agents/t3code.nix { };
+              render =
+                args:
+                pkgs.writeText "t3code-policy.json" (
+                  builtins.toJSON (import ./shared/t3-policy.nix ({ inherit lib; } // args))
+                );
+            in
+            pkgs.runCommand "t3-policy-check" { } ''
+              export HOME=$TMPDIR
+              ${t3}/bin/t3 policy check ${render { }}
+              ${t3}/bin/t3 policy check ${render { claudeBinary = "/etc/profiles/per-user/nsimon/bin/claude"; }}
+              touch $out
+            '';
           # The Hermes /door plugin (state file and HA resync).
           door-plugin =
             pkgs.runCommand "door-plugin-tests"

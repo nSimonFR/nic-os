@@ -103,6 +103,45 @@ let
     exec ${pkgs.bash}/bin/bash ${../shared/scripts/telegram-send.sh} "$@"
   '';
 
+  # Two Claude subscriptions, each in its own named config dir; no unnamed default.
+  # Both dirs link to ~/.claude, so sessions, skills and settings are shared and a T3
+  # thread can move between accounts (T3 keys continuity on the dir's real path).
+  # The login is per account: on macOS each dir path gets its own Keychain slot
+  # (`/login` once per dir); on Linux, where the login is a file inside the dir, each
+  # account's `claude setup-token` token comes from agenix instead.
+  claudeAccounts = [
+    "perso"
+    "trusk"
+  ];
+  claudeTokenFile = a: config.nic.userSecrets."claude-token-${a}";
+  # `perso` unless the caller named an account dir. Linux sets the token of that
+  # account, and refuses to run on another account's file login.
+  claudeAccountRun = lib.concatStrings [
+    ''export CLAUDE_CONFIG_DIR="''${CLAUDE_CONFIG_DIR:-$HOME/.claude-perso}"''
+    (lib.optionalString pkgs.stdenv.isLinux (
+      # A system unit (beast's t3code) has no XDG_RUNTIME_DIR, where home-manager
+      # agenix decrypts; the user manager keeps /run/user/<uid> (lingering).
+      "; : \"\${XDG_RUNTIME_DIR:=/run/user/$(id -u)}\""
+      + "; case \"$CLAUDE_CONFIG_DIR\" in "
+      + lib.concatMapStrings (a: "*/.claude-${a}) t=${claudeTokenFile a} ;; ") claudeAccounts
+      + "*) t= ;; esac; "
+      + ''if [ -n "$t" ] && [ -z "''${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then ''
+      + ''if [ -r "$t" ]; then CLAUDE_CODE_OAUTH_TOKEN="$(cat "$t")"; export CLAUDE_CODE_OAUTH_TOKEN; ''
+      + ''else echo "claude: no token at $t for $CLAUDE_CONFIG_DIR" >&2; exit 1; fi; fi''
+    ))
+  ];
+  # `claude-perso` / `claude-trusk`: the same claude, in that account's dir.
+  claudeAccountCommands = map (
+    a:
+    pkgs.writeShellApplication {
+      name = "claude-${a}";
+      text = ''
+        export CLAUDE_CONFIG_DIR="$HOME/.claude-${a}"
+        exec "${config.home.profileDirectory}/bin/claude" "$@"
+      '';
+    }
+  ) claudeAccounts;
+
   # NOTE on ANTHROPIC_BASE_URL (below): the Aperture gate URL is injected here as
   # a wrapper DEFAULT rather than in claude-settings.json's `env` block, where it
   # used to live. A settings-file `env` entry is applied by Claude Code over the
@@ -158,6 +197,7 @@ let
     ++ lib.optionals pkgs.stdenv.isDarwin [
       ''--run 'p=${truskDir}/mcp.json; if [ -r "$p" ]; then set -- "--mcp-config=$p" "$@"; fi' ''
     ]
+    ++ [ "--run '${claudeAccountRun}'" ]
     ++ [
       ''--set-default ANTHROPIC_BASE_URL "https://ai.gate-mintaka.ts.net"''
       "--set CLAUDE_CODE_PLUGIN_PREFER_HTTPS 1"
@@ -197,7 +237,22 @@ let
 in
 {
   # `telegram-send` on PATH is the executable half of the `telegram` skill below.
-  home.packages = [ telegramSend ];
+  home.packages = [ telegramSend ] ++ claudeAccountCommands;
+
+  # Never replaces a real dir. The account dirs read `.claude.json` from ~/.claude
+  # (CLAUDE_CONFIG_DIR moves it inside the dir), seeded once from ~/.claude.json.
+  home.activation.claudeAccountDirs = lib.hm.dag.entryAfter [ "writeBoundary" ] (
+    lib.concatMapStrings (a: ''
+      if [ ! -e "$HOME/.claude-${a}" ] && [ ! -L "$HOME/.claude-${a}" ]; then
+        run ln -s "$HOME/.claude" "$HOME/.claude-${a}"
+      fi
+    '') claudeAccounts
+    + ''
+      if [ ! -e "$HOME/.claude/.claude.json" ] && [ -f "$HOME/.claude.json" ]; then
+        run cp -p "$HOME/.claude.json" "$HOME/.claude/.claude.json"
+      fi
+    ''
+  );
 
   programs.claude-code = {
     enable = true;

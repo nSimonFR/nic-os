@@ -22,7 +22,7 @@ class Resp(io.BytesIO):
 BASE = {
     "providers": {
         "rpi5-gate": {"models": ["gemma4:e4b", "openai/gpt-6-luna"]},
-        "rpi5-gate-anthropic": {"models": ["claude-opus-5-5"]},
+        "anthropic": {"models": ["claude-opus-5-5"]},
     },
     "exporters": {"s3": {"access_key_id": "__X__", "access_secret": "__X__"}},
 }
@@ -94,7 +94,7 @@ def test_merges_gate_ids_and_pushes_with_hash(tmp_path):
         "gpt-6.1-terra",
         "openai/gpt-6-luna",
     ]
-    assert sent["providers"]["rpi5-gate-anthropic"]["models"] == ["claude-opus-5-5"]
+    assert sent["providers"]["anthropic"]["models"] == ["claude-opus-5-5"]
     assert sent["exporters"]["s3"] == {"access_key_id": "K", "access_secret": "S"}
 
 
@@ -180,7 +180,7 @@ def test_merges_anthropic_ids_read_with_the_oauth_token(tmp_path):
     fake = Aperture(held={"old": True})
     assert ap.run(cfg, opener=fake) == 0
     sent = json.loads(fake.puts[0]["config"])
-    assert sent["providers"]["rpi5-gate-anthropic"]["models"] == [
+    assert sent["providers"]["anthropic"]["models"] == [
         "claude-opus-5-5",
         "claude-opus-6",
     ]
