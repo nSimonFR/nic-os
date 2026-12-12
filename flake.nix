@@ -463,7 +463,12 @@
             pkgs.runCommand "t3-policy-check" { } ''
               export HOME=$TMPDIR
               ${t3}/bin/t3 policy check ${render { }}
-              ${t3}/bin/t3 policy check ${render { claudeBinary = "/etc/profiles/per-user/nsimon/bin/claude"; }}
+              ${t3}/bin/t3 policy check ${
+                render {
+                  claudeBinary = "/etc/profiles/per-user/nsimon/bin/claude";
+                  server = true;
+                }
+              }
               touch $out
             '';
           # The Hermes /door plugin (state file and HA resync).
