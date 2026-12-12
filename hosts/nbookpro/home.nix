@@ -20,6 +20,7 @@
     ./beszel-agent.nix
     ./wifivault.nix
     ./symbolic-hotkeys.nix
+    ./zen.nix
     ../../shared/t3-keybindings.nix
   ];
 
@@ -61,15 +62,6 @@
     for d in "$HOME"/Library/CloudStorage/Nextcloud-*; do
       [ -d "$d" ] && run ln -sfn "$d" "$HOME/Nextcloud"
       break
-    done
-  '';
-
-  # Zen opens a floating URL bar on ⌘T instead of a new tab page; the
-  # Preferences policy refuses zen.* prefs, so set it in each profile's user.js.
-  home.activation.zenNewTab = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-    for d in "$HOME/Library/Application Support/zen/Profiles"/*/; do
-      grep -qs 'zen.urlbar.replace-newtab' "$d/user.js" \
-        || run sh -c 'echo "user_pref(\"zen.urlbar.replace-newtab\", false);" >> "$1/user.js"' _ "$d"
     done
   '';
 
