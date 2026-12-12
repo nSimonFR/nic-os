@@ -41,7 +41,7 @@
     CustomUserPreferences = {
       # Zen enterprise policies (read from its defaults domain): ⌘T opens the
       # rpi5 homepage. "New Tab Homepage" loads the homepage in each new tab;
-      # it only gets the chance once zen.urlbar.replace-newtab is off (home.nix).
+      # it only gets the chance once zen.urlbar.replace-newtab is off (zen.nix).
       "app.zen-browser.zen" = {
         EnterprisePoliciesEnabled = true;
         Homepage.URL = "https://rpi5.gate-mintaka.ts.net:8082/";
