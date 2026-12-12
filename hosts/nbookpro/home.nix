@@ -64,6 +64,15 @@
     done
   '';
 
+  # Zen opens a floating URL bar on ⌘T instead of a new tab page; the
+  # Preferences policy refuses zen.* prefs, so set it in each profile's user.js.
+  home.activation.zenNewTab = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    for d in "$HOME/Library/Application Support/zen/Profiles"/*/; do
+      grep -qs 'zen.urlbar.replace-newtab' "$d/user.js" \
+        || run sh -c 'echo "user_pref(\"zen.urlbar.replace-newtab\", false);" >> "$1/user.js"' _ "$d"
+    done
+  '';
+
   # Deliberately off PATH: only inf-stg / inf-prod (private trusk checkout's zsh/trusk.zsh) run it.
   # A fixed path, not an env var: HM session vars are skipped by shells that
   # inherit their once-only guard (herdr panes, agent shells).
