@@ -1,7 +1,7 @@
 # Home Manager for the stock-SteamOS Deck (user deck). Standalone, not ./home:
 # that pulls in agenix secrets the Deck can't decrypt and the agent tooling.
 #   home-manager switch --flake github:nSimonFR/nic-os#deck@steamdeck
-{ pkgs, inputs, ... }:
+{ pkgs, ... }:
 {
   imports = [
     ../../shared/kdeconnect-home.nix
@@ -19,7 +19,6 @@
     homeDirectory = "/home/deck";
     stateVersion = "26.05";
     packages = with pkgs; [
-      inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.antigravity-cli
       btop
       fd
       git
