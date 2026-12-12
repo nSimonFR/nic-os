@@ -87,4 +87,14 @@ in
       run install -m 644 ${userJs} "$d/user.js"
     done
   '';
+
+  # Space Routing: a link from another app, with no rule of its own, opens in
+  # the space in use, not in a fixed one. Zen keeps this in
+  # zen-space-routing.jsonlz4, next to the rules; only that key is changed.
+  # A running Zen picks it up at its next start.
+  home.activation.zenSpaceRouting = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    run ${
+      lib.getExe (pkgs.python3.withPackages (p: [ p.lz4 ]))
+    } ${./scripts/zen-space-route.py} most-recent-space
+  '';
 }
