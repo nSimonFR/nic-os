@@ -5,7 +5,8 @@
 # Unlocked keys are only defaults: a value already in a host's settings.json wins, so
 # they seed a new host and leave the pickers (models, favorites, snooze, hidden
 # models) free in the UI. Left to each host: its own instances (rpi5's Hermes, Asale,
-# Antigravity), its name and icon, credentials (GitHub token, usage-limit keys, MCP
+# Antigravity), its name and icon, `fastWorktreeCheckout` and
+# `requireConnectDeviceApproval` (Mac only, on purpose), credentials (GitHub token, usage-limit keys, MCP
 # servers) and per-project settings (a policy can't manage those). An invalid policy stops T3 from
 # starting: check with `t3 policy check <file>` (the `t3-policy` flake check does it).
 {
@@ -165,13 +166,11 @@ in
     guestSharingEnabled = locked true;
     linkedEnvironmentsEnabled = locked true;
     promptSuggestionsEnabled = locked true;
-    fastWorktreeCheckout = locked true;
     mcpGatewayEnabled = locked server;
     simlockDeviceHostsEnabled = locked server;
     idleCompaction = locked "beforeCacheExpires";
     responseStreamingMode = locked "turn";
     enableProviderUpdateChecks = locked false;
-    requireConnectDeviceApproval = locked true;
     snoozeLimitedThreads = locked true;
     autoResumeLimitedThreads = locked true;
     sidebarAutoSettleKeepPullRequests = locked true;
