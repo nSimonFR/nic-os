@@ -12,7 +12,7 @@ in
 {
   # This list is reviewed for use with a personal Google account.
   home.file = {
-    ".local/bin/agy".source = lib.getExe agy;
+    ".local/libexec/antigravity/agy".source = lib.getExe agy;
   }
   //
     lib.getAttrs
