@@ -15,8 +15,3 @@
 - NixOS with Hyprland
 - Hyprland kb_options: `ctrl:nocaps`
 - See `hosts/beast/dotfiles/hypr/hyprland.lua` for keybindings and window rules
-- Wallpaper: `homepage-wallpaper` (`pkgs/desktop/homepage-wallpaper`) draws the rpi5
-  homepage on both monitors' layer-shell background, zoomed out to fit each screen's
-  height, on the page's own black background (`--transparent` would show hyprpaper's
-  `wallpaper.png` instead, which stays the fallback). Desktop clicks reach the page;
-  links leave for the default browser.

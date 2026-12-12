@@ -106,8 +106,6 @@ in
       Spark = 6445813049;
       Amphetamine = 937984704;
       TheUnarchiver = 425424353;
-      # The rpi5 homepage as the desktop (add it with plash:add?url=…).
-      Plash = 1494023538;
     };
   };
 

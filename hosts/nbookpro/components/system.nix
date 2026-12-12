@@ -39,12 +39,16 @@
     };
 
     CustomUserPreferences = {
-      # Plash (masApps) shows the homepage as the desktop: on every Space, not
-      # only the one it started on. The page itself is added once by hand.
-      "com.sindresorhus.Plash" = {
-        showOnAllSpaces = true;
-        # ⌥⌘B toggles Browsing Mode: the page takes clicks (links, search).
-        KeyboardShortcuts_toggleBrowsingMode = ''{"carbonKeyCode":11,"carbonModifiers":2304}'';
+      # Zen enterprise policies (read from its defaults domain): ⌘T opens the
+      # rpi5 homepage. "New Tab Homepage" loads the homepage in each new tab;
+      # it only gets the chance once zen.urlbar.replace-newtab is off (home.nix).
+      "app.zen-browser.zen" = {
+        EnterprisePoliciesEnabled = true;
+        Homepage.URL = "https://rpi5.gate-mintaka.ts.net:8082/";
+        ExtensionSettings."{66E978CD-981F-47DF-AC42-E3CF417C1467}" = {
+          installation_mode = "force_installed";
+          install_url = "https://addons.mozilla.org/firefox/downloads/latest/new-tab-homepage/latest.xpi";
+        };
       };
 
       "com.apple.AppleMultitouchTrackpad" = {
