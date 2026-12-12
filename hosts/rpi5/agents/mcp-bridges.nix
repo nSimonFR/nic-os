@@ -1,5 +1,5 @@
 # Stdio-only MCP servers behind mcp-stdio-bridge (nicos-scripts), served as
-# Streamable HTTP for Aperture's `mail`, `mtg`, `karakeep`, `nextcloud`, `immich` and `beszel` connectors
+# Streamable HTTP for Aperture's `mail`, `mtg`, `karakeep`, `nextcloud`, `immich`, `beszel`, `github` and `places` connectors
 # (aperture-sync.nix).
 # Socket-activated: 0 at rest; the child server starts on the first request.
 #
@@ -113,6 +113,60 @@ let
   };
 
   beszelMcp = pkgs.callPackage ../../../pkgs/agents/beszel-mcp.nix { };
+
+  # nSimonFR-ai's token, so what agents do on GitHub stays authored by the bot.
+  githubMcpRun = pkgs.writeShellScript "github-mcp-run" ''
+    GITHUB_PERSONAL_ACCESS_TOKEN=$(tr -d '\r\n' < "$CREDENTIALS_DIRECTORY/ghtoken")
+    export GITHUB_PERSONAL_ACCESS_TOKEN
+    exec ${pkgs.github-mcp-server}/bin/github-mcp-server stdio --toolsets pull_requests,issues,actions,notifications,repos
+  '';
+  # The gh needs of the pr, github and digest skills. Held out on purpose:
+  # merge_pull_request and pull_request_review_write (approving is Nico's), file and
+  # branch writes, gists, security alerts, projects.
+  githubTools = [
+    "get_me"
+    "list_pull_requests"
+    "search_pull_requests"
+    "pull_request_read"
+    "create_pull_request"
+    "update_pull_request"
+    "update_pull_request_branch"
+    "add_reply_to_pull_request_comment"
+    "resolve_review_thread"
+    "issue_read"
+    "list_issues"
+    "search_issues"
+    "issue_write"
+    "add_issue_comment"
+    "get_file_contents"
+    "list_commits"
+    "get_commit"
+    "list_releases"
+    "get_latest_release"
+    "get_release_by_tag"
+    "actions_list"
+    "actions_get"
+    "get_job_logs"
+    "actions_run_trigger"
+    "list_notifications"
+    "get_notification_details"
+    "dismiss_notification"
+  ];
+
+  googleMapsMcp = pkgs.callPackage ../../../pkgs/agents/google-maps-mcp.nix { };
+  # Google's key is brokered by Agent Vault for the agents; this unit gets it by
+  # itself: a root pre-start copies just that line out of the brokered env file.
+  placesKeyPrep = pkgs.writeShellScript "places-mcp-key" ''
+    umask 077
+    ${pkgs.gnused}/bin/sed -n 's/^\(export \)\{0,1\}GOOGLE_PLACES_API_KEY=//p' "$CREDENTIALS_DIRECTORY/env" \
+      | ${pkgs.coreutils}/bin/tr -d '\r\n' > "$RUNTIME_DIRECTORY/key"
+    ${pkgs.coreutils}/bin/chown --reference="$RUNTIME_DIRECTORY" "$RUNTIME_DIRECTORY/key"
+  '';
+  placesMcpRun = pkgs.writeShellScript "places-mcp-run" ''
+    GOOGLE_MAPS_API_KEY=$(< "$RUNTIME_DIRECTORY/key")
+    export GOOGLE_MAPS_API_KEY
+    exec ${googleMapsMcp}/bin/mcp-google-map --stdio
+  '';
 
   immichMcp = pkgs.callPackage ../../../pkgs/agents/immich-mcp.nix { inherit inputs; };
   # mcp4immich gives Immich 10 s per startup check; a cold Immich takes longer
@@ -363,6 +417,59 @@ let
       backup = [ "none" ];
       backupNote = "stateless — the metrics live in the Beszel hub";
     };
+    # Everything the gh skills do, as the bot. Merging and approving stay out.
+    github = {
+      description = "GitHub MCP (github-mcp-server)";
+      internalPort = 13372;
+      proxyPort = 8490;
+      publicPort = 4150;
+      order = 186;
+      token = true;
+      units = [ ];
+      command = [ "${githubMcpRun}" ];
+      exclude = [ ];
+      include = githubTools;
+      environment.HOME = "/run/github-mcp";
+      serviceConfig = {
+        RuntimeDirectory = "github-mcp";
+        LoadCredential = [ "ghtoken:/run/agenix/github-ai-token" ];
+      };
+      backup = [ "none" ];
+      backupNote = "stateless — the repositories live on GitHub";
+    };
+    # Google Maps Platform (Places, geocoding, routes). Billed per call, so only the
+    # tools the goplaces and maps skills used.
+    places = {
+      description = "Google Maps MCP (cablate/mcp-google-map)";
+      internalPort = 13373;
+      proxyPort = 8500;
+      publicPort = 4160;
+      order = 187;
+      token = true;
+      units = [ ];
+      command = [ "${placesMcpRun}" ];
+      exclude = [ ];
+      include = [
+        "maps_search_places"
+        "maps_search_nearby"
+        "maps_place_details"
+        "maps_geocode"
+        "maps_reverse_geocode"
+        "maps_directions"
+        "maps_distance_matrix"
+        "maps_timezone"
+        "maps_explore_area"
+      ];
+      environment.HOME = "/run/places-mcp";
+      serviceConfig = {
+        RuntimeDirectory = "places-mcp";
+        RuntimeDirectoryMode = "0700";
+        LoadCredential = [ "env:/run/agenix/agent-brokered-env" ];
+        ExecStartPre = "+${placesKeyPrep}";
+      };
+      backup = [ "none" ];
+      backupNote = "stateless — Google Maps Platform";
+    };
   };
 
   mkBridge =
@@ -469,7 +576,7 @@ in
           };
           script = ''
             # messaging is in messaging/messaging-mcp.nix, the rest here.
-            for name in mail messaging karakeep nextcloud immich beszel codemode-direct; do
+            for name in mail messaging karakeep nextcloud immich beszel codemode-direct github places; do
               f=${tokenDir}/$name
               [ -s "$f" ] || ${pkgs.openssl}/bin/openssl rand -hex 32 > "$f"
             done
