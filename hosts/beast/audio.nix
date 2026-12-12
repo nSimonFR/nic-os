@@ -117,6 +117,14 @@
             { "node.name": "alsa_input.usb-Generic_USB_Audio-00.HiFi_5_1__Line1__source" }
           ],
           "actions": { "update-props": { "node.disabled": true } }
+        },
+        # The QuadCast is a microphone, but its headphone jack gives it an output with the
+        # same priority as the speakers (1109): it became the default and games went silent.
+        {
+          "matches": [
+            { "node.name": "alsa_output.usb-HP__Inc_HyperX_QuadCast_S-00.analog-stereo" }
+          ],
+          "actions": { "update-props": { "priority.session": 100, "priority.driver": 100 } }
         }
       ]
     '';
