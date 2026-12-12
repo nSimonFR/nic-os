@@ -2,10 +2,9 @@
 # timer (headless `claude -p` query to force rotation during idle periods)
 # plus a token-extract oneshot + path unit that mirrors the current OAuth
 # access token from a CLAUDE_CONFIG_DIR's credentials.json to a
-# world-readable file under /run, for tiny-llm-gate's FileBearer auth.
+# world-readable file under /run, for claude-window-anchor's usage read.
 #
-# Used by claude-oauth-1.nix (account 1, suffix ""); a further gate-only
-# account takes a suffix such as "-2" and its own configDir.
+# Used by claude-oauth-1.nix (account 1, suffix "").
 { pkgs, username }:
 {
   # Appended to service/timer/runtime-dir names (e.g. "-2") and description.
@@ -27,7 +26,7 @@ let
 
   extractScript = pkgs.writeShellScript "claude-oauth-extract${suffix}" ''
     set -eu
-    umask 0333  # -r--r--r-- so tiny-llm-gate (DynamicUser) can read it
+    umask 0333  # -r--r--r--
     dest="$RUNTIME_DIRECTORY/token"
 
     # Live store = the candidate with a non-empty accessToken and the furthest
@@ -61,7 +60,7 @@ let
 
   tokenRefreshScript = pkgs.writeShellScript "claude-token-refresh${suffix}" ''
     set -u
-    # Only job: make `claude` refresh credentials.json near expiry, for the gate.
+    # Only job: make `claude` refresh credentials.json near expiry.
     # `auth status` refreshes without a model call, so it spends no tokens and
     # never opens an Anthropic 5h window (claude-window-anchor owns those).
     # Verified 2026-10-23: 5 min left → new 8h token.
@@ -106,9 +105,7 @@ in
         Type = "oneshot";
         User = username;
         Group = "users";
-        # RuntimeDirectory creates /run/${oauthDirName} owned by the service
-        # user with mode 0755, allowing tiny-llm-gate's DynamicUser to
-        # traverse it. RuntimeDirectoryPreserve keeps it alive after exit.
+        # /run/${oauthDirName}, kept after exit by RuntimeDirectoryPreserve.
         RuntimeDirectory = oauthDirName;
         RuntimeDirectoryMode = "0755";
         RuntimeDirectoryPreserve = "yes";

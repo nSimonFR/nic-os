@@ -208,20 +208,13 @@ in
     };
   };
 
-  # Starts after claude-oauth-extract so /run/claude-oauth/token exists before
-  # the Anthropic handler validates the token file at startup. (codex is now
-  # native — no external codex-proxy to order after.)
   systemd.services.tiny-llm-gate = {
-    after = [
-      "network.target"
-      "claude-oauth-extract.service"
-    ];
-    wants = [ "claude-oauth-extract.service" ];
+    after = [ "network.target" ];
 
     # Writable state for the codex provider's OAuth credentials. The native
     # oauth_chatgpt loader refreshes the ChatGPT access token and persists the
-    # rotated refresh token back to codex-credentials.json, so — unlike the
-    # read-only /run/claude-oauth/token — the file must live on a path the
+    # rotated refresh token back to codex-credentials.json, so — unlike a read-only
+    # agenix secret — the file must live on a path the
     # DynamicUser can write. systemd owns the StateDirectory itself as the
     # runtime DynamicUser, but does NOT reliably re-chown a credentials file
     # seeded out-of-band: a root-owned seed stays root-owned and the gate gets

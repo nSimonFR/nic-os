@@ -563,7 +563,6 @@ in
     after = [
       "network-online.target"
       "tiny-llm-gate.service"
-      "claude-oauth-extract.service"
       "mcp-tokens.service"
       "t3-mcp-token.service"
     ];
@@ -590,8 +589,9 @@ in
           )
         )
       );
-      # Claude Code's OAuth token: Anthropic's /v1/models accepts it (2026-11-10).
-      ANTHROPIC_TOKEN_FILE = "/run/claude-oauth/token";
+      # Pro's long-lived `setup-token` token: /v1/models accepts it and it never
+      # needs a refresh (2026-12-12).
+      ANTHROPIC_TOKEN_FILE = config.age.secrets.claude-token-perso.path;
       ANTHROPIC_PROVIDER = "anthropic";
       APERTURE_CONNECTOR_SECRETS = lib.concatStringsSep " " (
         [

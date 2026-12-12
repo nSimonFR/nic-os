@@ -236,10 +236,9 @@ in
       description = ''
         Where the Claude Agent SDK sends /v1/messages. Default points at
         Aperture (Tailscale-managed proxy with full session observability):
-          cyrus → Aperture → tiny-llm-gate → api.anthropic.com
-        tiny-llm-gate's Anthropic handler injects the rotated OAuth token
-        from /run/claude-oauth/token, so Aperture stays out of credential
-        management. See memory: project_claude_code_aperture.md.
+          cyrus → Aperture → api.anthropic.com
+        Aperture's `anthropic` provider passes cyrus's own credential through:
+        Pro's long-lived token (CLAUDE_CODE_OAUTH_TOKEN, below).
       '';
     };
 
@@ -506,8 +505,6 @@ in
       description = "Generate cyrus environment file with secrets";
       wantedBy = [ "multi-user.target" ];
       before = [ "cyrus.service" ];
-      after = [ "claude-oauth-extract.service" ];
-      wants = [ "claude-oauth-extract.service" ];
       # Reads the GitHub PAT from cyrus's gh CLI keychain — same pattern as
       # forgejo.nix. No agenix entry needed; refresh by re-running
       # `sudo -u cyrus gh auth login`.

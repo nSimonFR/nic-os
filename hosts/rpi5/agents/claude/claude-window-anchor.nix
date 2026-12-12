@@ -21,8 +21,8 @@
       Environment = [
         "HOME=/home/${username}"
         "PATH=/etc/profiles/per-user/${username}/bin:/run/current-system/sw/bin:/usr/bin:/bin"
-        # No CLAUDE_CONFIG_DIR: ~/.claude owns acct1's tokens (ADR 0007), like
-        # claude-token-refresh. `--setting-sources ""` keeps its settings out.
+        # No CLAUDE_CONFIG_DIR: the wrapper pings with Pro's long-lived token, the
+        # same account as ~/.claude's login. `--setting-sources ""` keeps settings out.
         "ANCHOR_DAY_START=07:00"
         "ANCHOR_DAY_END=20:00"
         "ANCHOR_DRY_RUN=0"
