@@ -330,8 +330,12 @@
           config.allowUnfree = true;
         }).immich.version;
 
-      rpi5Params = {
+      rpi5Params = rec {
         tailnetFqdn = "rpi5.gate-mintaka.ts.net";
+        # The homepage dashboard (hosts/rpi5/network/homepage.nix): its port on
+        # the tailnet, and the URL other hosts open (Zen's new tab on the Mac).
+        homepagePort = 8082;
+        homepageUrl = "https://${tailnetFqdn}:${toString homepagePort}/";
         inherit beastHost immichVersion;
         beastOllamaUrl = "http://${beastHost}:11434";
         # Tailscale Aperture AI gateway — observability layer in front of tiny-llm-gate.
@@ -685,6 +689,7 @@
         specialArgs = baseArgs rpiconfig // {
           inherit (rpi5Params)
             tailnetFqdn
+            homepagePort
             beastOllamaUrl
             apertureUrl
             tinyLlmGateUrl
@@ -735,7 +740,9 @@
 
       darwinConfigurations.${macconfig} = darwin.lib.darwinSystem rec {
         system = "aarch64-darwin";
-        specialArgs = baseArgs macconfig;
+        specialArgs = baseArgs macconfig // {
+          inherit (rpi5Params) homepageUrl;
+        };
         modules = [
           ./hosts/nbookpro/configuration.nix
         ];
