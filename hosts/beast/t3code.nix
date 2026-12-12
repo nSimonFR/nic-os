@@ -152,6 +152,7 @@ in
 
     # Providers and the tools their sessions call, ahead of the system path.
     path = [
+      inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.antigravity-cli
       unstablePkgs.claude-code
       unstablePkgs.codex
       pkgs.git
