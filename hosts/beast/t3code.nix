@@ -148,6 +148,7 @@ in
   environment.etc."t3code/policy.json".text = builtins.toJSON (
     import ../../shared/t3-policy.nix {
       inherit lib;
+      server = true;
       claudeBinary = "/etc/profiles/per-user/${username}/bin/claude";
     }
   );

@@ -1,15 +1,19 @@
 # T3 Code managed policy, one for every T3 server (Mac, rpi5, beast).
 #
 # T3 reads it at startup only (`sudo systemctl restart t3code`, or quit the Mac app).
-# Locked keys can't be changed in Settings; unlocked ones are defaults, and a value
-# already in a host's settings.json wins over them. Left to each host: its own
-# instances (rpi5's Hermes, Asale, Antigravity), host-local keys, credentials and
-# per-project settings (a policy can't manage those). An invalid policy stops T3 from
+# Locked keys are the synced ones: Settings shows them read-only, change them here.
+# Unlocked keys are only defaults: a value already in a host's settings.json wins, so
+# they seed a new host and leave the pickers (models, favorites, snooze, hidden
+# models) free in the UI. Left to each host: its own instances (rpi5's Hermes, Asale,
+# Antigravity), its name and icon, credentials (GitHub token, usage-limit keys, MCP
+# servers) and per-project settings (a policy can't manage those). An invalid policy stops T3 from
 # starting: check with `t3 policy check <file>` (the `t3-policy` flake check does it).
 {
   lib,
   # Linux T3 servers put a bare claude-code first on PATH; use the account wrapper.
   claudeBinary ? null,
+  # The Linux T3 servers (rpi5, beast) also run the Labs MCP gateway and simlock hosts.
+  server ? false,
 }:
 let
   locked = value: {
@@ -157,6 +161,38 @@ in
     };
     worktreeCleanup = locked null;
 
+    # Synced: behaviour, Labs, git and PRs, background work.
+    guestSharingEnabled = locked true;
+    linkedEnvironmentsEnabled = locked true;
+    promptSuggestionsEnabled = locked true;
+    fastWorktreeCheckout = locked true;
+    mcpGatewayEnabled = locked server;
+    simlockDeviceHostsEnabled = locked server;
+    idleCompaction = locked "beforeCacheExpires";
+    responseStreamingMode = locked "turn";
+    enableProviderUpdateChecks = locked false;
+    requireConnectDeviceApproval = locked true;
+    snoozeLimitedThreads = locked true;
+    autoResumeLimitedThreads = locked true;
+    sidebarAutoSettleKeepPullRequests = locked true;
+    sidebarAutoSettleOnMerge = locked false;
+    backgroundActivity = locked {
+      schemaVersion = 1;
+      profile = "performance";
+      overrides = { };
+    };
+    backgroundActivityProfile = locked "performance";
+    automaticGitFetchInterval = locked 15000;
+    providerHealthRefreshInterval = locked 60000;
+    defaultThreadEnvMode = locked "worktree";
+    newWorktreesStartFromOrigin = locked true;
+    defaultAutoPull = locked true;
+    addProjectBaseDirectory = locked "~/MyDocuments/PERSO";
+    branchNamingMode = locked "semantic";
+    reviewGuidesEnabled = locked true;
+    pullRequestMergeMethod = locked "rebase";
+
+    # Defaults: pickers stay editable in the UI.
     defaultModelSelection = default {
       instanceId = "codex";
       model = "smart";
@@ -220,29 +256,11 @@ in
         time = "15:00";
       }
     ];
-    idleCompaction = default "beforeCacheExpires";
-    responseStreamingMode = default "turn";
-    enableProviderUpdateChecks = default false;
-    requireConnectDeviceApproval = default true;
-    defaultAutoPull = default true;
-    snoozeLimitedThreads = default true;
-    autoResumeLimitedThreads = default true;
-    guestSharingEnabled = default true;
-    linkedEnvironmentsEnabled = default true;
-    promptSuggestionsEnabled = default true;
-    sidebarAutoSettleKeepPullRequests = default true;
-    sidebarAutoSettleOnMerge = default false;
-    backgroundActivity = default {
-      schemaVersion = 1;
-      profile = "performance";
-      overrides = { };
-    };
-    backgroundActivityProfile = default "performance";
-    automaticGitFetchInterval = default 15000;
-    providerHealthRefreshInterval = default 60000;
-    defaultThreadEnvMode = default "worktree";
-    branchNamingMode = default "semantic";
-    reviewGuidesEnabled = default true;
-    pullRequestMergeMethod = default "rebase";
+
+    # One-time prompts and migrations, done on every host already.
+    deviceOnboardingCompleted = default true;
+    githubStarPromptDismissed = default true;
+    providerDisplayNamesMigrated = default true;
+    projectSettingsFolded = default true;
   };
 }
