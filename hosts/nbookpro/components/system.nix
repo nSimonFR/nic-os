@@ -1,4 +1,7 @@
-{ username, ... }:
+{ pkgs, username, ... }:
+let
+  homepage = "https://rpi5.gate-mintaka.ts.net:8082/";
+in
 {
   primaryUser = username;
 
@@ -39,15 +42,26 @@
     };
 
     CustomUserPreferences = {
-      # Zen enterprise policies (read from its defaults domain): ⌘T opens the
-      # rpi5 homepage. "New Tab Homepage" loads the homepage in each new tab;
-      # it only gets the chance once zen.urlbar.replace-newtab is off (zen.nix).
+      # Zen enterprise policies (read from its defaults domain): ⌘T opens a new
+      # tab that shows the rpi5 homepage (pkgs/desktop/homepage-newtab), under
+      # an empty address bar. It only gets the chance once
+      # zen.urlbar.replace-newtab is off (zen.nix). New Tab Homepage, used
+      # before, is blocked so it gets removed.
       "app.zen-browser.zen" = {
         EnterprisePoliciesEnabled = true;
-        Homepage.URL = "https://rpi5.gate-mintaka.ts.net:8082/";
-        ExtensionSettings."{66E978CD-981F-47DF-AC42-E3CF417C1467}" = {
-          installation_mode = "force_installed";
-          install_url = "https://addons.mozilla.org/firefox/downloads/latest/new-tab-homepage/latest.xpi";
+        Homepage.URL = homepage;
+        Preferences."xpinstall.signatures.required" = {
+          Value = false;
+          Status = "locked";
+        };
+        ExtensionSettings = {
+          "homepage-newtab@nic-os" = {
+            installation_mode = "force_installed";
+            install_url = "file://${
+              pkgs.callPackage ../../../pkgs/desktop/homepage-newtab { url = homepage; }
+            }";
+          };
+          "{66E978CD-981F-47DF-AC42-E3CF417C1467}".installation_mode = "blocked";
         };
       };
 
