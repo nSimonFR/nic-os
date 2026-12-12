@@ -35,6 +35,16 @@
       owner = "nsimon";
       mode = "0400";
     };
+    claude-token-perso = {
+      file = ../../shared/claude-token-perso.age;
+      owner = "nsimon";
+      mode = "0400";
+    };
+    claude-token-trusk = {
+      file = ../../shared/claude-token-trusk.age;
+      owner = "nsimon";
+      mode = "0400";
+    };
     supervisor-token = {
       file = ./secrets/supervisor-token.age;
     };

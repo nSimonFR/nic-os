@@ -46,6 +46,14 @@ let
 in
 {
   # `t3 pair`, `t3 connect status`, `t3 project …` talk to the running server.
+  # Shared T3 settings (shared/t3-policy.nix). Read at startup only.
+  environment.etc."t3code/policy.json".text = builtins.toJSON (
+    import ../../../shared/t3-policy.nix {
+      inherit lib;
+      claudeBinary = "/etc/profiles/per-user/${username}/bin/claude";
+    }
+  );
+
   environment.systemPackages = [ t3code ];
 
   # Preview tabs run the generic-Linux chrome-headless-shell T3 downloads into

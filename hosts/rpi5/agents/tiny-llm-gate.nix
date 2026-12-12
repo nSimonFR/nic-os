@@ -135,43 +135,12 @@ in
           api_key = "unused";
           discover = true;
         };
-
-        # Claude, spoken natively (v0.9.4): the gate translates OpenAI chat ↔
-        # Anthropic Messages in-process and authenticates via the SHARED OAuth
-        # account pool defined in the `anthropic` block below (no own auth) —
-        # currently a single account, see there. Lets any frontend route to
-        # Claude — used as "auto"'s last-resort fallback so the assistant still
-        # answers when BOTH beast (ollama) and codex are down.
-        claude = {
-          type = "anthropic";
-          base_url = "https://api.anthropic.com";
-        };
       };
 
       # Declared models only; the rest is discovered. See shared/llm-models.nix.
       models = llmModels.gate;
       inherit (llmModels) aliases;
 
-      # Anthropic passthrough proxy — Aperture sits in front (Claude Code's
-      # ANTHROPIC_BASE_URL points at Aperture), and forwards /v1/messages
-      # here with its own apikey. We strip that apikey and replace it with
-      # the current Claude Code access token, kept fresh by a sidecar
-      # (claude-oauth-extract.service) that tracks ~/.claude/.credentials.json.
-      # tiny-llm-gate re-reads the token file on every request (FileBearer
-      # auth), so rotation is transparent. Aperture sees the full real
-      # request and response bodies for observability.
-      #
-      # acct2's keep-warm sidecar (claude/claude-oauth-2.nix) was REMOVED
-      # 2026-09-02 — it had been failing since 2026-08-30, so /run/claude-oauth-2
-      # was empty and the "warm spare" it existed to preserve was already gone.
-      # See the acct2 block below for what re-enabling now costs.
-      #
-      # Single account for now: acct1, the daily-driver login (team plan).
-      # A one-element `accounts` list is valid — the gate only rejects `auth`
-      # and `accounts` set together (internal/config/config.go), there is no
-      # minimum length. With one account there is nothing to switch to, so the
-      # gate's sticky-until-429 failover is inert (naive round-robin was
-      # rejected as ToS-adjacent, and is not what this ever did).
       # `smart`: Jev reads each user turn and serves it on Luna, or on Sol when
       # a question fires. Thresholds are a first guess; tune from the
       # `route_signals` log field. Astra stays a manual /model pick.
@@ -233,54 +202,8 @@ in
               astra = "gpt-6-astra";
             };
 
-        accounts = [
-          {
-            name = "acct1";
-            auth = {
-              type = "bearer";
-              token_file = "/run/claude-oauth/token";
-            };
-          }
-          # acct2 (gate-only spare, max plan — hosts/rpi5/claude/claude-oauth-2.nix)
-          # DISABLED 2026-08-18: the token is valid and minutes-fresh, but the
-          # ORGANIZATION this account belongs to disallows OAuth API access, so
-          # every raw-passthrough request 403s with
-          # `oauth_not_allowed_for_organization` — 614 × 403 and 0 × 200 on the
-          # day it was caught. The gate handled that CORRECTLY: it reads 403 as
-          # reason=auth_error and fails over to acct1 with a 900 s cooldown, so
-          # failover was never the problem — it just had nothing to fail over
-          # to. Keeping acct2 listed only bought a wasted switch + cooldown on
-          # every flap, and an hourly Telegram page for an accepted state.
-          #
-          # Re-enabling is no longer just an uncomment: acct2's keep-warm
-          # sidecar was deleted 2026-09-02 (it had been failing since 08-30, so
-          # /run/claude-oauth-2/token did not exist anyway), so it also means
-          # restoring hosts/rpi5/claude/claude-oauth-2.nix from git history —
-          #   git log --diff-filter=D -- hosts/rpi5/claude/claude-oauth-2.nix
-          #   git show <that-commit>^:hosts/rpi5/claude/claude-oauth-2.nix
-          # — plus its configuration.nix import, the acct2 probe + page in
-          # claude-account-healthcheck.nix, and the extract-2 wants/after on
-          # this unit. And a fresh
-          #   CLAUDE_CONFIG_DIR=~/.claude-secondary claude
-          # login is NOT sufficient and on its own will not help: the refusal is
-          # org policy, not a stale credential. acct2 can only serve the gate
-          # again once that account is outside the team/enterprise org, or that
-          # org enables OAuth API access. Prove it on the passthrough route
-          # before re-enabling — `acct2=OK` from anthropic-account-healthcheck is
-          # a weaker signal that lagged the real onset by ~3.5 h:
-          #   curl -s -o /dev/null -w '%{http_code}\n' -X POST \
-          #     http://127.0.0.1:4001/v1/messages -H 'x-api-key: dummy' \
-          #     -H 'content-type: application/json' \
-          #     -H 'anthropic-version: 2023-06-01' \
-          #     -d '{"model":"claude-opus-5","max_tokens":1,"messages":[{"role":"user","content":"hi"}]}'
-          # {
-          #   name = "acct2";
-          #   auth = {
-          #     type = "bearer";
-          #     token_file = "/run/claude-oauth-2/token";
-          #   };
-          # }
-        ];
+        # No `accounts`: Claude Code reaches Anthropic through Aperture's
+        # passthrough provider with its own login. Only the routes above remain.
       };
     };
   };

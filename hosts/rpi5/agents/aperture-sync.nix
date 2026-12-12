@@ -411,11 +411,13 @@ let
   anthropicModelsFile = pkgs.callPackage ../../../pkgs/agents/claude-anthropic-models.nix {
     inherit (unstablePkgs) claude-code;
   };
-  anthropicModels = lib.unique (
-    builtins.fromJSON (builtins.readFile anthropicModelsFile)
-    # Asale routes have to be listed here too, or Aperture refuses them on /v1/messages.
-    ++ builtins.attrNames (gateCfg.anthropic.routes or { })
-  );
+  anthropicModels = builtins.fromJSON (builtins.readFile anthropicModelsFile);
+  # The gate keeps only its Asale routes on the Anthropic surface (`claude-asale`).
+  gateAnthropicRoutes = builtins.attrNames (gateCfg.anthropic.routes or { });
+
+  # Anthropic's response header naming the org that served a call: tells the Pro
+  # and Trusk subscriptions apart in Logs/Sessions, back-filled from captures.
+  accountHeader = "anthropic-organization-id";
 
   # The inner config that Aperture manages — this gets JSON-encoded into a
   # string value inside the PUT envelope.
@@ -433,14 +435,25 @@ let
         };
         name = "tiny-llm-gate (RPi5)";
       };
-      rpi5-gate-anthropic = {
-        baseurl = "https://${tailnetFqdn}:4001";
-        apikey = "unused";
+      # Each Claude Code login (Pro, Trusk) reaches Anthropic with its own credential.
+      anthropic = {
+        baseurl = "https://api.anthropic.com";
+        authorization = "x-api-key";
+        auth_mode = "passthrough";
         models = anthropicModels;
         compatibility = {
           anthropic_messages = true;
         };
-        name = "Claude Code (Anthropic passthrough)";
+        name = "Anthropic (subscription passthrough)";
+      };
+      rpi5-gate-anthropic = {
+        baseurl = "https://${tailnetFqdn}:4001";
+        apikey = "unused";
+        models = gateAnthropicRoutes;
+        compatibility = {
+          anthropic_messages = true;
+        };
+        name = "tiny-llm-gate (Asale routes)";
       };
     };
     grants = [
@@ -482,7 +495,12 @@ let
             # no `models`, so it is not tied to model access.
             { read_metrics = true; }
             # Admins need it too, to filter by the header indexed below.
-            { filterable_headers = [ servedModelHeader ]; }
+            {
+              filterable_headers = [
+                servedModelHeader
+                accountHeader
+              ];
+            }
             # Deny-by-default: a connector is callable only when granted.
             { connectors = connectorGrants; }
           ];
@@ -514,7 +532,10 @@ let
     # the tier a gate router served. Indexing the gate's served-model response
     # header makes Logs / Model Activity filterable by it; indexed values outlive
     # capture retention.
-    database.headers.filterable = [ { name = servedModelHeader; } ];
+    database.headers.filterable = [
+      { name = servedModelHeader; }
+      { name = accountHeader; }
+    ];
     # Periodic export of usage logs to Storj's S3-compatible gateway.
     # access_key_id / access_secret are placeholders here; the sync script
     # rewrites them from /run/agenix/aperture-s3-export before PUTing so the
@@ -571,6 +592,7 @@ in
       );
       # Claude Code's OAuth token: Anthropic's /v1/models accepts it (2026-11-10).
       ANTHROPIC_TOKEN_FILE = "/run/claude-oauth/token";
+      ANTHROPIC_PROVIDER = "anthropic";
       APERTURE_CONNECTOR_SECRETS = lib.concatStringsSep " " (
         [
           "WEALTHFOLIO_MCP_TOKEN"

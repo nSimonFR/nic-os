@@ -5,7 +5,7 @@ aperture-config-sync: push Aperture's config, with the gate's live model list.
 Aperture only routes model ids its provider config names, while tiny-llm-gate
 discovers upstream models at runtime and Anthropic ships new Claude ids. On a
 timer, this merges the gate's /v1/models into `rpi5-gate` and Anthropic's
-/v1/models into `rpi5-gate-anthropic` of the Nix-built base config, and PUTs
+/v1/models into `anthropic` of the Nix-built base config, and PUTs
 the result only when it differs from what Aperture holds.
 
 Aperture's PUT takes the current `hash` (optimistic concurrency). If either
@@ -71,7 +71,7 @@ class Config:
     gate_models_url: str = "http://127.0.0.1:4001/v1/models"
     provider: str = "rpi5-gate"
     anthropic_token_file: str = ""
-    anthropic_provider: str = "rpi5-gate-anthropic"
+    anthropic_provider: str = "anthropic"
     anthropic_models_url: str = "https://api.anthropic.com/v1/models?limit=1000"
     s3_key: str = ""
     s3_secret: str = ""

@@ -24,6 +24,17 @@ in
     nsimon-ed25519
     rpi5-host
   ];
+  # `claude setup-token` of each Claude subscription (home/claude.nix, Linux hosts).
+  "claude-token-perso.age".publicKeys = [
+    nsimon-age
+    nsimon-ed25519
+    rpi5-host
+  ];
+  "claude-token-trusk.age".publicKeys = [
+    nsimon-age
+    nsimon-ed25519
+    rpi5-host
+  ];
   "terradex-convex-deploy-key.age".publicKeys = [
     nsimon-age
     nsimon-ed25519
