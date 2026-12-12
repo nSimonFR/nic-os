@@ -1,7 +1,9 @@
-{ pkgs, username, ... }:
-let
-  homepage = "https://rpi5.gate-mintaka.ts.net:8082/";
-in
+{
+  pkgs,
+  username,
+  homepageUrl,
+  ...
+}:
 {
   primaryUser = username;
 
@@ -49,7 +51,7 @@ in
       # before, is blocked so it gets removed.
       "app.zen-browser.zen" = {
         EnterprisePoliciesEnabled = true;
-        Homepage.URL = homepage;
+        Homepage.URL = homepageUrl;
         Preferences."xpinstall.signatures.required" = {
           Value = false;
           Status = "locked";
@@ -58,7 +60,7 @@ in
           "homepage-newtab@nic-os" = {
             installation_mode = "force_installed";
             install_url = "file://${
-              pkgs.callPackage ../../../pkgs/desktop/homepage-newtab { url = homepage; }
+              pkgs.callPackage ../../../pkgs/desktop/homepage-newtab { url = homepageUrl; }
             }";
           };
           "{66E978CD-981F-47DF-AC42-E3CF417C1467}".installation_mode = "blocked";

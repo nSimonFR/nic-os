@@ -3,6 +3,7 @@
   lib,
   pkgs,
   apertureUrl,
+  homepagePort,
   ...
 }:
 let
@@ -225,7 +226,7 @@ in
     listen = [
       {
         addr = "127.0.0.1";
-        port = 8082;
+        port = homepagePort;
         ssl = false;
       }
     ];
@@ -321,8 +322,8 @@ in
     # No tile: the dashboard does not link to itself.
     public = {
       order = 360;
-      port = 8082;
-      backend = "http://127.0.0.1:8082";
+      port = homepagePort;
+      backend = "http://127.0.0.1:${toString homepagePort}";
     };
   };
 }
