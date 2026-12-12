@@ -3,14 +3,13 @@
 ## nBookPro
 
 Home Manager installs `agy` from the existing `llm-agents` pin. The package uses
-Google's published CLI archive and links the executable at `~/.local/bin/agy`.
+Google's published CLI archive and links the executable at `~/.local/libexec/antigravity/agy`.
 T3 Code v0.1.15 supports Antigravity 1.5.1 and later and requires 1.5.22 or later
 to read quota limits. Update the Nix input to update the CLI. [T3 Code provider guide](https://github.com/pingdotgg/t3code/blob/v0.1.15/docs/user/providers-antigravity.md)
 
 1. When active T3 turns have finished, open **Settings → Providers**, choose the
-   local environment, and enable **Antigravity**. T3 discovers a compatible
-   `agy` on PATH. If it cannot find Home Manager's binary, set **Binary path**
-   to the absolute path to `~/.local/bin/agy`.
+   local environment, and enable **Antigravity**. Set **Binary path** to the
+   absolute path to `~/.local/libexec/antigravity/agy` to use the pinned CLI.
 2. Select **Google account**, click **Sign in**, and finish browser sign-in with
    the personal Google account that holds the subscription. Refresh provider
    status once signed in to populate the model picker. T3 and a terminal
@@ -70,8 +69,8 @@ Antigravity session with one read-only call.
    The current package supports x86_64-linux and Apple Silicon.
 2. On the BEAST T3 environment, verify `agy --version` and enable the native
    provider. Complete its separate **Google account** login. For a remote
-   environment, set an absolute **Binary path** if the systemd service's PATH
-   does not include `~/.local/bin`. T3 can ask for the temporary code or URL from
+   environment, set **Binary path** to the absolute path to
+   `~/.local/libexec/antigravity/agy`. T3 can ask for the temporary code or URL from
    Google's completion page. Enter it directly in T3.
 3. Budget by Google account across surfaces and hosts. Google describes
    account subscription limits and the backend quota check. T3 may display
