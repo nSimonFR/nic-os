@@ -131,15 +131,6 @@ let
   # schwifty: a bank module imports it. No python-jose (nixpkgs marks it
   # insecure), so the modules that need it can't load. cryptography: the
   # Vaultwarden org key (RSA) that opens the portal logins.
-  # Site modules with local fixes (woob-patches/, see each patch's header).
-  woobModules = "${
-    pkgs.applyPatches {
-      name = "woob-modules";
-      src = inputs.woob-src;
-      patches = [ ./woob-patches/franceconnect-impots-otp.patch ];
-    }
-  }/modules";
-
   woobPython = pkgs.python3.withPackages (ps: [
     ps.woob
     ps.schwifty
@@ -427,9 +418,7 @@ in
         unitConfig.ConditionMemoryPressure = "10%/1min";
         environment = apiEnv // {
           PAPERLESS_WOOB_FILE = config.age.secrets.paperless-woob.path;
-          PAPERLESS_WOOB_MODULES = woobModules;
-          # Mailed login codes (impots.gouv), read from the Proton bridge.
-          WOOB_OTP_CMD = "${woobPython}/bin/python -m nicos_scripts.paperless.mail_otp";
+          PAPERLESS_WOOB_MODULES = "${inputs.woob-src}/modules";
           PAPERLESS_WOOB_STATE_DIR = "/var/lib/paperless-woob";
           VAULT_URL = "http://127.0.0.1:8222/vaultwarden";
           VAULT_AGENT_EMAIL = "${username}+agents@pm.me";
