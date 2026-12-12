@@ -662,14 +662,19 @@ for (const g of cfg.groups) {
 layoutColumns();
 
 // The palette opens on its button, "/" (as on most search boxes) or Cmd/Ctrl+K.
+// Typing any other character on the page opens it too, with that character in
+// the field: the page is the browser's new tab, so typing there searches.
 const q = document.querySelector(".search input");
 const palette = document.getElementById("palette");
 function openPalette() { if (!palette.open) { palette.showModal(); find(); q.focus(); } }
 document.getElementById("find").addEventListener("click", openPalette);
 document.addEventListener("keydown", (e) => {
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
-  if ((e.key === "/" && !typing && !e.metaKey && !e.ctrlKey) || (e.key === "k" && (e.metaKey || e.ctrlKey))) {
+  const bare = !e.metaKey && !e.ctrlKey && !e.altKey;
+  if ((e.key === "/" && !typing && bare) || (e.key === "k" && (e.metaKey || e.ctrlKey))) {
     e.preventDefault(); openPalette();
+  } else if (bare && !typing && !palette.open && e.key.length === 1 && e.key.trim()) {
+    e.preventDefault(); openPalette(); q.value = e.key; find();
   }
 });
 // A click on the backdrop lands on the dialog itself.
