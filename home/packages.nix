@@ -16,6 +16,7 @@
 
       # CLI
       age
+      inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.antigravity-cli
       unstablePkgs.atuin
       bash
       btop
