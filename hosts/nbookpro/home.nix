@@ -16,6 +16,7 @@
     ./entire-brain.nix
     ./sudo-agent-forward.nix
     ../../home/agent-vault.nix
+    ../../home/antigravity.nix
     ./rex.nix
     ./beszel-agent.nix
     ./wifivault.nix
