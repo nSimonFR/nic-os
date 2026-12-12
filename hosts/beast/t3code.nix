@@ -144,14 +144,7 @@ in
   # tokens (home/claude.nix) for this unit's sessions without a login.
   users.users.${username}.linger = true;
 
-  # Shared T3 settings (shared/t3-policy.nix). Read at startup only.
-  environment.etc."t3code/policy.json".text = builtins.toJSON (
-    import ../../shared/t3-policy.nix {
-      inherit lib;
-      server = true;
-      claudeBinary = "/etc/profiles/per-user/${username}/bin/claude";
-    }
-  );
+  imports = [ ../../shared/t3-policy-linux.nix ];
 
   systemd.services.t3code = {
     description = "T3 Code server (T3 Connect host)";

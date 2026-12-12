@@ -1,21 +1,10 @@
-# Health probe + proactive alerting for tiny-llm-gate's Anthropic account(s).
+# Hourly probe of the two long-lived Claude subscription tokens (Pro and Trusk,
+# `claude setup-token`, in agenix) that rpi5, beast, cyrus and open-knowledge
+# run on, with a self-updating Telegram alert when one is dead or missing. A
+# `setup-token` token lasts a year: this is what tells you to renew it.
 #
-# The gate's pool is SINGLE-ACCOUNT since 2026-08-18 (acct2's failover entry is
-# commented out in tiny-llm-gate.nix — its token 403s on the raw OAuth
-# passthrough). So the only credential that can take the gate down is acct1
-# (/run/claude-oauth/token), and that is the only thing this pages on. This
-# oneshot probes it directly against api.anthropic.com hourly and alerts via a
-# self-updating Telegram message when it is dead/missing.
-#
-# acct2 (/run/claude-oauth-2/token) is still probed, but only for visibility in
-# the journal: the keep-warm sidecar stays enabled so the spare is ready to
-# re-enable, and its status is what tells you whether re-enabling would work.
-# Its page — and the "both tokens identical / no failover headroom" page, which
-# is meaningless with one account — are commented out just below, alongside the
-# accounts entry they belong to.
-#
-# On-demand "test the sessions" is: sudo systemctl start
-# anthropic-account-healthcheck  (then journalctl -u it -n 20).
+# On demand: sudo systemctl start anthropic-account-healthcheck
+# (then journalctl -u it -n 20).
 {
   config,
   pkgs,
@@ -40,9 +29,6 @@ let
         pkgs.coreutils
       ]
     }''${PATH:+:$PATH}
-
-    TOK1=/run/claude-oauth/token
-    TOK2=/run/claude-oauth-2/token
 
     # Probe one token file against the real Anthropic API. Uses an empty JSON
     # body: auth is validated before request-body validation, so a live token
@@ -69,51 +55,24 @@ let
       esac
     }
 
-    S1=$(probe "$TOK1")
-
     body=""
-    add() { body="''${body}$1"$'\n'; }
-
-    # Page on definitive credential problems (not transient network errors).
-    # Only acct1 pages: it is the gate's only account, so it is the only one
-    # whose death is an outage. acct2 is no longer probed at all — re-add
-    # `S2=$(probe "$TOK2")` together with its case below if it ever returns.
-    case "$S1" in DEAD*|MISSING|EMPTY) add "• acct1 ($TOK1): $S1" ;; esac
-    # DISABLED 2026-08-18 with acct2's entry in tiny-llm-gate.nix — acct2 IS
-    # currently DEAD 403 on this probe, which is precisely why it was dropped
-    # from the pool, so leaving this in would re-page an accepted state hourly.
-    # case "$S2" in DEAD*|MISSING|EMPTY) add "• acct2 ($TOK2): $S2" ;; esac
-
-    # No failover headroom: both slots hold the same token (mirror-stopgap, or
-    # a failed secondary login). Sessions still work, but resilience is gone.
-    # Plain string compare (cat + test) avoids a diffutils dependency for cmp.
-    #
-    # DISABLED 2026-08-18: with a single account in the pool there is no
-    # headroom to lose, so this can only ever be a false positive. Re-enable
-    # together with acct2 in tiny-llm-gate.nix.
-    # if [ -r "$TOK1" ] && [ -r "$TOK2" ] && [ "$(cat "$TOK1")" = "$(cat "$TOK2")" ]; then
-    #   add "• no failover headroom: acct1 and acct2 tokens are identical"
-    # fi
-
-    # No $S2 here: it has not been assigned since acct2's probe was dropped
-    # (2026-09-02), and under `set -u` these echoes aborted the script before the
-    # alerter ran below — so this healthcheck could neither page nor resolve for
-    # 19 days. Keep every name in these two lines actually assigned above.
-    if [ -n "$body" ]; then
-      echo "anthropic-account-healthcheck: ALERT acct1=$S1" >&2
-    else
-      echo "anthropic-account-healthcheck: OK acct1=$S1"
-    fi
+    summary=""
+    for f in ${config.age.secrets.claude-token-perso.path} ${config.age.secrets.claude-token-trusk.path}; do
+      st=$(probe "$f")
+      summary="$summary ''${f##*/}=$st"
+      # Page on definitive credential problems, not transient network errors.
+      case "$st" in DEAD*|MISSING|EMPTY) body="''${body}• $f: $st"$'\n' ;; esac
+    done
+    echo "anthropic-account-healthcheck:$summary"
 
     # Empty body clears any open alert; non-empty opens/updates one.
-    printf '%s' "$body" | ${telegramAlert} "anthropic-accounts" "🔴 Anthropic gate account issue"
+    printf '%s' "$body" | ${telegramAlert} "anthropic-accounts" "🔴 Claude subscription token issue"
   '';
 in
 {
   systemd.services.anthropic-account-healthcheck = {
-    description = "Probe both tiny-llm-gate Anthropic accounts and alert on failure";
-    # Runs as root: needs to read the 0444-but-root-owned-dir token files and
-    # the age-encrypted telegram bot token.
+    description = "Probe both Claude subscription tokens and alert on failure";
+    # Runs as root: reads the nsimon-owned token secrets and the Telegram bot token.
     serviceConfig = {
       Type = "oneshot";
       ExecStart = healthcheck;

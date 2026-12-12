@@ -114,22 +114,44 @@ let
     "trusk"
   ];
   claudeTokenFile = a: config.nic.userSecrets."claude-token-${a}";
-  # `perso` unless the caller named an account dir. Linux sets the token of that
-  # account, and refuses to run on another account's file login.
-  claudeAccountRun = lib.concatStrings [
-    ''export CLAUDE_CONFIG_DIR="''${CLAUDE_CONFIG_DIR:-$HOME/.claude-perso}"''
-    (lib.optionalString pkgs.stdenv.isLinux (
-      # A system unit (beast's t3code) has no XDG_RUNTIME_DIR, where home-manager
-      # agenix decrypts; the user manager keeps /run/user/<uid> (lingering).
-      "; : \"\${XDG_RUNTIME_DIR:=/run/user/$(id -u)}\""
-      + "; case \"$CLAUDE_CONFIG_DIR\" in "
-      + lib.concatMapStrings (a: "*/.claude-${a}) t=${claudeTokenFile a} ;; ") claudeAccounts
-      + "*) t= ;; esac; "
-      + ''if [ -n "$t" ] && [ -z "''${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then ''
-      + ''if [ -r "$t" ]; then CLAUDE_CODE_OAUTH_TOKEN="$(cat "$t")"; export CLAUDE_CODE_OAUTH_TOKEN; ''
-      + ''else echo "claude: no token at $t for $CLAUDE_CONFIG_DIR" >&2; exit 1; fi; fi''
-    ))
-  ];
+  # Sourced by the wrapper. `perso` unless the caller named a dir. An account dir
+  # always gets its own login, never an inherited CLAUDE_CODE_OAUTH_TOKEN, so
+  # `claude-trusk` run from a Pro session still bills Trusk. Any other dir
+  # (~/.claude, used by rpi5's token refresh) keeps the environment as is.
+  claudeAccountEnv = pkgs.writeText "claude-account-env.sh" (
+    ''
+      export CLAUDE_CONFIG_DIR="''${CLAUDE_CONFIG_DIR:-$HOME/.claude-perso}"
+    ''
+    + (
+      if pkgs.stdenv.isLinux then
+        ''
+          # A system unit (beast's t3code) has no XDG_RUNTIME_DIR, where home-manager
+          # agenix decrypts; the user manager keeps /run/user/<uid> (lingering).
+          : "''${XDG_RUNTIME_DIR:=/run/user/$(id -u)}"
+          case "$CLAUDE_CONFIG_DIR" in
+          ${
+            lib.concatMapStrings (a: "  */.claude-${a}) t=${claudeTokenFile a} ;;\n") claudeAccounts
+          }  *) t= ;;
+          esac
+          if [ -n "$t" ]; then
+            if [ ! -r "$t" ]; then
+              echo "claude: no token at $t for $CLAUDE_CONFIG_DIR" >&2
+              exit 1
+            fi
+            CLAUDE_CODE_OAUTH_TOKEN="$(cat "$t")"
+            export CLAUDE_CODE_OAUTH_TOKEN
+          fi
+        ''
+      else
+        ''
+          # The login is this dir's Keychain slot; an inherited token would override it.
+          case "$CLAUDE_CONFIG_DIR" in
+          ${
+            lib.concatMapStrings (a: "  */.claude-${a}) unset CLAUDE_CODE_OAUTH_TOKEN ;;\n") claudeAccounts
+          }esac
+        ''
+    )
+  );
   # `claude-perso` / `claude-trusk`: the same claude, in that account's dir.
   claudeAccountCommands = map (
     a:
@@ -197,7 +219,7 @@ let
     ++ lib.optionals pkgs.stdenv.isDarwin [
       ''--run 'p=${truskDir}/mcp.json; if [ -r "$p" ]; then set -- "--mcp-config=$p" "$@"; fi' ''
     ]
-    ++ [ "--run '${claudeAccountRun}'" ]
+    ++ [ "--run '. ${claudeAccountEnv}'" ]
     ++ [
       ''--set-default ANTHROPIC_BASE_URL "https://ai.gate-mintaka.ts.net"''
       "--set CLAUDE_CODE_PLUGIN_PREFER_HTTPS 1"
