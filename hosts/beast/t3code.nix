@@ -108,11 +108,14 @@ in
   # (the package passes --password-store=gnome-libsecret: on Hyprland Electron
   # would fall back to plain text and refuse to save). KWallet's ksecretd provides
   # one, but its D-Bus activation is only under org.kde.secretservicecompat.
+  # The platform list lets it start without a display too (headless
+  # stream-session, logged-out user manager): with xcb alone Qt aborts, D-Bus
+  # re-activates it on the next request, and it crash-loops every few seconds.
   services.dbus.packages = [
     (pkgs.writeTextDir "share/dbus-1/services/org.freedesktop.secrets.service" ''
       [D-BUS Service]
       Name=org.freedesktop.secrets
-      Exec=${pkgs.kdePackages.kwallet}/bin/ksecretd
+      Exec=${pkgs.coreutils}/bin/env "QT_QPA_PLATFORM=wayland;xcb;offscreen" ${pkgs.kdePackages.kwallet}/bin/ksecretd
     '')
   ];
   # Unlock the wallet at the greeter login (was set on lightdm, which beast doesn't use).

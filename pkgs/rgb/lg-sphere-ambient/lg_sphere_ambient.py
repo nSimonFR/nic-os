@@ -651,12 +651,32 @@ def main():
     if stop[0]:
         return 0
 
-    cap = Screencopy(output_name=args.output, overlay_cursor=1 if args.cursor else 0)
-    try:
-        cap.start()
-    except Exception as e:
-        log.error("screencopy failed to start: %s", e)
-        return 1
+    # The LG output can be missing for hours (headless streaming session,
+    # monitor off): wait for it instead of exiting into a restart loop.
+    logged = False
+    while True:
+        cap = Screencopy(
+            output_name=args.output, overlay_cursor=1 if args.cursor else 0
+        )
+        try:
+            cap.start()
+            break
+        except Exception as e:
+            if not logged:
+                log.warning("screencopy not ready, retrying every 30 s: %s", e)
+                logged = True
+        for _ in range(30):
+            if stop[0]:
+                return 0
+            time.sleep(1)
+        # A new compositor may own a different socket (sway -> Hyprland).
+        sock = os.environ.get("WAYLAND_DISPLAY", "")
+        runtime = os.environ.get("XDG_RUNTIME_DIR", "")
+        if sock and runtime and not os.path.exists(os.path.join(runtime, sock)):
+            del os.environ["WAYLAND_DISPLAY"]
+            find_wayland_socket()
+    if logged:
+        log.info("screencopy started on %s", args.output)
 
     lg.send_command(lg.control_commands["color_video_sync"], dev)
     lg.send_command(lg.brightness_commands[args.brightness], dev)
