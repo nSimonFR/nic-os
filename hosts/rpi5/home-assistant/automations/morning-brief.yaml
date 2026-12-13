@@ -1,5 +1,7 @@
 # Morning brief to Nico's Telegram, 5 min before input_datetime.sdb_next_wake (the iPhone
 # alarm, set by the Shortcut described in helpers/input_datetime.yaml).
+# Weekends (Saturday or Sunday wake): never before 09:00 local. An earlier alarm gets its
+# brief at 09:00, a later one at alarm - 5 min. The window is always 5 min wide.
 # Once per wake time: input_datetime.morning_brief_sent_for holds the wake it was sent for.
 # A wake moved to another time is a new wake time and gets its own brief once it is within
 # 5 min (the state trigger re-checks on every change). Everything compares epoch
@@ -15,7 +17,13 @@
     - trigger: template
       value_template: >-
         {%- set wake = state_attr('input_datetime.sdb_next_wake', 'timestamp') -%}
-        {{ wake is number and wake - 300 <= now().timestamp() < wake }}
+        {%- if wake is number -%}
+          {%- set d = as_local(as_datetime(wake)) -%}
+          {%- set start = ([wake - 300, d.replace(hour=9, minute=0, second=0, microsecond=0).timestamp()] | max) if d.weekday() >= 5 else wake - 300 -%}
+          {{ start <= now().timestamp() < start + 300 }}
+        {%- else -%}
+          false
+        {%- endif -%}
     - trigger: state
       entity_id: input_datetime.sdb_next_wake
     - trigger: homeassistant
@@ -23,8 +31,14 @@
   variables:
     wake: "{{ state_attr('input_datetime.sdb_next_wake', 'timestamp') }}"
   conditions: >-
-    {{ wake is number and wake - 300 <= now().timestamp() < wake
-       and state_attr('input_datetime.morning_brief_sent_for', 'timestamp') | int(0) != wake | int }}
+    {%- if wake is number -%}
+      {%- set d = as_local(as_datetime(wake)) -%}
+      {%- set start = ([wake - 300, d.replace(hour=9, minute=0, second=0, microsecond=0).timestamp()] | max) if d.weekday() >= 5 else wake - 300 -%}
+      {{ start <= now().timestamp() < start + 300
+         and state_attr('input_datetime.morning_brief_sent_for', 'timestamp') | int(0) != wake | int }}
+    {%- else -%}
+      false
+    {%- endif -%}
   actions:
     # At most once: spent before anything can fail.
     - action: input_datetime.set_datetime
