@@ -61,10 +61,20 @@ let
   tokenRefreshScript = pkgs.writeShellScript "claude-token-refresh${suffix}" ''
     set -u
     # Only job: make `claude` refresh credentials.json near expiry.
-    # `auth status` refreshes without a model call, so it spends no tokens and
-    # never opens an Anthropic 5h window (claude-window-anchor owns those).
-    # Verified 2026-10-23: 5 min left → new 8h token.
-    exec claude auth status
+    # `auth status` stopped refreshing (seen 2026-12-12: the token expired under
+    # it). A print run on a model that does not exist refreshes first, then fails
+    # on the model: no tokens spent, no Anthropic 5h window opened
+    # (claude-window-anchor owns those). Verified 2026-12-13.
+    claude -p refresh --model claude-refresh-only --setting-sources "" \
+      --strict-mcp-config --tools "" >/dev/null 2>&1 || true
+    # The run always fails on the model; fail the unit only if the login is expired.
+    exp=$(${pkgs.jq}/bin/jq -r '.claudeAiOauth.expiresAt // 0' \
+      "''${CLAUDE_CONFIG_DIR:-$HOME/.claude}/.credentials.json")
+    if [ "$exp" -le "$(( $(date +%s) * 1000 ))" ]; then
+      echo "claude login expired (expiresAt=$exp): log in again" >&2
+      exit 1
+    fi
+    echo "login valid until $(date -d "@$(( exp / 1000 ))")"
   '';
 in
 {
