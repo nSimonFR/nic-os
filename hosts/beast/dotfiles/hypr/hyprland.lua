@@ -53,8 +53,7 @@ hl.config({
     },
 
     master = {
-        special_scale_factor = 0.50,
-        mfact                = 0.33,
+        mfact = 0.33,
     },
 
     decoration = {
