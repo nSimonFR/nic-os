@@ -57,6 +57,7 @@ in
     ./steam-remote.nix # headless Steam Big Picture (1280x800) for Steam Link
     ./game-gpu-guard.nix
     ./gpu-hang-reboot.nix
+    ./upgrade-notify.nix # popup with the deployed PRs after each auto-upgrade
     ./idle-hibernate.nix # hibernate after 1h unused, whatever woke it
     # Tailscale client configuration
     (import ../../shared/tailscale.nix {
