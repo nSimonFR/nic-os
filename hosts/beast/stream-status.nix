@@ -66,7 +66,7 @@ let
       if [[ $cur != "$prev" ]] || { [[ -n $cur ]] && (( now - sent > 3600 )); }; then
         hyprctl dismissnotify >/dev/null
         if [[ -n $cur ]]; then
-          hyprctl notify 1 7200000 'rgb(4fc3f7)' "fontsize:22 ''${cur//$'\n'/  ·  }" >/dev/null
+          hyprctl notify -1 7200000 'rgb(4fc3f7)' "fontsize:22 ''${cur//$'\n'/  ·  }" >/dev/null
         fi
         prev=$cur sent=$now
       fi
