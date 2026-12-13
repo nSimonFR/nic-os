@@ -313,6 +313,61 @@ def find_wayland_socket():
                 continue
 
 
+def wayland_sockets():
+    """The current WAYLAND_DISPLAY first, then every other wayland-* socket."""
+    current = os.environ.get("WAYLAND_DISPLAY")
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    found = []
+    if runtime:
+        try:
+            found = sorted(
+                e
+                for e in os.listdir(runtime)
+                if e.startswith("wayland-") and not e.endswith(".lock")
+            )
+        except OSError:
+            pass
+    return ([current] if current else []) + [s for s in found if s != current]
+
+
+def open_capture(args, stop):
+    """Wait until a compositor exposes the LG output; None once stopped.
+
+    The output can be missing for hours (headless streaming session, monitor
+    off, compositor restarting): wait for it instead of exiting into a
+    restart loop. Every Wayland socket is tried, since the compositor that
+    drives the LG may own a different one than the last.
+    """
+    last_log = None
+    while not stop[0]:
+        errors = []
+        for sock in wayland_sockets():
+            os.environ["WAYLAND_DISPLAY"] = sock
+            cap = Screencopy(
+                output_name=args.output, overlay_cursor=1 if args.cursor else 0
+            )
+            try:
+                cap.start()
+            except Exception as e:
+                errors.append(f"{sock}: {e}")
+                continue
+            if last_log is not None:
+                log.info("screencopy started on %s (%s)", args.output, sock)
+            return cap
+        now = time.monotonic()
+        if last_log is None or now - last_log >= 600:
+            log.warning(
+                "LG output not available, retrying every 30 s: %s",
+                "; ".join(errors) or "no Wayland socket",
+            )
+            last_log = now
+        for _ in range(30):
+            if stop[0]:
+                break
+            time.sleep(1)
+    return None
+
+
 # ------------------------------------------------------------------
 # Colour-extraction algorithms.
 #
@@ -651,32 +706,10 @@ def main():
     if stop[0]:
         return 0
 
-    # The LG output can be missing for hours (headless streaming session,
-    # monitor off): wait for it instead of exiting into a restart loop.
-    logged = False
-    while True:
-        cap = Screencopy(
-            output_name=args.output, overlay_cursor=1 if args.cursor else 0
-        )
-        try:
-            cap.start()
-            break
-        except Exception as e:
-            if not logged:
-                log.warning("screencopy not ready, retrying every 30 s: %s", e)
-                logged = True
-        for _ in range(30):
-            if stop[0]:
-                return 0
-            time.sleep(1)
-        # A new compositor may own a different socket (sway -> Hyprland).
-        sock = os.environ.get("WAYLAND_DISPLAY", "")
-        runtime = os.environ.get("XDG_RUNTIME_DIR", "")
-        if sock and runtime and not os.path.exists(os.path.join(runtime, sock)):
-            del os.environ["WAYLAND_DISPLAY"]
-            find_wayland_socket()
-    if logged:
-        log.info("screencopy started on %s", args.output)
+    cap = open_capture(args, stop)
+    if cap is None:
+        dev.close()
+        return 0
 
     lg.send_command(lg.control_commands["color_video_sync"], dev)
     lg.send_command(lg.brightness_commands[args.brightness], dev)
@@ -788,20 +821,34 @@ def main():
     last_recycle = time.perf_counter()
     try:
         while not stop[0]:
-            if (
-                args.capture_recycle > 0
-                and time.perf_counter() - last_recycle > args.capture_recycle
-            ):
+            try:
+                if (
+                    args.capture_recycle > 0
+                    and time.perf_counter() - last_recycle > args.capture_recycle
+                ):
+                    try:
+                        cap.stop()
+                    except Exception as e:
+                        log.warning("cap.stop failed: %s", e)
+                    cap = Screencopy(
+                        output_name=args.output,
+                        overlay_cursor=1 if args.cursor else 0,
+                    )
+                    cap.start()
+                    last_recycle = time.perf_counter()
+                mm, w, h, stride = cap.next_frame()
+            except Exception as e:
+                # Output unplugged or compositor gone: wait for it again.
+                log.warning("capture lost: %s", e)
                 try:
                     cap.stop()
-                except Exception as e:
-                    log.warning("cap.stop failed: %s", e)
-                cap = Screencopy(
-                    output_name=args.output, overlay_cursor=1 if args.cursor else 0
-                )
-                cap.start()
+                except Exception:
+                    pass
+                cap = open_capture(args, stop)
+                if cap is None:
+                    break
                 last_recycle = time.perf_counter()
-            mm, w, h, stride = cap.next_frame()
+                continue
             raw_zones = sample_zones(mm, w, h, stride, args.algo)
             # EMA in RGB space — kills the hue-bin flip-flopping that the
             # histogram does on close-tie scenes, at the cost of some
