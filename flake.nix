@@ -478,6 +478,11 @@
                   server = true;
                 }
               }
+              # BeAsT adds host-only keys (shared/t3-policy-linux.nix).
+              ${t3}/bin/t3 policy check ${
+                pkgs.writeText "t3code-policy-beast.json"
+                  self.nixosConfigurations.BeAsT.config.environment.etc."t3code/policy.json".text
+              }
               touch $out
             '';
           # The Hermes /door plugin (state file and HA resync).

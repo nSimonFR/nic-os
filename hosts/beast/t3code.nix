@@ -146,6 +146,17 @@ in
 
   imports = [ ../../shared/t3-policy-linux.nix ];
 
+  # Antigravity is not used here (rpi5 keeps its own): locked off, and its CLI is
+  # left off the unit's PATH.
+  t3Policy.extraSettings."providerInstances.antigravity" = {
+    locked = true;
+    value = {
+      driver = "antigravity";
+      displayName = "Antigravity";
+      enabled = false;
+    };
+  };
+
   systemd.services.t3code = {
     description = "T3 Code server (T3 Connect host)";
     after = [ "network-online.target" ];
@@ -158,7 +169,6 @@ in
 
     # Providers and the tools their sessions call, ahead of the system path.
     path = [
-      inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.antigravity-cli
       unstablePkgs.claude-code
       unstablePkgs.codex
       pkgs.git
