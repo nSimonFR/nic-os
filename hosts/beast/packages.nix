@@ -85,6 +85,27 @@ in
       ];
     })
 
+    # VODKA (skuza-oss/vodka): the portable ZIP is unpacked by hand in ~/Games/vodka;
+    # this runs its linux/ scripts through umu with the Nix GE-Proton, which they
+    # can't find on their own (it isn't under ~/.local/share/Steam).
+    (pkgs.writeShellApplication {
+      name = "vodka";
+      runtimeInputs = [
+        pkgs.umu-launcher
+        pkgs.cabextract
+        pkgs.curl
+      ];
+      text = ''
+        export PROTONPATH=''${PROTONPATH:-${pkgs.proton-ge-bin.steamcompattool}}
+        dir=''${VODKA_DIR:-$HOME/Games/vodka}
+        if [[ ''${1:-} == setup ]]; then
+          shift
+          exec bash "$dir/linux/setup.sh" "$@"
+        fi
+        exec bash "$dir/linux/run.sh" "$@"
+      '';
+    })
+
     inputs.nix-citizen.packages.${pkgs.stdenv.hostPlatform.system}.rsi-launcher
   ];
 
