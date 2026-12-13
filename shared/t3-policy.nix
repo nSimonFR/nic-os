@@ -94,12 +94,6 @@ in
     # `claudeAgent` keeps its id (threads and project defaults name it) and is the Pro.
     "providerInstances.claudeAgent" = locked (claude "Claude (PERSO)" "#00ff00" "perso");
     "providerInstances.claudeAgent_trusk" = locked (claude "Claude (TRUSK)" "#0000ff" "trusk");
-    # Replaced by `claudeAgent`; same config dir, so its threads continue there.
-    "providerInstances.claudeAgent_claude_perso" = locked {
-      driver = "claudeAgent";
-      displayName = "Claude (old PERSO)";
-      enabled = false;
-    };
     "providerInstances.codex" = locked {
       driver = "codex";
       displayName = "Codex (PERSO)";
