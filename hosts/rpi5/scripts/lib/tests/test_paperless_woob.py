@@ -87,7 +87,7 @@ def test_new_documents_are_uploaded_once_with_their_metadata(tmp_path):
     assert json.loads((tmp_path / "sent.json").read_text()) == ["telecom:line1:f1"]
 
 
-def test_old_and_fileless_documents_are_skipped(tmp_path):
+def test_old_fileless_and_data_documents_are_skipped(tmp_path):
     b = backend(since="2025-01-01")
     docs = [
         doc("old", dt.date(2024, 12, 31)),
@@ -95,6 +95,8 @@ def test_old_and_fileless_documents_are_skipped(tmp_path):
         doc("new", dt.datetime(2026, 1, 2, 10, 0)),
     ]
     docs[1].has_file = False
+    docs.append(doc("data", dt.date(2026, 2, 1)))
+    docs[-1].format = "json"
     code, client, _ = run([b], {"telecom": FakeModule(docs)}, tmp_path)
     assert [u[0] for u in client.uploads] == ["2026-01-02 telecom - Facture.pdf"]
     assert dict(client.uploads[0][2])["correspondent"] is None
