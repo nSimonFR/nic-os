@@ -1,5 +1,5 @@
 # Stdio-only MCP servers behind mcp-stdio-bridge (nicos-scripts), served as
-# Streamable HTTP for Aperture's `mail`, `mtg`, `karakeep`, `nextcloud`, `immich` and `beszel` connectors
+# Streamable HTTP for Aperture's `mail`, `mtg`, `karakeep`, `nextcloud`, `immich`, `beszel` and `paperless` connectors
 # (aperture-sync.nix).
 # Socket-activated: 0 at rest; the child server starts on the first request.
 #
@@ -112,6 +112,16 @@ let
     '';
   };
 
+  paperlessMcp = pkgs.callPackage ../../../pkgs/agents/paperless-mcp.nix { };
+  # /api/token/ returns Nico's API token, creating it on first use: no token to store.
+  paperlessMcpRun = pkgs.writeShellScript "paperless-mcp-run" ''
+    PAPERLESS_API_KEY=$(tr -d '\r\n' < "$CREDENTIALS_DIRECTORY/password" |
+      ${pkgs.curl}/bin/curl -sf -m 240 --data-urlencode username=nsimon --data-urlencode password@- \
+        "$PAPERLESS_URL/api/token/" | ${pkgs.jq}/bin/jq -er .token)
+    export PAPERLESS_API_KEY
+    exec ${paperlessMcp}/bin/paperless-mcp
+  '';
+
   beszelMcp = pkgs.callPackage ../../../pkgs/agents/beszel-mcp.nix { };
 
   immichMcp = pkgs.callPackage ../../../pkgs/agents/immich-mcp.nix { inherit inputs; };
@@ -153,6 +163,42 @@ let
   ];
 
   bridges = {
+    # Read-only by the include list. Nico's own token: documents with an owner
+    # are invisible to any other user.
+    paperless = {
+      description = "Paperless MCP (baruchiro/paperless-mcp)";
+      internalPort = 13374;
+      proxyPort = 8490;
+      publicPort = 4140;
+      order = 187;
+      token = true;
+      units = [ ];
+      command = [ "${paperlessMcpRun}" ];
+      exclude = [ ];
+      include = [
+        "list_documents"
+        "query_documents"
+        "get_document"
+        "get_document_content"
+        "download_document"
+        "list_document_notes"
+        "list_tags"
+        "list_correspondents"
+        "get_correspondent"
+        "list_document_types"
+        "get_document_type"
+        "list_storage_paths"
+        "list_custom_fields"
+        "get_custom_field"
+      ];
+      # Its socket-activate proxy (knowledge/paperless.nix): a call wakes it.
+      environment.PAPERLESS_URL = "http://127.0.0.1:8220";
+      serviceConfig.LoadCredential = [
+        "password:${config.age.secrets.paperless-admin-password.path}"
+      ];
+      backup = [ "none" ];
+      backupNote = "stateless — the documents live in Paperless";
+    };
     mail = {
       description = "Mail MCP (mcp-email-server)";
       internalPort = 13363;
@@ -469,7 +515,7 @@ in
           };
           script = ''
             # messaging is in messaging/messaging-mcp.nix, the rest here.
-            for name in mail messaging karakeep nextcloud immich beszel codemode-direct; do
+            for name in mail messaging karakeep nextcloud immich beszel codemode-direct paperless; do
               f=${tokenDir}/$name
               [ -s "$f" ] || ${pkgs.openssl}/bin/openssl rand -hex 32 > "$f"
             done

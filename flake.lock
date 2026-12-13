@@ -1468,6 +1468,23 @@
         "type": "github"
       }
     },
+    "paperless-mcp-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1795960955,
+        "narHash": "sha256-CR+H9OOyTiY9HEi/5sRLxQeHeii9//6Hr1sMJPKCefI=",
+        "owner": "baruchiro",
+        "repo": "paperless-mcp",
+        "rev": "11e31312bcae61500e95f719eac00d4068d4a97c",
+        "type": "github"
+      },
+      "original": {
+        "owner": "baruchiro",
+        "ref": "v2.3.1",
+        "repo": "paperless-mcp",
+        "type": "github"
+      }
+    },
     "pyproject-build-systems": {
       "inputs": {
         "nixpkgs": [
@@ -1657,6 +1674,7 @@
         "nixpkgs-hass": "nixpkgs-hass",
         "nixpkgs-ollama": "nixpkgs-ollama",
         "nixpkgs-unstable": "nixpkgs-unstable",
+        "paperless-mcp-src": "paperless-mcp-src",
         "pyproject-build-systems": "pyproject-build-systems_2",
         "pyproject-nix": "pyproject-nix_2",
         "ragenix": "ragenix",
