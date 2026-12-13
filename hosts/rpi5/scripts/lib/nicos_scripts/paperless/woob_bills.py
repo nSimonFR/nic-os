@@ -142,8 +142,14 @@ def filename_of(backend, doc):
     return f"{stem.replace('/', '-')}.{fmt}"
 
 
+# Raw data, not a document Paperless can file (impots' third-party declaration is JSON).
+DATA_FORMATS = {"json", "csv", "ofx", "qif"}
+
+
 def wanted(backend, doc):
     if getattr(doc, "has_file", True) is False:
+        return False
+    if (getattr(doc, "format", None) or "").lower() in DATA_FORMATS:
         return False
     day = as_date(getattr(doc, "date", None))
     return not (backend.since and day and day < backend.since)

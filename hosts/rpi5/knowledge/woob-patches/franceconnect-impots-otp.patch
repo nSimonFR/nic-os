@@ -1,11 +1,17 @@
-impots.gouv mails a 6-digit code to log in from an unknown device; the module
-had no step for it. Read the code with WOOB_OTP_CMD (nicos_scripts.paperless.mail_otp)
-and post it in the otpform that has the `code` field. The accepted code ends on a
-bare authorize URL, so log in again. The device cookie `cfsotp` (6 months) is kept
-in the woob storage: the next runs ask for no code. Local to nic-os.
+impots.gouv (direct login) as of 2026-12: woob master has no support for it
+(woob#780 closed unfixed).
+- An unknown device gets a 6-digit code by mail: read it with WOOB_OTP_CMD
+  (nicos_scripts.paperless.mail_otp), post it, then log in again. The device
+  cookie `cfsotp` (6 months) is kept in the woob storage, so later runs ask
+  for no code.
+- Start at cfspart /LoginAccess: the bare IdP authorize URL has no client_id
+  and ends on an error page.
+- The DSFR redesign: logout button, "Numéro fiscal" in the profile, and one
+  documents page listing every year as cards.
+Local to nic-os.
 
 diff --git a/modules/franceconnect/browser.py b/modules/franceconnect/browser.py
-index e7bde26..79d6c67 100644
+index e7bde26..5dd1743 100644
 --- a/modules/franceconnect/browser.py
 +++ b/modules/franceconnect/browser.py
 @@ -17,10 +17,20 @@
@@ -30,7 +36,15 @@ index e7bde26..79d6c67 100644
  
  from .pages import (
      AmeliLoginPage,
-@@ -72,7 +82,7 @@ def fc_redirect(self, url=None):
+@@ -46,6 +56,7 @@ class FranceConnectBrowser(LoginBrowser):
+     ameli_login_page = URL(r"/FRCO-app/login", AmeliLoginPage)
+     ameli_wrong_login_page = URL(r"/FRCO-app/j_spring_security_check", WrongPassAmeliLoginPage)
+ 
++    IMPOTS_LOGIN_START = "https://cfspart.impots.gouv.fr/LoginAccess"
+     impot_login_page = URL(r"https://cfspart-idp.impots.gouv.fr/oauth2/authorize", ImpotsLoginAccessPage)
+     impot_get_context = URL(r"https://cfspart-idp.impots.gouv.fr/GetContexte", ImpotsGetContextPage)
+     impot_login_ael = URL(r"https://cfspart-idp.impots.gouv.fr/", ImpotsLoginAELPage)
+@@ -72,7 +83,7 @@ def fc_redirect(self, url=None):
          parse_result = urlparse(self.url)
          self.BASEURL = parse_result.scheme + "://" + parse_result.netloc
  
@@ -39,7 +53,7 @@ index e7bde26..79d6c67 100644
          """
          Login using the service impots.gouv.fr
  
-@@ -110,8 +120,26 @@ def login_impots(self, fc_redirection=True):
+@@ -110,8 +121,26 @@ def login_impots(self, fc_redirection=True):
          assert context_page.has_next_step(), "Unexpected behaviour after submitting login for France Connect impôts"
  
          # POST / (ImpotsLoginAELPage)
@@ -60,13 +74,13 @@ index e7bde26..79d6c67 100644
 +                if cookie.domain.endswith("impots.gouv.fr") and cookie.name != "cfsotp":
 +                    jar.clear(cookie.domain, cookie.path, cookie.name)
 +            if not fc_redirection:
-+                self.impot_login_page.go()
++                self.location(self.IMPOTS_LOGIN_START)
 +            return self.login_impots(fc_redirection, otp_done=True)
 +
          if self.page.has_wrong_password():
              remaining_attemps = self.page.get_remaining_login_attempts()
              attemps_str = f"{remaining_attemps} essai"
-@@ -128,6 +156,29 @@ def login_impots(self, fc_redirection=True):
+@@ -128,6 +157,29 @@ def login_impots(self, fc_redirection=True):
          if fc_redirection:
              self.fc_redirect()
  
@@ -97,7 +111,7 @@ index e7bde26..79d6c67 100644
          """
          Login using the service ameli.fr
 diff --git a/modules/impotsgouvfrpar/browser.py b/modules/impotsgouvfrpar/browser.py
-index 0ef2e50..b23e5d6 100644
+index 0ef2e50..885f0ce 100644
 --- a/modules/impotsgouvfrpar/browser.py
 +++ b/modules/impotsgouvfrpar/browser.py
 @@ -17,7 +17,12 @@
@@ -144,3 +158,160 @@ index 0ef2e50..b23e5d6 100644
      def france_connect_do_login(self):
          self.location("https://cfsfc.impots.gouv.fr/", data={"lmAuth": "FranceConnect"})
          self.login_impots()
+@@ -86,8 +106,9 @@ def do_login(self):
+             self.france_connect_ameli_do_login()
+             return
+ 
+-        # 1) GET /LoginAccess (LoginAccessPage)
+-        self.impot_login_page.go()
++        # 1) GET /LoginAccess: redirects to the IdP authorize with client_id and state;
++        # the bare authorize URL ends on an error page after the password.
++        self.location(self.IMPOTS_LOGIN_START)
+         self.login_impots(fc_redirection=False)
+ 
+         self.home.go()
+diff --git a/modules/impotsgouvfrpar/pages.py b/modules/impotsgouvfrpar/pages.py
+index f9ad2e5..c3a9f47 100644
+--- a/modules/impotsgouvfrpar/pages.py
++++ b/modules/impotsgouvfrpar/pages.py
+@@ -19,12 +19,13 @@
+ 
+ import hashlib
+ import re
++from datetime import date
+ 
+ from woob.browser.elements import ItemElement, ListElement, method
+-from woob.browser.filters.html import Attr, HasElement
++from woob.browser.filters.html import HasElement
+ from woob.browser.filters.json import Dict
+ from woob.browser.filters.standard import CleanText, Date, Env, Field, Format, Regexp
+-from woob.browser.pages import HTMLPage, JsonPage, LoggedPage, RawPage, pagination
++from woob.browser.pages import HTMLPage, JsonPage, LoggedPage, RawPage
+ from woob.capabilities.address import PostalAddress
+ from woob.capabilities.base import NotAvailable
+ from woob.capabilities.bill import Document, DocumentTypes, Subscription
+@@ -41,7 +42,9 @@ def is_ameli_disabled(self):
+ class ImpotsPage(HTMLPage):
+     @property
+     def logged(self):
+-        return bool(CleanText('//button[@id="accederdeconnexion"]')(self.doc))
++        return bool(
++            self.doc.xpath('//button[@id="accederdeconnexion" or contains(@class, "fr-btn--logout")]')
++        )
+ 
+ 
+ class HomePage(ImpotsPage):
+@@ -82,8 +85,8 @@ class get_subscriptions(ListElement):
+         class item(ItemElement):
+             klass = Subscription
+ 
+-            obj_subscriber = Format("%s %s", CleanText('//span[@id="prenom"]'), CleanText('//span[@id="nom"]'))
+-            obj_id = Regexp(CleanText('//span[contains(text(), "N° fiscal")]'), r"N° fiscal : (\d+)")
++            obj_subscriber = CleanText('//li[@id="identite"]')
++            obj_id = Regexp(CleanText('//li[contains(text(), "Numéro fiscal")]'), r"Numéro fiscal : (\d+)")
+             obj_label = Field("id")
+ 
+     @method
+@@ -121,73 +124,33 @@ def parse(self, obj):
+ 
+ 
+ class DocumentsPage(LoggedPage, HTMLPage):
+-    @pagination
+-    @method
+-    class iter_documents(ListElement):
+-        item_xpath = '//ul[has-class("documents")]/li'
+-
+-        def next_page(self):
+-            previous_year = CleanText(
+-                '//li[has-class("blocAnnee") and has-class("selected")]/following-sibling::li[1]/a', children=False
+-            )(self.page.doc)
+-
+-            # only if previous_year is not None and different from current year,
+-            # else we return to page with current year and fall into infinite loop
+-            if previous_year:
+-                previous_year = int(Regexp(None, r"(\d{4})").filter(previous_year))
+-
+-                current_year = int(
+-                    Regexp(
+-                        CleanText('//li[has-class("blocAnnee") and has-class("selected")]/a', children=False),
+-                        r"(\d{4})",
+-                    )(self.page.doc)
+-                )
+-
+-                if previous_year >= current_year:
+-                    # if previous year is 'something 2078' website return page of current year
+-                    # previous_year has to be nothing but digit
+-                    # don't return anything to not fall into infinite loop, but something bad has happened
+-                    self.logger.error(
+-                        "pagination loop, previous_year: %s pagination is unexpectedly superior or equal to current_year: %s",
+-                        previous_year,
+-                        current_year,
+-                    )
+-                    return
+-
+-                return self.page.browser.documents.build(params={"n": previous_year})
++    # One page lists every year; each card links its PDF by idEnsua.
++    def iter_documents(self, subid):
++        seen = set()
++        for link in self.doc.xpath('//div[has-class("unDocument")]//h3/a[contains(@href, "idEnsua=")]'):
++            id_ensua = re.search(r"idEnsua=([^&\s]+)", link.get("href")).group(1)
++            if id_ensua in seen:
++                continue
++            seen.add(id_ensua)
++            label = CleanText(".")(link)
++            doc = Document()
++            # hash idEnsua (64 or 128 chars) down to 40
++            doc.id = "{}_{}".format(subid, hashlib.sha1(id_ensua.encode("utf-8")).hexdigest())
++            doc.label = label
++            doc.type = DocumentTypes.NOTICE
++            doc.format = "pdf"
++            doc.url = "/enp/Affichage_Document_PDF?idEnsua=%s" % id_ensua
++            doc.date = self.date_of(label)
++            yield doc
++
++    @staticmethod
++    def date_of(label):
++        m = re.search(r"le (\d{2})/(\d{2})/(\d{4})", label)
++        if m:
++            return date(int(m.group(3)), int(m.group(2)), int(m.group(1)))
++        m = re.search(r"(\d{4})", label)
++        if not m:
++            return NotAvailable
++        # an "avis ... sur les revenus" comes out in summer, day unknown
++        return date(int(m.group(1)), 7 if "sur les revenus" in label else 1, 1)
+ 
+-        class item(ItemElement):
+-            klass = Document
+-
+-            obj__idEnsua = Attr('.//form/input[@name="idEnsua"]', "value")  # can be 64 or 128 char length
+-
+-            def obj_id(self):
+-                # hash _idEnsua to reduce his size at 32 char
+-                hash = hashlib.sha1(Field("_idEnsua")(self).encode("utf-8")).hexdigest()
+-                return "{}_{}".format(Env("subid")(self), hash)
+-
+-            obj_date = Date(Env("date"))
+-            obj_label = Env("label")
+-            obj_type = DocumentTypes.NOTICE
+-            obj_format = "pdf"
+-            obj_url = Format("/enp/Affichage_Document_PDF?idEnsua=%s", Field("_idEnsua"))
+-
+-            def parse(self, el):
+-                label_ct = CleanText('./div[contains(@class, "texte")][has-class("hidden-xs")]')
+-                date = Regexp(label_ct, r"le ([\w\/]+?),", default=NotAvailable)(self)
+-                self.env["label"] = label_ct(self)
+-
+-                if not date:
+-                    # take just the year in current page
+-                    year = CleanText(
+-                        '//li[has-class("blocAnnee") and has-class("selected")]/a',
+-                        children=False,
+-                        default=NotAvailable,
+-                    )(self)
+-
+-                    if "sur les revenus de" in self.env["label"]:
+-                        # this kind of document always appear un july, (but we don't know the day)
+-                        date = "%s-07-01" % year
+-                    else:
+-                        date = "%s-01-01" % year
+-                self.env["date"] = date
