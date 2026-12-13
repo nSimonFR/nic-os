@@ -3,12 +3,19 @@
 #
 # Token: one-time, by hand — `export CACHIX_AGENT_TOKEN=…` in /etc/cachix-agent.token
 # (root, 0600). The daemon watches that path and starts once it exists.
-{ config, lib, ... }:
+{
+  config,
+  lib,
+  hostname,
+  ...
+}:
 let
   cfg = config.services.cachix-agent;
 in
 {
   services.cachix-agent.enable = true;
+  # deploy-nbookpro.yml targets this name; the default, networking.hostName, is an FQDN.
+  services.cachix-agent.name = hostname;
 
   # The agent defaults to system-profiles/system on macOS; darwin-rebuild (rebuild-os)
   # uses /nix/var/nix/profiles/system. Same profile keeps one generation list.
