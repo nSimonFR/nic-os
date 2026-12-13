@@ -104,14 +104,40 @@ let
   '';
 
   # Two Claude subscriptions, each in its own named config dir; no unnamed default.
-  # Both dirs link to ~/.claude, so sessions, skills and settings are shared and a T3
-  # thread can move between accounts (T3 keys continuity on the dir's real path).
+  # Each dir is real, with its own `.claude.json` (account profile, org settings,
+  # caches); `claudeSharedEntries` link into ~/.claude, so history, skills and
+  # settings are shared. T3 keys continuity on the dir's real path, so a thread that
+  # switches account goes through T3's context handoff.
   # The login is per account: on macOS each dir path gets its own Keychain slot
   # (`/login` once per dir); on Linux, where the login is a file inside the dir, each
   # account's `claude setup-token` token comes from agenix instead.
   claudeAccounts = [
     "perso"
     "trusk"
+  ];
+  # Shared between accounts. Anything else Claude Code creates stays per account.
+  claudeSharedEntries = [
+    "CLAUDE.md"
+    "claude-global-prompt.md"
+    "claude-local.md"
+    "settings.json"
+    "settings.local.json"
+    "keybindings.json"
+    "skills"
+    "agents"
+    "commands"
+    "hooks"
+    "plugins"
+    "themes"
+    "projects"
+    "history.jsonl"
+    "plans"
+    "file-history"
+    "todos"
+    "jobs"
+    "sessions"
+    "session-env"
+    "shell-snapshots"
   ];
   claudeTokenFile = a: config.nic.userSecrets."claude-token-${a}";
   # Sourced by the wrapper. `perso` unless the caller named a dir. An account dir
@@ -261,19 +287,28 @@ in
   # `telegram-send` on PATH is the executable half of the `telegram` skill below.
   home.packages = [ telegramSend ] ++ claudeAccountCommands;
 
-  # Never replaces a real dir. The account dirs read `.claude.json` from ~/.claude
-  # (CLAUDE_CONFIG_DIR moves it inside the dir), seeded once from ~/.claude.json.
+  # Each account dir is a real dir (an old symlink to ~/.claude is replaced) holding
+  # links to `claudeSharedEntries`. Its `.claude.json` is seeded once from ~/.claude's (or
+  # ~/.claude.json) without `oauthAccount`, which the next run fetches for that dir's login.
   home.activation.claudeAccountDirs = lib.hm.dag.entryAfter [ "writeBoundary" ] (
     lib.concatMapStrings (a: ''
-      if [ ! -e "$HOME/.claude-${a}" ] && [ ! -L "$HOME/.claude-${a}" ]; then
-        run ln -s "$HOME/.claude" "$HOME/.claude-${a}"
+      d="$HOME/.claude-${a}"
+      if [ -L "$d" ]; then run rm "$d"; fi
+      run mkdir -p "$d"
+      for e in ${lib.escapeShellArgs claudeSharedEntries}; do
+        if { [ -e "$HOME/.claude/$e" ] || [ -L "$HOME/.claude/$e" ]; } \
+          && [ ! -e "$d/$e" ] && [ ! -L "$d/$e" ]; then
+          run ln -s "$HOME/.claude/$e" "$d/$e"
+        fi
+      done
+      src="$HOME/.claude/.claude.json"
+      [ -f "$src" ] || src="$HOME/.claude.json"
+      if [ ! -e "$d/.claude.json" ] && [ -f "$src" ]; then
+        run ${pkgs.bash}/bin/bash -c \
+          '${pkgs.jq}/bin/jq "del(.oauthAccount)" "$1" > "$2.new" && chmod 600 "$2.new" && mv "$2.new" "$2"' \
+          _ "$src" "$d/.claude.json"
       fi
     '') claudeAccounts
-    + ''
-      if [ ! -e "$HOME/.claude/.claude.json" ] && [ -f "$HOME/.claude.json" ]; then
-        run cp -p "$HOME/.claude.json" "$HOME/.claude/.claude.json"
-      fi
-    ''
   );
 
   programs.claude-code = {
