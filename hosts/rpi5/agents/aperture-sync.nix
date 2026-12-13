@@ -139,6 +139,11 @@ let
     }
     // bearer "IMMICH_MCP_TOKEN"
     // direct;
+    paperless = {
+      url = "${publicUrl "paperless-mcp"}/mcp";
+    }
+    // bearer "PAPERLESS_MCP_TOKEN"
+    // sleepy;
     messaging = {
       url = "${publicUrl "messaging-mcp"}/mcp";
     }
@@ -398,6 +403,7 @@ let
       NEXTCLOUD_MCP_TOKEN = "/var/lib/mcp-tokens/nextcloud";
       IMMICH_MCP_TOKEN = "/var/lib/mcp-tokens/immich";
       BESZEL_MCP_TOKEN = "/var/lib/mcp-tokens/beszel";
+      PAPERLESS_MCP_TOKEN = "/var/lib/mcp-tokens/paperless";
       # Aperture's bearer for aperture-codemode-direct.
       CODEMODE_DIRECT_MCP_TOKEN = "/var/lib/mcp-tokens/codemode-direct";
       # Issued by t3-mcp-token.service (t3code.nix).

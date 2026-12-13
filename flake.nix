@@ -139,6 +139,11 @@
     # Immich MCP server (JoeRu/mcp4immich), same uv.lock build:
     # pkgs/agents/immich-mcp.nix. Bump: change the tag, then
     # `nix flake lock --update-input mcp4immich-src`.
+    # Paperless MCP server (baruchiro/paperless-mcp, ISC): pkgs/agents/paperless-mcp.nix.
+    paperless-mcp-src = {
+      url = "github:baruchiro/paperless-mcp/v2.3.1";
+      flake = false;
+    };
     mcp4immich-src = {
       url = "github:JoeRu/mcp4immich/v1.1.0";
       flake = false;
