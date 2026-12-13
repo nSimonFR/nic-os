@@ -164,27 +164,6 @@ in
     skhdConfig = builtins.readFile ./dotfiles/skhdrc;
   };
 
-  # nix-darwin applies the key mapping only at activation: the internal keyboard
-  # came back unmapped after a wake (09/12). Reapply it at login and every minute.
-  # Clear it first: after the FileVault unlock the keyboard keeps reporting the mapping
-  # while ignoring it, and hidutil skips a --set to the same value (13/12).
-  launchd.user.agents.keyboard-remap.serviceConfig = {
-    ProgramArguments = [
-      "/bin/sh"
-      "-c"
-      # Includes Caps Lock → Escape (remapCapsLockToEscape adds it to this list).
-      ''
-        /usr/bin/hidutil property --set '{"UserKeyMapping":[]}' >/dev/null
-        /usr/bin/hidutil property --set '${
-          builtins.toJSON { UserKeyMapping = config.system.keyboard.userKeyMapping; }
-        }' >/dev/null
-      ''
-    ];
-    RunAtLoad = true;
-    StartInterval = 60;
-    StandardOutPath = "/dev/null";
-  };
-
   launchd.daemons."start-programs".serviceConfig = {
     ProgramArguments = [
       "open"
