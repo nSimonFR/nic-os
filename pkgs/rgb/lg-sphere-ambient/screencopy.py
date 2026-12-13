@@ -22,8 +22,18 @@ class Screencopy:
         self.registry = None
 
     def start(self):
-        self.display = Display()
-        self.display.connect()
+        # On any failure, release the proxies now: if Python garbage-collects
+        # them after the display is gone, wl_proxy_destroy segfaults.
+        try:
+            self._start()
+        except Exception:
+            self.stop()
+            raise
+
+    def _start(self):
+        display = Display()
+        display.connect()
+        self.display = display
         reg = self.registry = self.display.get_registry()
 
         def on_global(r, name, iface, version):
@@ -56,9 +66,6 @@ class Screencopy:
                 break
         if self.target_output is None:
             names = [(i["name"], i["description"]) for i in self.outputs]
-            # Release the proxies now: if Python garbage-collects them after
-            # the display is gone, wl_proxy_destroy segfaults at exit.
-            self.stop()
             raise RuntimeError(f"output {self.output_name!r} not found in {names}")
 
     def _alloc(self, w, h, stride, fmt):
@@ -99,9 +106,9 @@ class Screencopy:
         try:
             if self.wlbuf:
                 self.wlbuf.destroy()
-            if self.mm:
+            if self.mm is not None:
                 self.mm.close()
-            if self.fd:
+            if self.fd is not None:
                 os.close(self.fd)
         finally:
             # Every proxy must be destroyed before the display it belongs to.
@@ -110,7 +117,7 @@ class Screencopy:
                     proxy.destroy()
             if self.registry is not None:
                 self.registry.destroy()
-            if self.display:
+            if self.display is not None:
                 self.display.disconnect()
             self.wlbuf = self.mm = self.fd = self.shm = self.scm = None
             self.registry = self.display = self.target_output = None
