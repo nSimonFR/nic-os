@@ -105,7 +105,9 @@ in
   networking = {
     # Without it macOS shows "MacBook Pro de <first name>" in Finder, AirDrop and Sharing.
     computerName = hostname;
-    hostName = hostname;
+    # Not plain `hostname`: KDE Connect announces "<gethostname()>.local" over mDNS, and when it
+    # starts while mDNSResponder is still probing (at login) macOS renames the Mac "nBookPro-2".
+    hostName = "${hostname}.home.arpa";
     localHostName = hostname;
     knownNetworkServices = [
       "USB 10/100/1000 LAN"
