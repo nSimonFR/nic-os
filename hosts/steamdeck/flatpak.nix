@@ -27,6 +27,9 @@
       "tv.plex.PlexHTPC"
       # Voice chat.
       "dev.vencord.Vesktop"
+      # Moonlight client for beast's Sunshine (hosts/beast/sunshine.nix): streams games
+      # Steam Remote Play can't (vodka/umu).
+      "com.moonlight_stream.Moonlight"
     ];
   };
 }

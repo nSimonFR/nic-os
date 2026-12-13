@@ -55,6 +55,7 @@ in
     ./music-production.nix # Audacity + Graillon voice plugins for alfie
     ./computer-use.nix # agent desktop control (MCP server, uinput access)
     ./steam-remote.nix # headless Steam Big Picture (1280x800) for Steam Link
+    ./sunshine.nix # Moonlight host on a headless 1280x800 Hyprland output
     ./game-gpu-guard.nix
     ./gpu-hang-reboot.nix
     ./upgrade-notify.nix # popup with the deployed PRs after each auto-upgrade
