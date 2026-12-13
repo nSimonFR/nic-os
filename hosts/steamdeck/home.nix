@@ -8,6 +8,7 @@
     ./auto-update.nix
     ./beszel-agent.nix
     ./flatpak.nix
+    ./moonlight.nix
     ./ge-proton-update.nix
     ./per-user-saves.nix
     ./save-history.nix
