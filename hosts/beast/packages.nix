@@ -5,6 +5,7 @@
   ...
 }:
 let
+  # no-renovate: temporary floor until nixpkgs' proton-ge-bin reaches 11-16; drop it then, don't bump it.
   vodkaProton = pkgs.proton-ge-bin.overrideAttrs {
     version = "GE-Proton11-16";
     src = pkgs.fetchzip {
