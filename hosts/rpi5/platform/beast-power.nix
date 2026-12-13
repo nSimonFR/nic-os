@@ -20,15 +20,7 @@ let
     name = "telegram-alert-beast";
   };
 
-  beastWake = pkgs.writeShellApplication {
-    name = "beast-wake";
-    runtimeInputs = [
-      pkgs.wakeonlan
-      pkgs.openssh
-      pkgs.coreutils
-    ];
-    text = builtins.readFile ../scripts/beast-wake.sh;
-  };
+  beastWake = pkgs.callPackage ../../../pkgs/cli/beast-wake { };
 
   beastIdleAlert = pkgs.writeShellApplication {
     name = "beast-idle-alert";
