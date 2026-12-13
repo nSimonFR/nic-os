@@ -40,6 +40,11 @@
       pkgs.cinny-desktop # Matrix client for the rpi5 homeserver (:4040)
       pkgs.findmy # my Find My tags (Steam Deck, beast, rpi5)
       (pkgs.writeShellApplication {
+        name = "beast-wake";
+        runtimeInputs = [ pkgs.openssh ];
+        text = builtins.readFile ./scripts/beast-wake.sh;
+      })
+      (pkgs.writeShellApplication {
         name = "entire-trusk-enable";
         runtimeInputs = [
           (pkgs.callPackage ../../pkgs/cli/entire.nix { })
