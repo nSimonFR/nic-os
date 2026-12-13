@@ -35,6 +35,7 @@ let
     })
     hl.on("hyprland.start", function()
       hl.exec_cmd("XDG_CONFIG_HOME=${greeterHypridleConfig} ${pkgs.hypridle}/bin/hypridle")
+      hl.exec_cmd("/etc/stream-status/greeter-notify") -- what Moonlight/Steam stream (stream-status.nix)
       hl.exec_cmd("${pkgs.regreet}/bin/regreet; ${pkgs.hyprland}/bin/hyprctl dispatch 'hl.dsp.exit()'")
     end)
   '';
@@ -56,6 +57,7 @@ in
     ./computer-use.nix # agent desktop control (MCP server, uinput access)
     ./steam-remote.nix # headless Steam Big Picture (1280x800) for Steam Link
     ./sunshine.nix # Moonlight host: headless sway + Sunshine while logged out
+    ./stream-status.nix # login screen shows what the streaming sessions play
     ./game-gpu-guard.nix
     ./gpu-hang-reboot.nix
     ./upgrade-notify.nix # popup with the deployed PRs after each auto-upgrade
