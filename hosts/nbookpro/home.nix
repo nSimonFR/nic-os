@@ -72,6 +72,14 @@
     done
   '';
 
+  # Caps Lock → Escape on the built-in keyboard (vendor-product 0-0), stored the way
+  # System Settings → Keyboard → Modifier Keys does: macOS reapplies it at login and wake.
+  # A hidutil LaunchAgent lacks Input Monitoring, and each run undid the mapping (13/12).
+  home.activation.capsLockEscape = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    run /usr/bin/defaults -currentHost write -g com.apple.keyboard.modifiermapping.0-0-0 -array \
+      '<dict><key>HIDKeyboardModifierMappingSrc</key><integer>30064771129</integer><key>HIDKeyboardModifierMappingDst</key><integer>30064771113</integer></dict>'
+  '';
+
   # Deliberately off PATH: only inf-stg / inf-prod (private trusk checkout's zsh/trusk.zsh) run it.
   # A fixed path, not an env var: HM session vars are skipped by shells that
   # inherit their once-only guard (herdr panes, agent shells).
