@@ -249,7 +249,9 @@ def woob_builder(modules_path, state_dir):
     woob = WoobBase(modules_path=modules_path, storage=storage)
 
     def build(backend):
-        return woob.load_backend(backend.module, backend.name, params=backend.params)
+        return woob.load_backend(
+            backend.module, backend.name, params=backend.params, storage=storage
+        )
 
     # deinit dumps each browser's state (cookies, 2FA trust) into the storage.
     return build, woob.deinit

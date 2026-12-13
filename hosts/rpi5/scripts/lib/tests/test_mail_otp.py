@@ -21,7 +21,10 @@ class FakeImap:
 
     def select(self, box, readonly=False):
         self.readonly = readonly
-        return "OK", [str(len(self.mails)).encode()]
+        return "OK", [str(max(len(self.mails) - 3, 0)).encode()]  # stale count
+
+    def search(self, charset, what):
+        return "OK", [" ".join(str(i + 1) for i in range(len(self.mails))).encode()]
 
     def fetch(self, seq, what):
         self.fetched.append(what)
@@ -73,7 +76,7 @@ def test_unknown_portal_is_a_usage_error():
 
 
 def test_without_a_fresh_mail_the_last_valid_code_is_used(tmp_path, monkeypatch):
-    box = FakeImap([mail("noreply@dgfip.impots.gouv.fr", T - 3600, "code 777777")])
+    box = FakeImap([mail("noreply@dgfip.impots.gouv.fr", T - 600, "code 777777")])
     monkeypatch.setattr(mail_otp.imaplib, "IMAP4", lambda host, port: box)
     box.login = lambda u, p: None
     (tmp_path / "pw").write_text("x")

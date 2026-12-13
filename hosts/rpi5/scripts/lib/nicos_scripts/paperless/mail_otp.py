@@ -10,8 +10,8 @@ seconds (exit 1 when there is none). The mailbox is only read (BODY.PEEK): nothi
 Used by the patched woob franceconnect module through WOOB_OTP_CMD.
 
 Env: PROTON_USER, PROTON_PASS_FILE, PROTON_IMAP_PORT (as proton_poll),
-MAIL_OTP_TIMEOUT (seconds to wait for a fresh mail, default 120),
-MAIL_OTP_LOOKBACK (seconds, default 6 h).
+MAIL_OTP_TIMEOUT (seconds to wait for a fresh mail, default 300),
+MAIL_OTP_LOOKBACK (seconds, default 30 min: a code's lifetime).
 """
 
 import datetime as dt
@@ -61,10 +61,11 @@ def text_of(msg):
 def find_code(imap, portal, since):
     """The code in the newest matching mail after `since`, or None."""
     domain, pattern = PORTALS[portal]
-    typ, data = imap.select("INBOX", readonly=True)
-    total = int(data[0])
-    for seq in range(total, max(total - LAST, 0), -1):
-        typ, parts = imap.fetch(str(seq), "(BODY.PEEK[])")
+    imap.select("INBOX", readonly=True)
+    # hydroxide's SELECT count lags behind new mail for minutes; SEARCH does not.
+    typ, data = imap.search(None, "ALL")
+    for seq in reversed(data[0].split()[-LAST:]):
+        typ, parts = imap.fetch(seq.decode(), "(BODY.PEEK[])")
         raw = next((p[1] for p in parts if isinstance(p, tuple)), None)
         if not raw:
             continue
@@ -108,9 +109,9 @@ def main(argv=None, env=None):
         return imap
 
     since = int(argv[1])
-    code = wait_code(argv[0], since, connect, env_int("MAIL_OTP_TIMEOUT", 120, env))
+    code = wait_code(argv[0], since, connect, env_int("MAIL_OTP_TIMEOUT", 300, env))
     if not code:
-        lookback = env_int("MAIL_OTP_LOOKBACK", 6 * 3600, env)
+        lookback = env_int("MAIL_OTP_LOOKBACK", 30 * 60, env)
         code = wait_code(argv[0], since - lookback, connect, timeout=0)
     if not code:
         print(f"no {argv[0]} code mailed after {argv[1]}", file=sys.stderr)
