@@ -41,6 +41,9 @@ in
       capture = "wlr";
       encoder = "nvenc";
       output_name = "HEADLESS-1";
+      # Sunshine's virtual mouse is seen by every compositor, the greeter on the real
+      # monitor too: the Deck's trackpad moved that cursor and kept the display awake.
+      mouse = "disabled";
     };
     applications.apps = [
       { name = "Desktop"; }
