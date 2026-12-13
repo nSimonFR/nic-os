@@ -2,6 +2,9 @@
 # (2026-12-01: PEAK + an ollama load → Xid 62, wedged GPU). They refuse to start
 # during a game, are stopped within 5 s of one starting, restarted 2 min after.
 # A game is a Steam launch or VODKA (GTA VI through umu, outside Steam).
+# The auto-upgrade waits too: a switch reloads Hyprland (monitor modes, VRAM) under
+# the game (2026-12-13: GTA VI on a full card → NVKMS allocation failures). A skipped
+# run is not a failure; the next 15-min tick retries.
 { pkgs, ... }:
 let
   gaming = pkgs.writeShellScript "gaming" "${pkgs.procps}/bin/pgrep -f 'SteamLaunch AppId=|vodka\\.exe run ' >/dev/null";
@@ -11,6 +14,7 @@ in
 {
   systemd.services.ollama = noGame;
   systemd.services.immich-machine-learning = noGame;
+  systemd.services.nixos-upgrade = noGame;
 
   systemd.services.game-gpu-guard = {
     wantedBy = [ "multi-user.target" ];
