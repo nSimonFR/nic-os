@@ -1,3 +1,4 @@
+#!/usr/bin/env bash
 # Popup in nsimon's session after nixos-upgrade switched beast to a new system
 # (Home Manager included): the PRs it brought in, or "failed" from OnFailure.
 # The GitHub calls are anonymous (60/h): at most 11 per new system.
