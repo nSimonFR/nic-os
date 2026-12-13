@@ -26,7 +26,7 @@ let
     locked = false;
   };
 
-  # Both account dirs link to ~/.claude, so a thread can move between them.
+  # Separate account dirs (home/claude.nix): switching a thread's account uses T3's handoff.
   claude = displayName: accentColor: account: {
     driver = "claudeAgent";
     inherit displayName accentColor;
