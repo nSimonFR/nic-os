@@ -41,6 +41,7 @@ let
   agentUnits =
     config.nic.appUnits
     ++ [ "journal-daily-redo.service" ] # memos.nix: rewrites the days nsimon lists
+    ++ [ "paperless-woob.service" ] # paperless.nix: started daily by a T3 task on beast
     ++ lib.concatMap (n: [
       "${n}-proxy.service"
       "${n}-proxy.socket"

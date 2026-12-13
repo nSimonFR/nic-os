@@ -165,6 +165,18 @@ let
     '';
   };
 
+  # The last woob run's log, for the T3 task on beast that starts the unit
+  # (nsimon cannot read the system journal). Portal names and errors only.
+  woobReport = "/var/lib/paperless-woob-report/last.log";
+  woobWriteReport = pkgs.writeShellScript "paperless-woob-report" ''
+    ${pkgs.systemd}/bin/journalctl _SYSTEMD_INVOCATION_ID="$INVOCATION_ID" -o short-iso --no-pager \
+      > ${woobReport}.tmp
+    echo "result: $SERVICE_RESULT exit: $EXIT_STATUS" >> ${woobReport}.tmp
+    chown ${username} ${woobReport}.tmp
+    chmod 0600 ${woobReport}.tmp
+    mv ${woobReport}.tmp ${woobReport}
+  '';
+
   # Carry a feeder's dedup ledger over from its papra-* predecessor, once.
   carryState = old: new: ''
     if [ -e ${old} ] && [ ! -e ${new} ]; then cp ${old} ${new}; fi
@@ -416,6 +428,8 @@ in
       # run from the Vaultwarden Agents org (vault-agent's bot). With no backend
       # it is a no-op. A portal asking for a code fails the unit (alert) and is
       # retried the next day; the cookies and 2FA trust persist in the state dir.
+      # No timer: a daily T3 scheduled task on beast starts it (nsimon may, see
+      # agent-access.nix) and reads the run's log from woobReport.
       paperless-woob = {
         description = "Fetch portal bills with woob into Paperless";
         after = [
@@ -445,6 +459,8 @@ in
           # Uploads queue OCR: keep the stack awake until it is done.
           ExecStartPost = "${pkgs.systemd}/bin/systemctl start --no-block paperless-drain.service";
           TimeoutStartSec = "1h";
+          # Runs on success and failure, after the main process.
+          ExecStopPost = "${woobWriteReport}";
         };
       };
 
@@ -500,16 +516,6 @@ in
         OnUnitActiveSec = "1h";
       };
     };
-    paperless-woob = {
-      description = "Fetch portal bills daily";
-      wantedBy = [ "timers.target" ];
-      timerConfig = {
-        # Daytime, so a portal asking for a code reaches Nico awake.
-        OnCalendar = "*-*-* 10:20:00";
-        RandomizedDelaySec = "20min";
-        Persistent = true;
-      };
-    };
     paperless-inbox-watch = {
       description = "Poll the Nextcloud inbox";
       wantedBy = [ "timers.target" ];
@@ -545,6 +551,12 @@ in
       user = "paperless";
       group = "paperless";
       mode = "0750";
+    };
+    # The last woob run's log, read by nsimon (the T3 task on beast).
+    "${dirOf woobReport}".d = {
+      user = username;
+      group = "users";
+      mode = "0700";
     };
     # paperless-ai's reports and proposals: titles of personal documents.
     "${aiState}".d = {
