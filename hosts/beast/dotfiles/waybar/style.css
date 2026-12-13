@@ -30,6 +30,7 @@ window#waybar>box {
 #clock.date:hover,
 #network:hover,
 #bluetooth:hover,
+#custom-jbl:hover,
 #custom-system_update:hover,
 #mpris:hover,
 #pulseaudio:hover {
