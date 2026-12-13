@@ -23,8 +23,6 @@ local acer = "desc:Acer Technologies GN246HL LW3EE0058532"
 
 hl.monitor({ output = lg,   mode = "3840x1600@160", position = "1080x0", scale = 1, vrr = 1 })
 hl.monitor({ output = acer, mode = "1920x1080@60",  position = "0x0",    scale = 1, transform = 3 })
--- Headless output Sunshine creates for a Moonlight stream (hosts/beast/sunshine.nix), right of the LG.
-hl.monitor({ output = "SUNSHINE", mode = "1280x800@60", position = "4920x0", scale = 1 })
 hl.monitor({ output = "",   mode = "preferred",     position = "auto",   scale = 1 })
 
 hl.config({
