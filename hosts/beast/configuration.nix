@@ -502,7 +502,7 @@ in
       };
       gpu = {
         apply_gpu_optimisations = "accept-responsibility";
-        gpu_device = 0;
+        gpu_device = 2; # /sys/class/drm/card2 is the NVIDIA (card1 is the iGPU, no card0)
         nv_powermizer_mode = 1;
       };
       custom = {

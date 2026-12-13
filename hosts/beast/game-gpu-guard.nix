@@ -1,9 +1,10 @@
-# No ollama/Immich ML on the GPU while a Steam game runs, gamemoderun or not
+# No ollama/Immich ML on the GPU while a game runs, gamemoderun or not
 # (2026-12-01: PEAK + an ollama load → Xid 62, wedged GPU). They refuse to start
 # during a game, are stopped within 5 s of one starting, restarted 2 min after.
+# A game is a Steam launch or VODKA (GTA VI through umu, outside Steam).
 { pkgs, ... }:
 let
-  gaming = pkgs.writeShellScript "gaming" "${pkgs.procps}/bin/pgrep -f 'SteamLaunch AppId=' >/dev/null";
+  gaming = pkgs.writeShellScript "gaming" "${pkgs.procps}/bin/pgrep -f 'SteamLaunch AppId=|vodka\\.exe run ' >/dev/null";
   # `+`: outside the unit sandbox (ProtectProc hides other users' processes).
   noGame.serviceConfig.ExecCondition = "+${pkgs.writeShellScript "no-game" "! ${gaming}"}";
 in
