@@ -8,6 +8,13 @@ required` = approval missed, not broken: retry once, never loop. Then
 `request_secret` (`delivery: "file"`) and `sudo -S -p '' bash -c '…' < "$file"`.
 
 
+## Git config
+
+Never write a scratchpad or `/tmp` path into a git config (`credential.helper`,
+hooks, `core.*`): the file outlives the session and breaks every later `git pull`.
+To try a helper, pass it per command (`git -c credential.helper=… pull`). Restore any
+config you changed before the turn ends.
+
 Version everything you build: commit per iteration (`git init` if outside a repo), then offer a private `nSimonFR` remote pushed as `nSimonFR-ai`.
 
 ## Job hunting
