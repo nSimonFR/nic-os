@@ -1,57 +1,112 @@
 {
   config,
+  lib,
   pkgs,
   username,
   ...
 }:
 let
-  hyprctl = "${config.programs.hyprland.package}/bin/hyprctl";
   home = "/home/${username}";
-  # The vodka launch/kill scripts live in ~ (not packaged yet); MON/SINK are the launcher's
-  # options for another output and the default (Sunshine's virtual) sink.
+  systemctl = "/run/current-system/sw/bin/systemctl";
+  # Sunshine's command line from the module's user unit: its generated sunshine.conf and
+  # apps.json. The unit itself is not started (autoStart = false): sway runs Sunshine.
+  sunshine = config.systemd.user.services.sunshine.serviceConfig.ExecStart;
+  # LD_LIBRARY_PATH: NVENC dlopens libcuda.so.1 from the driver ("Cannot load libcuda.so.1").
+  swayConfig = pkgs.writeText "stream-session-sway.conf" ''
+    output HEADLESS-1 mode 1280x800@60Hz
+    exec env LD_LIBRARY_PATH=/run/opengl-driver/lib ${sunshine}
+    for_window [class="vodka.exe"] fullscreen enable
+  '';
+  # The vodka launch/kill scripts live in ~ (not packaged yet). Under sway the launcher
+  # takes DISPLAY/WAYLAND_DISPLAY from its environment; SINK= keeps Sunshine's virtual sink.
   gtaStart = pkgs.writeShellScript "sunshine-gta-start" ''
     ${home}/vodka-kill.sh
-    MON=SUNSHINE RES=1280x800 SINK= exec ${home}/vodka-launch.sh
+    RES=1280x800 SINK= exec ${home}/vodka-launch.sh
   '';
 in
 {
-  # Moonlight streaming host (Steam Deck, phone) inside the Hyprland session. Unlike Steam
-  # Remote Play it captures a screen, so it works for games Steam can't track (vodka/umu
-  # games: pressure-vessel's setsid hides their windows from the Steam stream).
-  # Each app makes a headless 1280x800 Hyprland output, SUNSHINE (monitor rule in
-  # dotfiles/hypr/hyprland.lua), puts the game on it and removes it on quit, so the desk
-  # monitors are left alone. Pair once: Moonlight shows a PIN, enter it at
-  # https://beast:47990 (the web UI asks for an admin login on first visit).
+  # Moonlight streaming host for when nobody is logged in: a headless sway (1280x800)
+  # that runs Sunshine, started at boot like steam-remote. Unlike Steam Remote Play it
+  # captures a screen, so it streams games Steam can't track (vodka/umu: pressure-vessel's
+  # setsid hides their windows from the Steam stream). Steam games and game transfers stay
+  # on steam-remote; both run while logged out, and both stop while Hyprland runs.
+  # Pair once: Moonlight shows a PIN, enter it at https://beast:47990 (the web UI asks
+  # for an admin login on first visit).
   services.sunshine = {
-    enable = true;
-    autoStart = true; # user unit, wanted by graphical-session.target
+    enable = true; # config files, firewall, uinput, avahi; the user unit stays unused
+    autoStart = false;
     openFirewall = true;
     settings = {
       sunshine_name = "BeAsT";
       capture = "wlr";
       encoder = "nvenc";
-      output_name = "SUNSHINE";
+      output_name = "HEADLESS-1";
     };
     applications.apps = [
+      { name = "Desktop"; }
       {
-        name = "Desktop (1280x800)";
-        prep-cmd = [
-          {
-            do = "${hyprctl} output create headless SUNSHINE";
-            undo = "${hyprctl} output remove SUNSHINE";
-          }
-        ];
-      }
-      {
+        # steam-remote's Steam would grab Moonlight's virtual pad: paused while GTA runs.
         name = "GTA VI";
         prep-cmd = [
           {
-            do = "${hyprctl} output create headless SUNSHINE";
-            undo = "${pkgs.bash}/bin/sh -c '${home}/vodka-kill.sh; ${hyprctl} output remove SUNSHINE'";
+            do = "${systemctl} stop steam-remote.service";
+            undo = "${pkgs.bash}/bin/sh -c '${home}/vodka-kill.sh; ${systemctl} start --no-block steam-remote.service'";
           }
         ];
         detached = [ "${gtaStart}" ];
       }
     ];
   };
+
+  systemd.services.stream-session = {
+    description = "Headless sway with Sunshine for Moonlight streaming";
+    wantedBy = [ "multi-user.target" ];
+    after = [
+      "systemd-user-sessions.service"
+      "network-online.target"
+    ];
+    wants = [ "network-online.target" ];
+    environment = {
+      PATH = lib.mkForce "/run/wrappers/bin:/run/current-system/sw/bin";
+      XDG_SESSION_TYPE = "wayland";
+      XDG_SESSION_CLASS = "user";
+      WLR_BACKENDS = "headless";
+      WLR_LIBINPUT_NO_DEVICES = "1";
+      # Render on the NVIDIA card: on the default (the AMD iGPU, renderD128) vodka panics at
+      # D3D12 device creation (int3 in larp-image) on sway's Xwayland.
+      WLR_RENDER_DRM_DEVICE = "/dev/dri/by-path/pci-0000:01:00.0-render";
+    };
+    serviceConfig = {
+      User = username;
+      # A logind session, so the user manager (pipewire, dbus) runs for its lifetime.
+      PAMName = "login";
+      Restart = "on-failure";
+      RestartSec = 10;
+      ExecStart = "${pkgs.sway}/bin/sway --unsupported-gpu -c ${swayConfig}";
+    };
+  };
+
+  # Off while Hyprland runs, as steam-remote (steam-remote.nix).
+  systemd.user.services.stream-session-yield = {
+    description = "Keep the Moonlight stream session off while Hyprland runs";
+    wantedBy = [ "hyprland-session.target" ];
+    partOf = [ "hyprland-session.target" ];
+    after = [ "hyprland-session.target" ];
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      ExecStart = "${systemctl} stop stream-session.service";
+      ExecStop = "${systemctl} start --no-block stream-session.service";
+    };
+  };
+
+  security.polkit.extraConfig = ''
+    polkit.addRule(function(action, subject) {
+      if (action.id === "org.freedesktop.systemd1.manage-units" &&
+          action.lookup("unit") === "stream-session.service" &&
+          subject.user === "${username}") {
+        return polkit.Result.YES;
+      }
+    });
+  '';
 }
