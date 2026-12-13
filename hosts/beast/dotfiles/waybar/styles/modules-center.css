@@ -83,6 +83,10 @@
 	background-color: @tray;
 	padding: 0 5px;
 }
+#custom-jbl {
+	background-color: @tray;
+	padding: 0 5px;
+}
 #custom-system_update {
 	background-color: @tray;
 	padding: 0 8px 0 2px;
