@@ -175,7 +175,7 @@ function gdevelop() {
 # Rebuild the current machine's NixOS/nix-darwin configuration
 function rebuild-os() {
   local repo=~/nic-os
-  case "$(hostname)" in
+  case "$(hostname -s)" in
     BeAsT)     (cd "$repo" && sudo nixos-rebuild switch --flake path:.#BeAsT) ;;
     rpi5)      echo "rpi5 deploys from main via CI + Cachix (no sudo here)" ;;
     nBookPro)  (cd "$repo" && sudo darwin-rebuild switch --flake path:.#nBookPro) ;;

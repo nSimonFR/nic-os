@@ -47,7 +47,7 @@ if [ "$have_message" -eq 0 ] || [ -z "$project" ]; then
   [ -z "$project" ] && project=$(basename "$(jq -r '.cwd // ""' <<<"$payload" 2>/dev/null)")
 fi
 
-body=$(jq -nc --arg host "$(uname -n)" --arg project "${project:-unknown}" \
+body=$(jq -nc --arg host "$(uname -n | cut -d. -f1)" --arg project "${project:-unknown}" \
   --arg message "$message" --arg source "$source_name" --argjson immediate "$immediate" \
   '{host:$host, project:$project, message:$message, source:$source, immediate:$immediate}')
 
