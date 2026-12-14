@@ -191,6 +191,7 @@ let
     src = pkgs.fetchFromGitHub {
       owner = "cbenz";
       repo = "ameli-cli";
+      # renovate: datasource=git-refs depName=https://github.com/cbenz/ameli-cli branch=main
       rev = "cb4afbcd6fdecebfd0932c228a2ffdbc7df464e0";
       hash = "sha256-yk7sLETWEMa6CvKyloGfDdJJLaZTfNuRH0H1MRGHyb4=";
     };
