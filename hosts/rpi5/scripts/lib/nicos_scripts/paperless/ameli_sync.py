@@ -117,7 +117,9 @@ def main(argv=None, env=None, runner=subprocess.run, client=None):
         return 0
     state_dir = Path(env.get("PAPERLESS_AMELI_STATE_DIR", "/var/lib/paperless-ameli"))
     config = state_dir / "config.toml"
-    cred_cmd = f"{shlex.quote(sys.executable)} -m nicos_scripts.paperless.ameli_sync --cred"
+    cred_cmd = (
+        f"{shlex.quote(sys.executable)} -m nicos_scripts.paperless.ameli_sync --cred"
+    )
     config.write_text(config_toml(state_dir, cred_cmd))
     if client is None:
         with open(env["PAPERLESS_PASSWORD_FILE"]) as f:
@@ -128,7 +130,12 @@ def main(argv=None, env=None, runner=subprocess.run, client=None):
             )
 
     def build(_backend):
-        cmd = [*shlex.split(env.get("AMELI_CLI", "ameli-cli")), "--config", str(config), "sync"]
+        cmd = [
+            *shlex.split(env.get("AMELI_CLI", "ameli-cli")),
+            "--config",
+            str(config),
+            "sync",
+        ]
         rc = runner(cmd).returncode
         if rc != 0:
             raise RuntimeError(f"ameli-cli sync exited {rc} (a new login code needed?)")
