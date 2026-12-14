@@ -19,6 +19,15 @@ let
           (workspace.mkPyprojectOverlay { sourcePreference = "wheel"; })
           # urllib3-future (caldav's niquests) installs as `urllib3` too; one copy only.
           (final: _: { urllib3 = final.urllib3-future; })
+          # pymupdf-layout's .so files link libmupdf*.so.*, shipped by the
+          # pymupdf wheel into the same site-packages/pymupdf/ directory.
+          (final: prev: {
+            pymupdf-layout = prev.pymupdf-layout.overrideAttrs (old: {
+              preFixup = (old.preFixup or "") + ''
+                addAutoPatchelfSearchPath ${final.pymupdf}/${final.python.sitePackages}/pymupdf
+              '';
+            });
+          })
         ]
       );
 in
