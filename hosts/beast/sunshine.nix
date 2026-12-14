@@ -23,6 +23,11 @@ let
     ${home}/vodka-kill.sh
     RES=1280x800 SINK= exec ${home}/vodka-launch.sh
   '';
+  # A script: Sunshine splits prep commands on spaces and ignores quotes, so `sh -c '…'` fails.
+  gtaStop = pkgs.writeShellScript "sunshine-gta-stop" ''
+    ${home}/vodka-kill.sh
+    ${systemctl} start --no-block steam-remote.service
+  '';
 in
 {
   # Moonlight streaming host for when nobody is logged in: a headless sway (1280x800)
@@ -53,7 +58,7 @@ in
         prep-cmd = [
           {
             do = "${systemctl} stop steam-remote.service";
-            undo = "${pkgs.bash}/bin/sh -c '${home}/vodka-kill.sh; ${systemctl} start --no-block steam-remote.service'";
+            undo = "${gtaStop}";
           }
         ];
         detached = [ "${gtaStart}" ];
@@ -86,6 +91,26 @@ in
       Restart = "on-failure";
       RestartSec = 10;
       ExecStart = "${pkgs.sway}/bin/sway --unsupported-gpu -c ${swayConfig}";
+    };
+  };
+
+  # Quits the streamed app (its undo runs) after 15 min without Moonlight input: a Deck left
+  # on AC never sleeps, so the game would run all night.
+  systemd.services.sunshine-idle-quit = {
+    description = "Quit Sunshine's app after 15 min without Moonlight input";
+    wantedBy = [ "stream-session.service" ];
+    bindsTo = [ "stream-session.service" ];
+    after = [ "stream-session.service" ];
+    environment = {
+      IDLE_SECONDS = "900";
+      SUNSHINE_USER = username;
+      SUNSHINE_PASSWORD_FILE = "${home}/.config/sunshine/admin-password";
+    };
+    serviceConfig = {
+      User = username;
+      Restart = "on-failure";
+      RestartSec = 30;
+      ExecStart = "${pkgs.python3}/bin/python3 -I ${./sunshine-idle-quit.py}";
     };
   };
 
