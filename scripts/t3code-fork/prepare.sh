@@ -14,9 +14,11 @@ if [ -n "$(git status --porcelain)" ]; then
   git commit -q --no-verify -m "chore: stamp $VERSION and refresh the lockfile"
 fi
 
+# Upstream type-checks in its lint pass since 0.1.16 (pingdotgg/t3code#53461, no
+# more `typecheck` task); its release workflow gates on the same `vp run check`.
 # The effect language service prints a suggestion for most classes; keep the log
 # quiet enough to find the task that actually failed.
-if ! vp run typecheck >typecheck.log 2>&1; then
+if ! vp run check >typecheck.log 2>&1; then
   grep -vE 'suggestion|TaggedError|^[0-9]+ +|^ *~+$|^$' typecheck.log | tail -80
   vp run --last-details || true
   exit 1
