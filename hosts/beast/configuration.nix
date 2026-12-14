@@ -60,6 +60,7 @@ in
     ./stream-status.nix # login screen shows what the streaming sessions play
     ./game-gpu-guard.nix
     ./gpu-hang-reboot.nix
+    ./gpu-power-cap.nix
     ./upgrade-notify.nix # popup with the deployed PRs after each auto-upgrade
     ./idle-hibernate.nix # hibernate after 1h unused, whatever woke it
     # Tailscale client configuration
