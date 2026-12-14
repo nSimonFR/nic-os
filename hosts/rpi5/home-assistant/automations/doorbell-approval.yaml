@@ -110,7 +110,10 @@
             chat_id: -1003356011841
             message: >-
               {%- if is_state('lock.intratone_door', 'unlocked') -%}
-              <b>HA:</b> 🚪 Door opened by {{ trigger.event.data.from_first }}.
+              {%- set opened = states.lock.intratone_door.last_changed -%}
+              <b>HA:</b> 🚪 Door opened by {{ trigger.event.data.from_first }}
+              (ring → open {{ (opened - states.event.intratone_doorbell.last_changed).total_seconds() | round(1) }} s,
+              tap → open {{ (opened - trigger.event.time_fired).total_seconds() | round(1) }} s).
               {%- else -%}
               <b>HA:</b> ❌ The door did NOT open (Intratone unlock failed, the call may have ended). Open it by hand.
               {%- endif -%}

@@ -55,8 +55,9 @@
           data:
             chat_id: "{{ chat }}"
             message: >-
-              <b>HA:</b> 🚪 Door auto-opened on a ring ({{ trigger.to_state.attributes.door_name }}).
-              Window closed: /door to arm it again.
+              <b>HA:</b> 🚪 Door auto-opened on a ring ({{ trigger.to_state.attributes.door_name }}),
+              {{ (states.lock.intratone_door.last_changed - trigger.to_state.last_changed).total_seconds() | round(1) }} s
+              after it reached HA. Window closed: /door to arm it again.
       else:
         - action: telegram_bot.send_message
           data:

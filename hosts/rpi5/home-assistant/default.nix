@@ -77,6 +77,17 @@ let
     input_number: !include helpers-nic-os/input_number.yaml
   '';
 
+  # Intratone's per-step INFO lines (ring, INVITE, 200 OK, open-door timing) are
+  # how a slow door open is diagnosed; HA's default level drops them.
+  loggerInclude = pkgs.writeText "nic-os-logger.yaml" ''
+
+    # nic-os-managed: logger
+    logger:
+      default: warning
+      logs:
+        custom_components.intratone: info
+  '';
+
   # Drops the migrated `http:` mapping: its indented settings go, top-level
   # comments (e.g. the next block's marker) are kept, and the skip ends at the
   # next top-level key.
@@ -269,6 +280,15 @@ in
       fi
     fi
 
+    if [ -e "$cfg" ] && ! grep -q 'nic-os-managed: logger' "$cfg"; then
+      if grep -Eq '^logger:' "$cfg"; then
+        echo "hass: existing 'logger:' key in configuration.yaml; skipping managed logger block" >&2
+      else
+        cat ${loggerInclude} >> "$cfg"
+        chown hass:hass "$cfg"
+      fi
+    fi
+
     # HA migrated the YAML `http:` block (loopback bind, X-Forwarded-For from
     # 127.0.0.1) into its UI storage and ignores it; it stops loading in 2027.2.
     # Drop the block, up to the next top-level key.
@@ -312,6 +332,7 @@ in
       oidcInclude
       helpersApartmentInclude
       helpersTemperatureInclude
+      loggerInclude
       ./automations
       ./helpers
     ];
