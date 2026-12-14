@@ -165,17 +165,46 @@ let
     '';
   };
 
-  # The last woob run's log, for the T3 task on beast that starts the unit
-  # (nsimon cannot read the system journal). Portal names and errors only.
-  woobReport = "/var/lib/paperless-woob-report/last.log";
-  woobWriteReport = pkgs.writeShellScript "paperless-woob-report" ''
-    ${pkgs.systemd}/bin/journalctl _SYSTEMD_INVOCATION_ID="$INVOCATION_ID" -o short-iso --no-pager \
-      > ${woobReport}.tmp
-    echo "result: $SERVICE_RESULT exit: $EXIT_STATUS" >> ${woobReport}.tmp
-    chown ${username} ${woobReport}.tmp
-    chmod 0600 ${woobReport}.tmp
-    mv ${woobReport}.tmp ${woobReport}
-  '';
+  # The last run's log of a portal fetcher, for the T3 task on beast that
+  # starts the unit (nsimon cannot read the system journal). Portal names and
+  # errors only. `<name>.log`; woob's is last.log.
+  reportDir = "/var/lib/paperless-woob-report";
+  woobReport = "${reportDir}/last.log";
+  writeReport =
+    file:
+    pkgs.writeShellScript "paperless-fetch-report" ''
+      ${pkgs.systemd}/bin/journalctl _SYSTEMD_INVOCATION_ID="$INVOCATION_ID" -o short-iso --no-pager \
+        > ${file}.tmp
+      echo "result: $SERVICE_RESULT exit: $EXIT_STATUS" >> ${file}.tmp
+      chown ${username} ${file}.tmp
+      chmod 0600 ${file}.tmp
+      mv ${file}.tmp ${file}
+    '';
+
+  # Ameli's monthly statements: its login rejects plain HTTP and headless
+  # browsers (WAF), so woob can't log in. ameli-cli drives a real Chromium,
+  # here on a virtual X display. See nicos_scripts/paperless/ameli_sync.py.
+  ameli-cli = pkgs.python3Packages.buildPythonApplication {
+    pname = "ameli-cli";
+    version = "0.1.0-unstable-2026-10-01";
+    pyproject = true;
+    src = pkgs.fetchFromGitHub {
+      owner = "cbenz";
+      repo = "ameli-cli";
+      rev = "cb4afbcd6fdecebfd0932c228a2ffdbc7df464e0";
+      hash = "sha256-yk7sLETWEMa6CvKyloGfDdJJLaZTfNuRH0H1MRGHyb4=";
+    };
+    # Pinned below the uv_build nixpkgs ships; the build is plain.
+    postPatch = ''
+      substituteInPlace pyproject.toml --replace-fail '"uv_build>=0.12.5,<0.13.0"' '"uv_build"'
+    '';
+    build-system = [ pkgs.python3Packages.uv-build ];
+    dependencies = with pkgs.python3Packages; [
+      playwright
+      pydantic
+      requests
+    ];
+  };
 
   # Carry a feeder's dedup ledger over from its papra-* predecessor, once.
   carryState = old: new: ''
@@ -460,7 +489,54 @@ in
           ExecStartPost = "${pkgs.systemd}/bin/systemctl start --no-block paperless-drain.service";
           TimeoutStartSec = "1h";
           # Runs on success and failure, after the main process.
-          ExecStopPost = "${woobWriteReport}";
+          ExecStopPost = "${writeReport woobReport}";
+        };
+      };
+
+      # ── Ameli statements via ameli-cli (see ameli_sync.py) ──
+      # Unattended once the Chromium profile in the state dir is a trusted
+      # device (first login by hand: emailed code + "trust this device", ~6
+      # months). Started by the T3 task on beast, like paperless-woob.
+      paperless-ameli = {
+        description = "Fetch Ameli statements with ameli-cli into Paperless";
+        after = [
+          "paperless-proxy.socket"
+          "network-online.target"
+          "vaultwarden-proxy.socket"
+        ];
+        wants = [ "network-online.target" ];
+        unitConfig.ConditionMemoryPressure = "10%/1min";
+        path = [ pkgs.chromium ]; # ameli-cli looks it up as `chromium`
+        environment = apiEnv // {
+          PAPERLESS_PASSWORD_FILE = "%d/paperless";
+          PAPERLESS_AMELI_STATE_DIR = "/var/lib/paperless-ameli";
+          AMELI_CLI = "${pkgs.xvfb-run}/bin/xvfb-run -a -s '-screen 0 1280x900x24' ${ameli-cli}/bin/ameli-cli";
+          AMELI_VAULT_ITEM = "Ameli";
+          AMELI_CORRESPONDENT = "Ameli";
+          AMELI_DOCUMENT_TYPE = "Assurance maladie";
+          # Older statements were imported by hand (2026-12-14).
+          AMELI_SINCE = "2026-11-01";
+          VAULT_URL = "http://127.0.0.1:8222/vaultwarden";
+          VAULT_AGENT_EMAIL = "${username}+agents@pm.me";
+          VAULT_AGENT_PASSWORD_FILE = "%d/vault";
+          PYTHONPATH = "${pkgs.nicos-scripts}/${pkgs.python3.sitePackages}";
+          HOME = "/var/lib/paperless-ameli";
+        };
+        serviceConfig = {
+          Type = "oneshot";
+          # Chromium keeps its sandbox: no root.
+          DynamicUser = true;
+          LoadCredential = [
+            "paperless:${apiEnv.PAPERLESS_PASSWORD_FILE}"
+            "vault:${config.age.secrets.vaultwarden-agent-password.path}"
+          ];
+          StateDirectory = "paperless-ameli";
+          StateDirectoryMode = "0700";
+          ExecStart = "${woobPython}/bin/python -m nicos_scripts.paperless.ameli_sync";
+          ExecStartPost = "+${pkgs.systemd}/bin/systemctl start --no-block paperless-drain.service";
+          # ameli-cli waits 10 min for a login code before giving up.
+          TimeoutStartSec = "30min";
+          ExecStopPost = "+${writeReport "${reportDir}/ameli.log"}";
         };
       };
 
@@ -553,7 +629,7 @@ in
       mode = "0750";
     };
     # The last woob run's log, read by nsimon (the T3 task on beast).
-    "${dirOf woobReport}".d = {
+    "${reportDir}".d = {
       user = username;
       group = "users";
       mode = "0700";
