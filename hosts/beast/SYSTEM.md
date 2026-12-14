@@ -15,3 +15,6 @@
 - NixOS with Hyprland
 - Hyprland kb_options: `ctrl:nocaps`
 - See `hosts/beast/dotfiles/hypr/hyprland.lua` for keybindings and window rules
+
+## Mac meetings on the headset
+- `meet-headset audio|camera` on the Mac; see `meet-headset.nix` (v4l2loopback loads at next boot).

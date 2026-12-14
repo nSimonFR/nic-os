@@ -41,6 +41,14 @@
       pkgs.findmy # my Find My tags (Steam Deck, beast, rpi5)
       (pkgs.callPackage ../../pkgs/cli/beast-wake { lanHost = "rpi5"; }) # WOL hops through the rpi5
       (pkgs.writeShellApplication {
+        name = "meet-headset"; # Mac call audio / webcam <-> beast headset
+        runtimeInputs = [
+          pkgs.ffmpeg
+          pkgs.openssh
+        ];
+        text = builtins.readFile ./scripts/meet-headset.sh;
+      })
+      (pkgs.writeShellApplication {
         name = "entire-trusk-enable";
         runtimeInputs = [
           (pkgs.callPackage ../../pkgs/cli/entire.nix { })
