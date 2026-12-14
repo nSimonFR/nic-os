@@ -11,9 +11,11 @@ ameli-cli writes `Relevé Mensuel YYYY-MM.pdf` files; this module presents them
 to woob_bills.run() as one more backend, so uploads, dedup (sent.json) and the
 exit code work as for woob.
 
-`python -m nicos_scripts.paperless.ameli_sync --cred login|password` prints
-the vault login: ameli-cli resolves its `command:` secrets through it, so the
-password never lands on disk.
+The vault login is read once per run, here, and handed to ameli-cli in its
+environment (AMELI_LOGIN / AMELI_PASSWORD), which its `command:` secrets read
+back with printenv: the password never lands on disk. Not a vault lookup per
+secret: ameli-cli kills a `command:` after 20 s and unlocking the vault (KDF in
+Python) is slower than that on the Pi.
 
 Env: AMELI_VAULT_ITEM, AMELI_CORRESPONDENT, AMELI_DOCUMENT_TYPE, AMELI_SINCE
 (YYYY-MM-DD, older statements are skipped), AMELI_CLI (command, default
@@ -76,13 +78,13 @@ class Statements:
         return doc.path.read_bytes()
 
 
-def config_toml(state_dir, cred_cmd):
+def config_toml(state_dir):
     q = json.dumps  # TOML basic strings accept JSON string escapes
     return (
         "[auth]\n"
         'method = "password"\n'
-        f"login = {q('command:' + cred_cmd + ' login')}\n"
-        f"password = {q('command:' + cred_cmd + ' password')}\n"
+        'login = "command:printenv AMELI_LOGIN"\n'
+        'password = "command:printenv AMELI_PASSWORD"\n'
         "[paths]\n"
         f"download_dir = {q(str(Path(state_dir) / 'statements'))}\n"
         f"chrome_dir = {q(str(Path(state_dir) / 'chrome'))}\n"
@@ -102,25 +104,21 @@ def backend(env):
     )
 
 
-def credentials(env, field, opener=None):
+def credentials(env, opener=None):
+    """(login, password) from the vault item AMELI_VAULT_ITEM."""
     from ..vaultwarden.agents import open_agent
 
     user, password = open_agent(env, opener).credentials(env["AMELI_VAULT_ITEM"])
-    return user if field == "login" else password
+    if not (user and password):
+        raise ValueError("Ameli vault item has no username or password")
+    return user, password
 
 
-def main(argv=None, env=None, runner=subprocess.run, client=None):
-    argv = sys.argv[1:] if argv is None else argv
+def main(env=None, runner=subprocess.run, client=None, creds=credentials):
     env = os.environ if env is None else env
-    if argv[:1] == ["--cred"]:
-        print(credentials(env, argv[1]), end="")
-        return 0
     state_dir = Path(env.get("PAPERLESS_AMELI_STATE_DIR", "/var/lib/paperless-ameli"))
     config = state_dir / "config.toml"
-    cred_cmd = (
-        f"{shlex.quote(sys.executable)} -m nicos_scripts.paperless.ameli_sync --cred"
-    )
-    config.write_text(config_toml(state_dir, cred_cmd))
+    config.write_text(config_toml(state_dir))
     if client is None:
         with open(env["PAPERLESS_PASSWORD_FILE"]) as f:
             client = wb.Paperless(
@@ -136,7 +134,9 @@ def main(argv=None, env=None, runner=subprocess.run, client=None):
             str(config),
             "sync",
         ]
-        rc = runner(cmd).returncode
+        login, password = creds(env)
+        child = {**env, "AMELI_LOGIN": login, "AMELI_PASSWORD": password}
+        rc = runner(cmd, env=child).returncode
         if rc != 0:
             raise RuntimeError(f"ameli-cli sync exited {rc} (a new login code needed?)")
         return Statements(state_dir / "statements")

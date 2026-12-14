@@ -28,18 +28,26 @@ def downloads(tmp_path, *months):
 
 
 def runner(calls, rc=0):
-    def run(cmd):
-        calls.append(cmd)
+    def run(cmd, env):
+        calls.append((cmd, env))
         return SimpleNamespace(returncode=rc)
 
     return run
+
+
+def creds(_env):
+    return "13digits", "s3cret"
+
+
+def main(e, run, client):
+    return ameli_sync.main(e, run, client, creds=creds)
 
 
 def test_uploads_each_statement_once(tmp_path, capsys):
     downloads(tmp_path, "2026-10", "2026-11")
     client, calls = FakePaperless(), []
     e = env(tmp_path)
-    assert ameli_sync.main([], e, runner(calls), client) == 0
+    assert main(e, runner(calls), client) == 0
     names = [u[0] for u in client.uploads]
     assert names == [
         "2026-10-01 Ameli - Relevé mensuel 2026-10.pdf",
@@ -48,9 +56,11 @@ def test_uploads_each_statement_once(tmp_path, capsys):
     fields = dict(client.uploads[0][2])
     assert fields["created"] == "2026-10-01"
     assert fields["document_type"] is not None
-    assert calls[0][:2] == ["fake-ameli-cli", "--config"] and calls[0][-1] == "sync"
+    cmd, child = calls[0]
+    assert cmd[:2] == ["fake-ameli-cli", "--config"] and cmd[-1] == "sync"
+    assert (child["AMELI_LOGIN"], child["AMELI_PASSWORD"]) == ("13digits", "s3cret")
     # Second run: nothing new.
-    assert ameli_sync.main([], e, runner(calls), client) == 0
+    assert main(e, runner(calls), client) == 0
     assert len(client.uploads) == 2
     assert "ameli:releves-mensuels:2026-10" in json.loads(
         (tmp_path / "sent.json").read_text()
@@ -60,31 +70,25 @@ def test_uploads_each_statement_once(tmp_path, capsys):
 def test_since_skips_older_statements(tmp_path):
     downloads(tmp_path, "2026-09", "2026-11")
     client = FakePaperless()
-    ameli_sync.main([], env(tmp_path, AMELI_SINCE="2026-11-01"), runner([]), client)
+    main(env(tmp_path, AMELI_SINCE="2026-11-01"), runner([]), client)
     assert [u[0][:7] for u in client.uploads] == ["2026-11"]
 
 
 def test_failed_login_fails_the_run(tmp_path, capsys):
     client = FakePaperless()
-    assert ameli_sync.main([], env(tmp_path), runner([], rc=1), client) == 1
+    assert main(env(tmp_path), runner([], rc=1), client) == 1
     assert client.uploads == []
     assert "ameli: failed: RuntimeError" in capsys.readouterr().out
 
 
-def test_config_reads_secrets_through_a_command(tmp_path):
-    ameli_sync.main([], env(tmp_path), runner([]), FakePaperless())
-    cfg = tomllib.loads((tmp_path / "config.toml").read_text())
-    assert cfg["auth"]["login"].startswith("command:") and cfg["auth"][
-        "login"
-    ].endswith(" login")
-    assert cfg["auth"]["password"].endswith("--cred password")
+def test_config_reads_secrets_from_the_child_env(tmp_path):
+    main(env(tmp_path), runner([]), FakePaperless())
+    text = (tmp_path / "config.toml").read_text()
+    cfg = tomllib.loads(text)
+    assert cfg["auth"]["login"] == "command:printenv AMELI_LOGIN"
+    assert cfg["auth"]["password"] == "command:printenv AMELI_PASSWORD"
+    assert "s3cret" not in text
     assert cfg["paths"]["chrome_dir"] == str(tmp_path / "chrome")
-
-
-def test_cred_prints_the_vault_field(monkeypatch, capsys):
-    monkeypatch.setattr(ameli_sync, "credentials", lambda e, f: f"<{f}>")
-    assert ameli_sync.main(["--cred", "password"], {}) == 0
-    assert capsys.readouterr().out == "<password>"
 
 
 def test_statement_dates():
