@@ -24,7 +24,7 @@
     # Home Assistant only. HA migrates its .storage in place and cannot read it
     # back with an older release (2026-08-23: six days of crash loop after the
     # shared pin moved backwards). Only ever move this to an equal or newer HA.
-    nixpkgs-hass.url = "github:NixOS/nixpkgs/2e36026ef8dd3e2fbd13c83b7296be3aa864e136";
+    nixpkgs-hass.url = "github:NixOS/nixpkgs/3d542dae761c21b1a5e02dd39fb013d3d5e1db99";
 
     darwin = {
       url = "github:lnl7/nix-darwin/nix-darwin-26.11";
@@ -106,7 +106,7 @@
     # Rev-pinned: a bump can need new python deps packaged in gramps-web-nix
     # (#438 broke main that way), so Renovate's digest PRs must pass `build rpi5`.
     gramps-web-nix = {
-      url = "github:nSimonFR/gramps-web-nix/e26eb767ed7925cfc2c9266899ba4151e5523f52";
+      url = "github:nSimonFR/gramps-web-nix/70820161771d16679cbe6144bcdd7a46dc2ace10";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
