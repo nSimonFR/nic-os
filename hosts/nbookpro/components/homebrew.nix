@@ -56,6 +56,7 @@ in
 
     casks = [
       "bitwarden"
+      "blackhole-2ch" # virtual output for meet-headset
       "chatgpt"
       "claude"
       "cmux"
