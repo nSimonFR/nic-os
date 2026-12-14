@@ -53,6 +53,15 @@
       After = [ "gamescope-session.target" ];
     };
     Service = {
+      # Bluetooth link provider off: peers are on the tailnet (customDevices), and its endless
+      # BLE discovery shares the radio with Wi-Fi. Toggling it over D-Bus segfaults 26.04.
+      ExecStartPre = toString (
+        pkgs.writeShellScript "kdeconnect-no-bluetooth" ''
+          c=$HOME/.config/kdeconnect/config
+          [ -f "$c" ] || exit 0
+          ${pkgs.gnused}/bin/sed -i '/^disabled_providers=/d; s/^\[General\]$/[General]\ndisabled_providers=AsyncLinkProvider/' "$c"
+        ''
+      );
       ExecStart = "/usr/bin/kdeconnectd";
       Environment = [
         "DISPLAY=:0"
