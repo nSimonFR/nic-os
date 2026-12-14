@@ -33,5 +33,5 @@ the tag already merged and goes on to stamp, gate and build.
 1. `git checkout -B tmp-merge origin/<previous branch>`, `git merge --no-commit <tag>`.
 2. Keep upstream for everything the spec does not list. Never `--theirs` a `package.json`: use `git merge-file --theirs` against the merge base instead, so only the version conflicts go to upstream.
 3. `git rm -rf .github/workflows && git checkout origin/main -- .github/workflows`.
-4. Gate it as `prepare.sh` does: `vp install`, `vp run typecheck` (use the repo's own `vp`, not a newer one), `vp test run src/persistence` in `apps/server`.
+4. Gate it as `prepare.sh` does: `vp install`, `vp run check` (lint and type check since 0.1.16; use the repo's own `vp`, not a newer one), `vp test run src/persistence` in `apps/server`.
 5. `git commit-tree` with both parents, push, re-run the workflow.
