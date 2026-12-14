@@ -52,7 +52,9 @@ def test_uploads_each_statement_once(tmp_path, capsys):
     # Second run: nothing new.
     assert ameli_sync.main([], e, runner(calls), client) == 0
     assert len(client.uploads) == 2
-    assert "ameli:releves-mensuels:2026-10" in json.loads((tmp_path / "sent.json").read_text())
+    assert "ameli:releves-mensuels:2026-10" in json.loads(
+        (tmp_path / "sent.json").read_text()
+    )
 
 
 def test_since_skips_older_statements(tmp_path):
@@ -72,7 +74,9 @@ def test_failed_login_fails_the_run(tmp_path, capsys):
 def test_config_reads_secrets_through_a_command(tmp_path):
     ameli_sync.main([], env(tmp_path), runner([]), FakePaperless())
     cfg = tomllib.loads((tmp_path / "config.toml").read_text())
-    assert cfg["auth"]["login"].startswith("command:") and cfg["auth"]["login"].endswith(" login")
+    assert cfg["auth"]["login"].startswith("command:") and cfg["auth"][
+        "login"
+    ].endswith(" login")
     assert cfg["auth"]["password"].endswith("--cred password")
     assert cfg["paths"]["chrome_dir"] == str(tmp_path / "chrome")
 
