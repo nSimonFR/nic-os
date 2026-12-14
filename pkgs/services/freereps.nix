@@ -44,7 +44,7 @@ let
     inherit version src;
     sourceRoot = "source/server/web";
 
-    npmDepsHash = "sha256-mfLYi7kXowB4zkluK9E2majFhMATYwxvltwuIKKN2PM=";
+    npmDepsHash = "sha256-+2pu7GQAtoCq3rPce1/yx6TfUlG7F/5NnE+1Nmv4H/w=";
 
     nodejs = nodejs_22;
     npmBuildScript = "build"; # tsc -b && vite build
@@ -69,7 +69,7 @@ in
   inherit version src;
 
   modRoot = "server";
-  vendorHash = "sha256-xtD5WjEE7pQ1AsP5ahDaPSIB4x+puBiBHRkdsrIrQLw=";
+  vendorHash = "sha256-p1nhTnqUzDPN/7e8jQYO52kC68/+LjNCLQ7ZU6uj4PY=";
 
   # cmd/freereps-upload is a dev helper for replaying exports by hand; the
   # server binary carries the MCP mode (-mcp) and the migrator (-migrate-only).

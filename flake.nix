@@ -133,7 +133,7 @@
     # pkgs/agents/nextcloud-mcp.nix: its deps (mcp 2.x, httpx2) run ahead of
     # nixpkgs. Bump: change the tag, then `nix flake lock --update-input nextcloud-mcp-src`.
     nextcloud-mcp-src = {
-      url = "github:cbcoutinho/nextcloud-mcp-server/v0.246.2";
+      url = "github:cbcoutinho/nextcloud-mcp-server/v0.262.0";
       flake = false;
     };
     # Immich MCP server (JoeRu/mcp4immich), same uv.lock build:
@@ -194,7 +194,7 @@
     # Tags are bare (`2.2.1`). The iOS app 2.2 needs a 2.2 server: older builds
     # 404 its /api/v1/sync-state and log its uploads as `hae_rest`.
     freereps-src = {
-      url = "github:meltforce/FreeReps/2.4.0";
+      url = "github:meltforce/FreeReps/2.4.4";
       flake = false;
     };
     ha-linky-src = {
