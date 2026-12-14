@@ -8,7 +8,7 @@
 # binary, so no patching. Consumer: hosts/beast/computer-use.nix.
 let
   # renovate: datasource=github-releases depName=agent-sh/computer-use-linux extractVersion=^v(?<version>.+)$
-  version = "0.7.67";
+  version = "0.7.68";
 in
 stdenvNoCC.mkDerivation {
   pname = "computer-use-linux";
@@ -17,7 +17,7 @@ stdenvNoCC.mkDerivation {
   src = fetchurl {
     name = "computer-use-linux-${version}-x86_64-musl";
     url = "https://github.com/agent-sh/computer-use-linux/releases/download/v${version}/computer-use-linux-x86_64-unknown-linux-musl";
-    hash = "sha256-F/NfNtk7vWIFR31UIKq1b4w/usfw+kExQisa6O3oUro=";
+    hash = "sha256-y8AdUNG4Gf0GmX+ycCjuUfBxcxEnV0YfktxgKoxrU08=";
   };
 
   dontUnpack = true;
