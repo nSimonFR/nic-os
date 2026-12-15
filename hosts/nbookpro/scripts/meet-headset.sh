@@ -1,6 +1,6 @@
 # shellcheck shell=bash
-# meet-headset audio   Mac output (BlackHole 2ch, Meet's speaker) -> beast headset.
-# meet-headset mic     beast mic (its default source, the HyperX) -> "BlackHole 16ch", Meet's microphone.
+# meet-headset audio   Mac speaker "beast headset" (Meet's speaker) -> beast headset.
+# meet-headset mic     beast mic (its default source, the HyperX) -> Mac microphone "beast mic".
 # meet-headset camera  Mac webcam -> beast's "Mac Webcam" (/dev/video10), for Meet running on beast.
 # meet-headset auto    launchd agent: audio while I'm at beast, camera while a beast app uses it.
 # MEET_HOST: beast's LAN IP or tailnet name. See hosts/beast/meet-headset/.
@@ -8,23 +8,23 @@ host=${MEET_HOST:-beast}
 ff=(ffmpeg -hide_banner -loglevel warning)
 
 audio() {
-  # sox captures: ffmpeg's avfoundation drops ~12% of BlackHole's samples (gaps on beast).
+  # The devices come from beast-audio-devices.nix; bh-pipe reads and writes their hidden
+  # loopback twins. bh-pipe, not avfoundation: that drops ~12% of the samples (gaps on beast).
   # Fixed SSRC: beast's rtp-source locks onto the first SSRC it hears and drops a restarted stream's random one.
   # pkt_size: ffmpeg's default 1472-byte packets don't fit Tailscale's 1280 MTU and get dropped (choppy audio).
-  sox -q -t coreaudio "BlackHole 2ch" -t raw -r 48000 -c 2 -b 16 -e signed -L - |
+  bh-pipe rec "beast headset_2_UID" |
     "${ff[@]}" -f s16le -ar 48000 -ch_layout stereo -i - -c:a pcm_s16be -ssrc 1835361652 -sdp_file /dev/null -f rtp "rtp://$host:5004?pkt_size=1200"
 }
 mic() {
-  ssh "$host" pw-record --rate 48000 --channels 1 --format s16 --raw - |
-    sox -q -t raw -r 48000 -c 1 -b 16 -e signed -L - -t coreaudio "BlackHole 16ch"
+  ssh "$host" pw-record --rate 48000 --channels 2 --format s16 --raw - | bh-pipe play "beast mic_2_UID"
 }
 camera() {
   "${ff[@]}" -f avfoundation -framerate 30 -video_size 1280x720 -i "default:none" \
     -c:v h264_videotoolbox -realtime 1 -b:v 3M -g 30 -bf 0 -f mpegts - | ssh "$host" meet-cam-in
 }
 alive() { [ -n "$1" ] && kill -0 "$1" 2>/dev/null; }
-stop() {
-  [ -z "$1" ] || pkill -P "$1" 2>/dev/null || :
+stop() { # KILL: a pipe blocked in CoreAudio may ignore SIGTERM
+  [ -z "$1" ] || pkill -KILL -P "$1" 2>/dev/null || :
   [ -z "$1" ] || kill "$1" 2>/dev/null || :
 }
 

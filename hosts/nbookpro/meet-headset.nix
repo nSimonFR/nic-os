@@ -1,7 +1,7 @@
 # Mac meetings on beast's headset and Mac webcam on beast (hosts/beast/meet-headset/).
 #
-# launchd starts the agent through meet-headset-launch, which TCC charges for ffmpeg's
-# microphone (BlackHole) and camera use: without it the capture is silently zeroed. Its
+# launchd starts the agent through meet-headset-launch, which TCC charges for the
+# microphone ("beast headset" loopback) and camera use: without it the capture is silently zeroed. Its
 # Info.plist carries the usage strings, so macOS asks once; desktop.nix signs the copy
 # so the grant survives rebuilds.
 {
@@ -11,12 +11,18 @@
   ...
 }:
 let
+  # Raw 48 kHz s16 stereo between a pipe and a CoreAudio device, by UID (hidden ones too).
+  bh-pipe = pkgs.runCommandCC "bh-pipe" { } ''
+    mkdir -p $out/bin
+    $CC -O2 -Wall -o $out/bin/bh-pipe ${./scripts/bh-pipe.c} \
+      -framework AudioToolbox -framework CoreFoundation
+  '';
   meet-headset = pkgs.writeShellApplication {
     name = "meet-headset";
     runtimeInputs = [
+      bh-pipe
       pkgs.ffmpeg
       pkgs.openssh
-      pkgs.sox
     ];
     text = builtins.readFile ./scripts/meet-headset.sh;
   };

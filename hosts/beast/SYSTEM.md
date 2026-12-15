@@ -17,5 +17,5 @@
 - See `hosts/beast/dotfiles/hypr/hyprland.lua` for keybindings and window rules
 
 ## Mac meetings on the headset
-- The Mac's `meet-headset auto` agent streams its audio to the headset, and beast's default mic back to the Mac (`pw-record` over ssh),
+- The Mac's `meet-headset auto` agent streams its audio to the headset, and beast's default mic back to the Mac (`pw-record` over ssh; Mac devices "beast headset" and "beast mic"),
   while I'm at beast (seat0 active, not locked) and its webcam while an app reads "Mac Webcam". Details in `meet-headset/`.
