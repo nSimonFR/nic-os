@@ -17,4 +17,5 @@
 - See `hosts/beast/dotfiles/hypr/hyprland.lua` for keybindings and window rules
 
 ## Mac meetings on the headset
-- `meet-headset audio|camera` on the Mac; see `meet-headset.nix` (v4l2loopback loads at next boot).
+- The Mac's `meet-headset auto` agent streams its audio to the headset while I'm at beast (seat0 active, not
+  locked) and its webcam while an app reads "Mac Webcam". Details in `meet-headset/`.

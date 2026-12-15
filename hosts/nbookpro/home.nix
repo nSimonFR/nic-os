@@ -21,6 +21,7 @@
     ./wifivault.nix
     ./symbolic-hotkeys.nix
     ./zen.nix
+    ./meet-headset.nix
     ../../shared/t3-keybindings.nix
   ];
 
@@ -40,14 +41,6 @@
       pkgs.cinny-desktop # Matrix client for the rpi5 homeserver (:4040)
       pkgs.findmy # my Find My tags (Steam Deck, beast, rpi5)
       (pkgs.callPackage ../../pkgs/cli/beast-wake { lanHost = "rpi5"; }) # WOL hops through the rpi5
-      (pkgs.writeShellApplication {
-        name = "meet-headset"; # Mac call audio / webcam <-> beast headset
-        runtimeInputs = [
-          pkgs.ffmpeg
-          pkgs.openssh
-        ];
-        text = builtins.readFile ./scripts/meet-headset.sh;
-      })
       (pkgs.writeShellApplication {
         name = "entire-trusk-enable";
         runtimeInputs = [
