@@ -468,7 +468,7 @@ def main(argv=None, env=None):
 def main_http(argv=None, env=None):
     del argv
     host = env_str("RYOT_MCP_HOST", "127.0.0.1", env)
-    port = int(env_str("RYOT_MCP_PORT", "13374", env))
+    port = int(env_str("RYOT_MCP_PORT", "13376", env))
     token = mcpstdio.credential_token(env)
     mcpstdio.serve_http(TOOLS, make_handlers(env), SERVER, log, host, port, token)
     return 0
