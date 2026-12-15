@@ -9,7 +9,8 @@ a headless Chromium (Playwright).
 Each order's invoice list holds an HTML order summary on every site and, on
 the EU sites, the sellers' VAT invoices and credit notes as PDFs: only the
 PDFs are uploaded. A recent order often has none yet, so the run looks back
-AMAZON_LOOKBACK_DAYS (0 = no limit, for a backfill). Orders are presented to
+AMAZON_LOOKBACK_DAYS (0 = no limit). Until a run has looked at every year
+and succeeded (the `backfilled` file), runs look at every year. Orders are presented to
 woob_bills.run() as one more backend: uploads, dedup (sent.json), the no-ai tag
 and the exit code work as for woob.
 
@@ -96,13 +97,13 @@ class Orders:
         return self.api.download_invoice(doc.source)
 
 
-def cutoff(env, today):
+def cutoff(env, today, first_run=False):
     """The oldest order date to look at, or None for every order."""
     dates = []
     if env.get("AMAZON_SINCE"):
         dates.append(dt.date.fromisoformat(env["AMAZON_SINCE"]))
     days = int(env.get("AMAZON_LOOKBACK_DAYS", "90"))
-    if days > 0:
+    if days > 0 and not first_run:
         dates.append(today - dt.timedelta(days=days))
     return max(dates) if dates else None
 
@@ -156,7 +157,8 @@ def main(env=None, client=None, connect=amazon_orders, login=vault_login, today=
     env = os.environ if env is None else env
     state_dir = Path(env.get("PAPERLESS_AMAZON_STATE_DIR", "/var/lib/paperless-amazon"))
     today = today or dt.date.today()
-    since = cutoff(env, today)
+    backfilled = state_dir / "backfilled"
+    since = cutoff(env, today, first_run=not backfilled.exists())
     if client is None:
         with open(env["PAPERLESS_PASSWORD_FILE"]) as f:
             client = wb.Paperless(
@@ -164,13 +166,17 @@ def main(env=None, client=None, connect=amazon_orders, login=vault_login, today=
                 env.get("PAPERLESS_USER", "nsimon"),
                 f.read().strip(),
             )
-    return wb.run(
+    dry = env.get("PAPERLESS_AMAZON_DRY") == "1"
+    rc = wb.run(
         [backend(env, since)],
         client,
         lambda _b: Orders(connect(env, state_dir, login), since, today),
         str(state_dir / "sent.json"),
-        dry=env.get("PAPERLESS_AMAZON_DRY") == "1",
+        dry=dry,
     )
+    if rc == 0 and not dry and not backfilled.exists():
+        backfilled.touch()
+    return rc
 
 
 if __name__ == "__main__":

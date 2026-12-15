@@ -63,6 +63,7 @@ def run(tmp_path, api, **env):
 
 
 def test_uploads_pdf_invoices_in_the_lookback_once(tmp_path):
+    (tmp_path / "backfilled").touch()
     api = FakeOrders(ORDERS)
     rc, client = run(tmp_path, api)
     assert rc == 0
@@ -84,16 +85,20 @@ def test_uploads_pdf_invoices_in_the_lookback_once(tmp_path):
     assert again.uploads == []
 
 
-def test_no_lookback_backfills_every_year(tmp_path):
+def test_first_run_backfills_every_year(tmp_path):
     api = FakeOrders(ORDERS)
-    _, client = run(tmp_path, api, AMAZON_LOOKBACK_DAYS="0")
+    _, client = run(tmp_path, api)
     assert len(client.uploads) == 5
     assert api.years == list(range(2026, amazon_bills.FIRST_YEAR - 1, -1))
+    # Once that succeeded, runs only look back 90 days.
+    again = FakeOrders(ORDERS)
+    run(tmp_path, again)
+    assert again.years == [2026]
 
 
 def test_since_narrows_the_backfill(tmp_path):
     api = FakeOrders(ORDERS)
-    _, client = run(tmp_path, api, AMAZON_LOOKBACK_DAYS="0", AMAZON_SINCE="2026-11-01")
+    _, client = run(tmp_path, api, AMAZON_SINCE="2026-11-01")
     assert [u[0][:10] for u in client.uploads] == ["2026-12-02", "2026-12-02"]
     assert api.years == [2026]
 
@@ -107,3 +112,4 @@ def test_failed_login_fails_the_run(tmp_path, capsys):
     assert amazon_bills.main(e, client, connect=connect, today=TODAY) == 1
     assert client.uploads == []
     assert "amazon: failed: RuntimeError" in capsys.readouterr().out
+    assert not (tmp_path / "backfilled").exists()  # the next run backfills again

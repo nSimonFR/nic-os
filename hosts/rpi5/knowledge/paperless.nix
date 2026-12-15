@@ -599,7 +599,7 @@ in
       # ── Amazon invoice PDFs via amazon-orders (see amazon_bills.py) ──
       # Login and authenticator key from the vault item; the session cookies
       # persist in the state dir. Started by the T3 task on beast, like
-      # paperless-woob. Backfill once by hand with AMAZON_LOOKBACK_DAYS=0.
+      # paperless-woob. Runs import every year until one has succeeded.
       paperless-amazon = {
         description = "Fetch Amazon invoices with amazon-orders into Paperless";
         after = [
