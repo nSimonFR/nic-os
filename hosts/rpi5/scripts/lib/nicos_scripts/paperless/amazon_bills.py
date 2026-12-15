@@ -81,15 +81,17 @@ class Orders:
         for year in range(self.today.year, first - 1, -1):
             for order in self.api.get_orders(year=year):
                 day = order.order_placed_date
-                if self.since and day < self.since:
+                if self.since and day and day < self.since:
                     continue
-                for inv in self.api.get_invoices(order.order_number):
+                invoices = self.api.get_invoices(order.order_number)
+                for n, inv in enumerate(invoices):
                     if (inv.format or "").lower() != "pdf":
                         continue
+                    name = inv.name or f"Invoice {n}"
                     yield Invoice(
-                        id=f"{order.order_number}:{inv.name}",
+                        id=f"{order.order_number}:{name}",
                         date=day,
-                        label=label_of(order.order_number, inv.name, inv.credit_note),
+                        label=label_of(order.order_number, name, inv.is_credit_note),
                         source=inv,
                     )
 
