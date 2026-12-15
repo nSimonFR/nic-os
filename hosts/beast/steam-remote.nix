@@ -1,8 +1,18 @@
 {
+  config,
   lib,
+  pkgs,
   username,
   ...
 }:
+let
+  # Exit 0 (start) unless the user's Hyprland session target is active. Checked at every
+  # start, whoever asks: a nixos switch starts this inactive multi-user unit again, and
+  # steam-remote-yield only stops it when the target starts.
+  noHyprland = pkgs.writeShellScript "steam-remote-no-hyprland" ''
+    ! ${config.systemd.package}/bin/systemctl --user -M ${username}@ is-active --quiet hyprland-session.target
+  '';
+in
 {
   # Headless Steam Big Picture session (gamescope) for Steam Remote Play through the Steam
   # Link app when nobody is at the screen. Started at boot; while it runs beast never
@@ -14,9 +24,17 @@
   # Agents can see it with: XDG_RUNTIME_DIR=/run/user/1000 gamescopectl screenshot /tmp/x.png
   # Off while Hyprland runs: its Steam opens every pad on beast through Steam Input, so a
   # desk game (vodka, a desktop Steam) loses them. steam-remote-yield below stops it when
-  # hyprland-session.target starts and starts it again when the target stops.
+  # hyprland-session.target starts and starts it again when the target stops; the
+  # ExecCondition below refuses any other start while Hyprland runs.
+  # 2026-12-15: two auto-upgrades (11:17, 11:47) started it under a logged-in Hyprland; its
+  # gamescope then segfaulted in the NVIDIA driver (createScratchResources) at every start,
+  # every 11 s for 2.5 h (721 core dumps) beside a running GTA VI, until a GPU hang and reset.
   systemd.services.steam-remote = {
     description = "Headless Steam Big Picture session for remote play";
+    # A crash loop gives up (5 starts in 2 min); it can start again 2 min later, or at once
+    # after `systemctl reset-failed steam-remote`.
+    startLimitBurst = 5;
+    startLimitIntervalSec = 120;
     wantedBy = [ "multi-user.target" ];
     after = [
       "systemd-user-sessions.service"
@@ -38,6 +56,8 @@
       RestartSec = 10;
       StandardOutput = "journal";
       StandardError = "journal";
+      # `+`: as root, which can ask the user's manager; a skipped start is not a failure.
+      ExecCondition = "+${noHyprland}";
       ExecStart = "/run/current-system/sw/bin/gamescope --backend headless -W 1280 -H 800 -w 1280 -h 800 -r 60 --steam -- steam -tenfoot -pipewire-dmabuf";
     };
   };
