@@ -282,7 +282,7 @@
       }
     },
     {
-      "description": "npm is read only for open-knowledge's lockfile. Its own version is tracked by the regex manager on default.nix, and scripts/t3code-fork is not a Nix package, so no npm version bump is proposed.",
+      "description": "npm is read only for open-knowledge (rules below). scripts/t3code-fork is not a Nix package, so no npm version bump is proposed there.",
       "matchManagers": [
         "npm"
       ],
@@ -297,6 +297,28 @@
         "replacement"
       ],
       "enabled": false
+    },
+    {
+      "description": "open-knowledge's version lives in pkgs/services/open-knowledge/package.json, which default.nix reads: the npm manager bumps it and its lock in one commit. The regex manager once bumped only default.nix's `version`, and from 0.82.1 (2026-10) to 0.89.22 (2026-12) the label moved while the lock kept installing 0.82.1. Same weekly nBookPro PR, manual merge.",
+      "matchManagers": [
+        "npm"
+      ],
+      "matchFileNames": [
+        "pkgs/services/open-knowledge/package.json"
+      ],
+      "matchDepNames": [
+        "@inkeep/open-knowledge"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "enabled": true,
+      "automerge": false,
+      "groupName": "weekly pin bumps nBookPro",
+      "schedule": [
+        "* * * * 1"
+      ]
     },
     {
       "description": "Transitive npm fixes land by refreshing open-knowledge's lockfile, in its own branch, merged once CI is green. importNpmLock reads the lock, so there is no hash to re-pin. Exempt from the branch cap.",

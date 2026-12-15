@@ -1,7 +1,9 @@
 # inkeep/open-knowledge — markdown knowledge base: web editor + MCP over a plain .md folder.
 #
 # The npm tarball ships no lockfile, so package.json/package-lock.json here are a one-dep
-# wrapper (regenerate with `npm install --package-lock-only --ignore-scripts` after a bump).
+# wrapper. The version installed is the one in package.json and the lock, so `version`
+# is read from there: Renovate's npm manager bumps both (renovate.json). By hand:
+# edit package.json, then `npm install --package-lock-only --ignore-scripts`.
 # Service module: hosts/rpi5/knowledge/open-knowledge.nix.
 {
   lib,
@@ -15,8 +17,7 @@
 
 buildNpmPackage {
   pname = "open-knowledge";
-  # renovate: datasource=npm depName=@inkeep/open-knowledge
-  version = "0.89.22";
+  version = (lib.importJSON ./package.json).dependencies."@inkeep/open-knowledge";
   src = ./.;
   nodejs = nodejs_24;
   # Read from package-lock.json: no hash to re-pin when a lock refresh or a security
