@@ -56,8 +56,6 @@ in
 
     casks = [
       "bitwarden"
-      "blackhole-2ch" # virtual output for meet-headset
-      "blackhole-16ch" # virtual mic for meet-headset (beast's mic)
       "chatgpt"
       "claude"
       "cmux"

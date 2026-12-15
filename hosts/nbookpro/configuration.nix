@@ -53,6 +53,7 @@ in
     ./home-manager-activation.nix
     ./t3-policy.nix
     ./pull-deploy.nix
+    ./beast-audio-devices.nix
   ];
 
   nixpkgs.config.allowUnfree = true;

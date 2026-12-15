@@ -4,7 +4,7 @@ let
   fifo = "/run/user/1000/mac-cam.yuv";
 in
 {
-  # audio: Meet on the Mac outputs to BlackHole, sent as raw L16 RTP (PipeWire's default format).
+  # audio: Meet on the Mac outputs to "beast headset" (a loopback device), sent as raw L16 RTP (PipeWire's default format).
   # sess.latency.msec is the jitter buffer, so also the added delay.
   services.pipewire.extraConfig.pipewire."90-mac-meet-audio"."context.modules" = [
     {
