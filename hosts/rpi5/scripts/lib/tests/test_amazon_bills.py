@@ -12,7 +12,8 @@ TODAY = dt.date(2026, 12, 15)
 
 
 def inv(name, fmt="pdf", credit_note=False):
-    return SimpleNamespace(name=name, format=fmt, credit_note=credit_note)
+    """amazonorders.entity.invoice.Invoice's fields."""
+    return SimpleNamespace(name=name, format=fmt, is_credit_note=credit_note)
 
 
 class FakeOrders:
