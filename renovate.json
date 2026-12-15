@@ -111,13 +111,13 @@
         "minor",
         "patch"
       ],
-      "excludeDepNames": [
-        "@anthropic-ai/claude-code",
-        "pingdotgg/t3code"
-      ],
       "groupName": "weekly pin bumps",
       "schedule": [
         "* * * * 1"
+      ],
+      "matchDepNames": [
+        "!@anthropic-ai/claude-code",
+        "!pingdotgg/t3code"
       ]
     },
     {
@@ -173,13 +173,13 @@
         "pkgs/services/mautrix-imessage.nix",
         "pkgs/services/open-knowledge/**"
       ],
-      "excludeDepNames": [
-        "@anthropic-ai/claude-code",
-        "pingdotgg/t3code"
-      ],
       "groupName": "weekly pin bumps nBookPro",
       "schedule": [
         "* * * * 1"
+      ],
+      "matchDepNames": [
+        "!@anthropic-ai/claude-code",
+        "!pingdotgg/t3code"
       ]
     },
     {
@@ -266,9 +266,6 @@
       "matchFileNames": [
         "flake.nix"
       ],
-      "excludeDepNames": [
-        "nixos-release"
-      ],
       "postUpgradeTasks": {
         "commands": [
           "python3 scripts/nix-fix-hashes.py --write pkgs/pins.nix"
@@ -279,7 +276,10 @@
           "hosts/**/*.nix"
         ],
         "executionMode": "update"
-      }
+      },
+      "matchDepNames": [
+        "!nixos-release"
+      ]
     },
     {
       "description": "npm is read only for open-knowledge (rules below). scripts/t3code-fork is not a Nix package, so no npm version bump is proposed there.",
