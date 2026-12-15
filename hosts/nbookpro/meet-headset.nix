@@ -7,8 +7,7 @@ let
       pkgs.ffmpeg
       pkgs.openssh
     ];
-    text =
-      "beast_speaker=${./scripts/beast-speaker.swift}\n" + builtins.readFile ./scripts/meet-headset.sh;
+    text = builtins.readFile ./scripts/meet-headset.sh;
   };
   logs = "${config.home.homeDirectory}/Library/Logs/meet-headset.log";
 in
