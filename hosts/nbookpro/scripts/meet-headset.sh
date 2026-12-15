@@ -7,9 +7,11 @@ host=${MEET_HOST:-beast}
 ff=(ffmpeg -hide_banner -loglevel warning)
 
 audio() {
+  # sox captures: ffmpeg's avfoundation drops ~12% of BlackHole's samples (gaps on beast).
   # Fixed SSRC: beast's rtp-source locks onto the first SSRC it hears and drops a restarted stream's random one.
   # pkt_size: ffmpeg's default 1472-byte packets don't fit Tailscale's 1280 MTU and get dropped (choppy audio).
-  exec "${ff[@]}" -f avfoundation -i ":BlackHole 2ch" -ac 2 -ar 48000 -c:a pcm_s16be -ssrc 1835361652 -sdp_file /dev/null -f rtp "rtp://$host:5004?pkt_size=1200"
+  sox -q -t coreaudio "BlackHole 2ch" -t raw -r 48000 -c 2 -b 16 -e signed -L - |
+    "${ff[@]}" -f s16le -ar 48000 -ch_layout stereo -i - -c:a pcm_s16be -ssrc 1835361652 -sdp_file /dev/null -f rtp "rtp://$host:5004?pkt_size=1200"
 }
 camera() {
   "${ff[@]}" -f avfoundation -framerate 30 -video_size 1280x720 -i "default:none" \
