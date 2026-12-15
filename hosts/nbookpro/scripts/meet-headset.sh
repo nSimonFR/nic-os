@@ -23,8 +23,8 @@ camera() {
     -c:v h264_videotoolbox -realtime 1 -b:v 3M -g 30 -bf 0 -f mpegts - | ssh "$host" meet-cam-in
 }
 alive() { [ -n "$1" ] && kill -0 "$1" 2>/dev/null; }
-stop() {
-  [ -z "$1" ] || pkill -P "$1" 2>/dev/null || :
+stop() { # KILL: sox ignores SIGTERM while blocked in CoreAudio
+  [ -z "$1" ] || pkill -KILL -P "$1" 2>/dev/null || :
   [ -z "$1" ] || kill "$1" 2>/dev/null || :
 }
 
