@@ -48,6 +48,9 @@ let
   '';
 in
 {
+  # The source of the registry bind (BindPaths below): it must exist before the unit starts.
+  systemd.tmpfiles.rules = [ "d ${stateDir}/.ok/local 0700 nsimon users -" ];
+
   systemd.services.open-knowledge = {
     description = "OpenKnowledge — markdown notes editor + MCP";
     wantedBy = [ "multi-user.target" ];
@@ -100,7 +103,12 @@ in
       RestartSec = "10";
 
       ProtectSystem = "strict";
-      ProtectHome = true;
+      # Since 0.89 the content ownership registry sits in the passwd home
+      # (os.userInfo().homedir, not $HOME): /home/nsimon/.ok/local/server-authority.sqlite.
+      # No setting moves it, and with /home hidden the server exits on EACCES at start.
+      # So /home is an empty tmpfs here and only that folder is bound in, from the state dir.
+      ProtectHome = "tmpfs";
+      BindPaths = [ "${stateDir}/.ok/local:/home/nsimon/.ok/local" ];
       ReadWritePaths = [ notesDir ];
       PrivateTmp = true;
       NoNewPrivileges = true;
