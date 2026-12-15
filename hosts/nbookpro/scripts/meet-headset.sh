@@ -7,7 +7,8 @@ host=${MEET_HOST:-beast}
 ff=(ffmpeg -hide_banner -loglevel warning)
 
 audio() {
-  exec "${ff[@]}" -f avfoundation -i ":BlackHole 2ch" -ac 2 -ar 48000 -c:a pcm_s16be -sdp_file /dev/null -f rtp "rtp://$host:5004"
+  # Fixed SSRC: beast's rtp-source locks onto the first SSRC it hears and drops a restarted stream's random one.
+  exec "${ff[@]}" -f avfoundation -i ":BlackHole 2ch" -ac 2 -ar 48000 -c:a pcm_s16be -ssrc 1835361652 -sdp_file /dev/null -f rtp "rtp://$host:5004"
 }
 camera() {
   "${ff[@]}" -f avfoundation -framerate 30 -video_size 1280x720 -i "default:none" \
