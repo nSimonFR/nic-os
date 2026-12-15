@@ -19,6 +19,7 @@ import json
 import secrets
 import string
 import sys
+import urllib.parse
 from datetime import datetime, timezone
 
 from ..logs import logger
@@ -102,14 +103,27 @@ class Agent:
             else None
         )
 
-    def credentials(self, name):
-        """(username, password) of the one live login named `name`."""
+    def login(self, name):
+        """The one live item named `name` and its login fields."""
         found = [c for c in self.items() if self.dec(c["name"], c) == name]
         if len(found) != 1:
             raise VaultError(f"{len(found)} items named {name!r} in the Agents org")
-        c = found[0]
-        login = c.get("login") or {}
+        return found[0], found[0].get("login") or {}
+
+    def credentials(self, name):
+        """(username, password) of the one live login named `name`."""
+        c, login = self.login(name)
         return self.dec(login.get("username"), c), self.dec(login.get("password"), c)
+
+    def totp_secret(self, name):
+        """The login's authenticator key (base32), or None. Bitwarden stores
+        either the bare key or an otpauth:// URI."""
+        c, login = self.login(name)
+        value = self.dec(login.get("totp"), c)
+        if value and value.startswith("otpauth://"):
+            query = urllib.parse.urlparse(value).query
+            value = urllib.parse.parse_qs(query).get("secret", [None])[0]
+        return value.replace(" ", "").upper() if value else None
 
     def items(self):
         return [

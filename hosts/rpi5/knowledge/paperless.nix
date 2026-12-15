@@ -207,6 +207,61 @@ let
     ];
   };
 
+  # Amazon invoices: woob's amazon module can't follow amazon.fr's two-page
+  # sign-in; amazon-orders can (see nicos_scripts/paperless/amazon_bills.py).
+  amazon-auth = pkgs.python3Packages.buildPythonPackage rec {
+    pname = "amazon-auth";
+    # renovate: datasource=pypi depName=amazon-auth
+    version = "1.1.3";
+    format = "wheel";
+    src = pkgs.python3Packages.fetchPypi {
+      pname = "amazon_auth";
+      inherit version format;
+      dist = "py3";
+      python = "py3";
+      hash = "sha256-+aiUeKzlI9Q8mENvvUJwO9lflOXXVQj1dm9dG62baNA=";
+    };
+    dependencies = with pkgs.python3Packages; [
+      beautifulsoup4
+      click
+      pillow
+      playwright
+      pyotp
+      pyyaml
+      requests
+    ];
+    pythonImportsCheck = [ "amazonauth" ];
+  };
+  amazon-orders = pkgs.python3Packages.buildPythonPackage rec {
+    pname = "amazon-orders";
+    # renovate: datasource=pypi depName=amazon-orders
+    version = "6.0.2";
+    format = "wheel";
+    src = pkgs.python3Packages.fetchPypi {
+      pname = "amazon_orders";
+      inherit version format;
+      dist = "py3";
+      python = "py3";
+      hash = "sha256-Hnsq/7LhH+v/iX2DJH+WZ5lCfSeZnvjssvdSXTcu0Aw=";
+    };
+    dependencies = with pkgs.python3Packages; [
+      amazon-auth
+      beautifulsoup4
+      click
+      pillow
+      pyotp
+      python-dateutil
+      pyyaml
+      requests
+    ];
+    pythonImportsCheck = [ "amazonorders" ];
+  };
+  # cryptography: the Vaultwarden org key that opens the login.
+  amazonPython = pkgs.python3.withPackages (ps: [
+    amazon-orders
+    ps.cryptography
+  ]);
+
   # Carry a feeder's dedup ledger over from its papra-* predecessor, once.
   carryState = old: new: ''
     if [ -e ${old} ] && [ ! -e ${new} ]; then cp ${old} ${new}; fi
@@ -538,6 +593,50 @@ in
           # ameli-cli waits 10 min for a login code before giving up.
           TimeoutStartSec = "30min";
           ExecStopPost = "+${writeReport "${reportDir}/ameli.log"}";
+        };
+      };
+
+      # ── Amazon invoice PDFs via amazon-orders (see amazon_bills.py) ──
+      # Login and authenticator key from the vault item; the session cookies
+      # persist in the state dir. Started by the T3 task on beast, like
+      # paperless-woob. Backfill once by hand with AMAZON_LOOKBACK_DAYS=0.
+      paperless-amazon = {
+        description = "Fetch Amazon invoices with amazon-orders into Paperless";
+        after = [
+          "paperless-proxy.socket"
+          "network-online.target"
+          "vaultwarden-proxy.socket"
+        ];
+        wants = [ "network-online.target" ];
+        unitConfig.ConditionMemoryPressure = "10%/1min";
+        environment = apiEnv // {
+          PAPERLESS_PASSWORD_FILE = "%d/paperless";
+          PAPERLESS_AMAZON_STATE_DIR = "/var/lib/paperless-amazon";
+          AMAZON_VAULT_ITEM = "Amazon";
+          AMAZON_DOMAIN = "amazon.fr";
+          AMAZON_CORRESPONDENT = "Amazon";
+          AMAZON_DOCUMENT_TYPE = "Facture";
+          AMAZON_BROWSER = "${pkgs.chromium}/bin/chromium";
+          VAULT_URL = "http://127.0.0.1:8222/vaultwarden";
+          VAULT_AGENT_EMAIL = "${username}+agents@pm.me";
+          VAULT_AGENT_PASSWORD_FILE = "%d/vault";
+          PYTHONPATH = "${pkgs.nicos-scripts}/${pkgs.python3.sitePackages}";
+          HOME = "/var/lib/paperless-amazon";
+        };
+        serviceConfig = {
+          Type = "oneshot";
+          # Chromium keeps its sandbox: no root.
+          DynamicUser = true;
+          LoadCredential = [
+            "paperless:${apiEnv.PAPERLESS_PASSWORD_FILE}"
+            "vault:${config.age.secrets.vaultwarden-agent-password.path}"
+          ];
+          StateDirectory = "paperless-amazon";
+          StateDirectoryMode = "0700";
+          ExecStart = "${amazonPython}/bin/python -m nicos_scripts.paperless.amazon_bills";
+          ExecStartPost = "+${pkgs.systemd}/bin/systemctl start --no-block paperless-drain.service";
+          TimeoutStartSec = "1h";
+          ExecStopPost = "+${writeReport "${reportDir}/amazon.log"}";
         };
       };
 
