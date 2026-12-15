@@ -2,7 +2,7 @@
 # on 2026-12.
 #
 # Run as a back end: documents come in through the Nextcloud inbox folder, Gmail
-# mail rules, the Proton label poller and travel-cal-sync's mail filing; they go
+# and Proton (hydroxide) mail rules, the Proton label poller and travel-cal-sync's mail filing; they go
 # out through the read-only Nextcloud archive, the API and MCP. The web UI is
 # for the occasional fix.
 #
@@ -277,6 +277,40 @@ in
     consumptionDir = consumeDir;
     passwordFile = adminPasswordFile;
     database.createLocally = true;
+
+    # Many receipts are HTML mail with no PDF attached (rules in agenix).
+    # Upstream renders a mail through Gotenberg (Chromium) + Tika, two heavy
+    # services the Pi has no memory for. This plugin takes over the mail parser
+    # (entry point, higher score) and renders with WeasyPrint in-process.
+    extraPythonPackages =
+      ps:
+      let
+        paperless-weasyprint = ps.buildPythonPackage {
+          pname = "paperless-weasyprint";
+          version = "0.2.0";
+          pyproject = true;
+          src = pkgs.fetchFromGitHub {
+            owner = "camerono";
+            repo = "paperless-weasyprint";
+            rev = "cc16814cfa88e769c5605980423686e87d52e062";
+            hash = "sha256-AgiJDVDuAGz65yeqmGbYV7pNaAsuKFYjpo6ZfQu3aWE=";
+          };
+          patches = [ ./paperless-patches/weasyprint-utf8-offline.patch ];
+          build-system = [ ps.hatchling ];
+          dependencies = with ps; [
+            weasyprint
+            pypdf
+            jinja2
+            urllib3
+            img2pdf
+          ];
+          # It imports Paperless itself, which isn't on the build's path.
+          pythonRelaxDeps = true;
+          dontCheckRuntimeDeps = true;
+          doCheck = false;
+        };
+      in
+      [ paperless-weasyprint ];
 
     settings = {
       PAPERLESS_URL = appUrl;
