@@ -145,6 +145,9 @@ def amazon_orders(env, state_dir, login):
         "output_dir": str(state_dir / "out"),
         "cookie_jar_path": str(state_dir / "cookies.json"),
         "auth_forms_classes": JS_FORMS,
+        # Old orders' cards lack fields the library calls required (grand
+        # total); only the invoices matter here.
+        "warn_on_missing_required_field": True,
     }
     if env.get("AMAZON_BROWSER"):
         data["browser_executable_path"] = env["AMAZON_BROWSER"]
