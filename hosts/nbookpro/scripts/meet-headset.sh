@@ -1,22 +1,66 @@
 # shellcheck shell=bash
-# meet-headset audio   Mac output (BlackHole 2ch) -> beast headset. Set BlackHole 2ch as Meet's speaker.
+# meet-headset audio   Mac output (BlackHole 2ch, or the "beast" speaker) -> beast headset.
 # meet-headset camera  Mac webcam -> beast's "Mac Webcam" (/dev/video10), for Meet running on beast.
-# Foreground; Ctrl-C stops. MEET_HOST: beast's LAN IP or tailnet name. See hosts/beast/meet-headset.nix.
+# meet-headset auto    launchd agent: audio while I'm at beast, camera while a beast app uses it.
+# MEET_HOST: beast's LAN IP or tailnet name. See hosts/beast/meet-headset/.
 host=${MEET_HOST:-beast}
 ff=(ffmpeg -hide_banner -loglevel warning)
 
-case ${1:-} in
-audio)
-  exec "${ff[@]}" -f avfoundation -i ":BlackHole 2ch" -ac 2 -ar 48000 -c:a pcm_s16be -f rtp "rtp://$host:5004"
-  ;;
-camera)
+audio() {
+  exec "${ff[@]}" -f avfoundation -i ":BlackHole 2ch" -ac 2 -ar 48000 -c:a pcm_s16be -sdp_file /dev/null -f rtp "rtp://$host:5004"
+}
+camera() {
   "${ff[@]}" -f avfoundation -framerate 30 -video_size 1280x720 -i "default:none" \
-    -c:v h264_videotoolbox -realtime 1 -b:v 3M -g 30 -bf 0 -f mpegts - |
-    ssh "$host" ffmpeg -hide_banner -loglevel warning -fflags nobuffer -flags low_delay \
-      -probesize 32768 -analyzeduration 0 -i - -fps_mode passthrough -pix_fmt yuyv422 -f v4l2 /dev/video10
+    -c:v h264_videotoolbox -realtime 1 -b:v 3M -g 30 -bf 0 -f mpegts - | ssh "$host" meet-cam-in
+}
+alive() { [ -n "$1" ] && kill -0 "$1" 2>/dev/null; }
+stop() {
+  [ -z "$1" ] || pkill -P "$1" 2>/dev/null || :
+  [ -z "$1" ] || kill "$1" 2>/dev/null || :
+}
+
+case ${1:-} in
+audio) audio ;;
+camera) camera ;;
+auto)
+  /usr/bin/swift "${beast_speaker:?}" || :
+  while :; do
+    desk=0 cam=0 audio_pid='' cam_pid=''
+    exec 3< <(ssh -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=5 -o ServerAliveCountMax=2 \
+      "$host" meet-headset-state 2>/dev/null)
+    while :; do
+      if read -r -t 10 line <&3; then
+        read -r desk cam <<<"$line"
+        echo "$(date +%T) at beast: $desk, camera in use: $cam"
+      elif [ $? -le 128 ]; then break; fi # ssh ended; >128 is the 10 s tick
+      # (re)start what beast needs, stop the rest; the tick restarts a stream that died
+      if [ "$desk" = 1 ]; then
+        alive "$audio_pid" || {
+          audio &
+          audio_pid=$!
+        }
+      else
+        stop "$audio_pid"
+        audio_pid=''
+      fi
+      if [ "$cam" = 1 ]; then
+        alive "$cam_pid" || {
+          camera &
+          cam_pid=$!
+        }
+      else
+        stop "$cam_pid"
+        cam_pid=''
+      fi
+    done
+    exec 3<&-
+    stop "$audio_pid"
+    stop "$cam_pid"
+    sleep 15
+  done
   ;;
 *)
-  echo "usage: meet-headset audio|camera" >&2
+  echo "usage: meet-headset audio|camera|auto" >&2
   exit 2
   ;;
 esac
