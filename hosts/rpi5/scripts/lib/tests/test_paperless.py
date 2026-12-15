@@ -1,71 +1,22 @@
-"""The Paperless units: the Papra import, the config reconcile, and the Proton
+"""The Paperless units: the API client, the config reconcile, and the Proton
 label poller that feeds the consume folder."""
 
 import base64
 import email
-import json
-import sqlite3
 
 import pytest
 
 from conftest import FakeOpener, json_reply
 
-from nicos_scripts.paperless import api, import_papra, proton_poll, setup
-
-MS_2018 = 1530489600000  # 2018-07-02T00:00Z
+from nicos_scripts.paperless import api, proton_poll, setup
 
 
 def test_the_modules_have_no_import_time_side_effects():
     # A Config built from an empty env must not raise, open a socket, or touch disk.
-    assert import_papra.Config.from_env({}).apply is False
     assert proton_poll.Config.from_env({}).dest == ""
 
 
 # ── fixture ───────────────────────────────────────────────────────────────────
-
-
-def papra_db(tmp_path, docs, tags=(), doc_tags=(), dates=None, keys=None):
-    """docs: (id, org, name, content, deleted_at). tags: (id, org, name, norm)."""
-    path = tmp_path / "papra.sqlite"
-    con = sqlite3.connect(str(path))
-    con.execute(
-        "create table documents (id text primary key, organization_id text, name text,"
-        " original_name text, content text, deleted_at integer,"
-        " is_deleted integer default 0, original_storage_key text, document_date integer)"
-    )
-    con.execute(
-        "create table tags (id text primary key, created_at integer, updated_at integer,"
-        " organization_id text, name text, color text, description text,"
-        " normalized_name text)"
-    )
-    con.execute(
-        "create table documents_tags (document_id text, tag_id text,"
-        " primary key (document_id, tag_id))"
-    )
-    for doc_id, org, name, content, deleted in docs:
-        con.execute(
-            "insert into documents (id, organization_id, name, original_name, content,"
-            " deleted_at, original_storage_key, document_date) values (?,?,?,?,?,?,?,?)",
-            (
-                doc_id,
-                org,
-                name,
-                name,
-                content,
-                deleted,
-                (keys or {}).get(doc_id),
-                (dates or {}).get(doc_id),
-            ),
-        )
-    for tid, org, name, norm in tags:
-        con.execute(
-            "insert into tags values (?,?,?,?,?,?,?,?)",
-            (tid, 0, 0, org, name, "#CCCCCC", None, norm),
-        )
-    for doc_id, tid in doc_tags:
-        con.execute("insert into documents_tags values (?,?)", (doc_id, tid))
-    con.commit()
-    return path, con
 
 
 class FakePaperless:
@@ -104,194 +55,7 @@ class FakePaperless:
         return self.objects.get(path, [])
 
 
-# ── import_papra ──────────────────────────────────────────────────────────────
-
-
-def test_the_type_tag_picks_the_type_and_identity_documents_are_undated():
-    doc = {"tags": ["Abonnement", "Facture", "Facture télécom"]}
-    assert import_papra.doc_type(doc) == ("Facture télécom", False)
-    assert import_papra.doc_type({"tags": ["Abonnement"]}) == ("Non classé", False)
-    assert import_papra.doc_type({"tags": ["Passeport"]}) == ("Passeport", True)
-
-
-@pytest.mark.parametrize(
-    "tags,folder",
-    [
-        (["Attestation", "Assurance maladie"], "Assurance maladie"),
-        (["Streaming"], "Facture"),
-        (["Transport", "Achat en ligne"], "Billets"),
-        (["Assurance maladie", "Fiche de paie"], "Fiche de paie"),
-        ([], "Non classé"),
-    ],
-)
-def test_with_no_rules_the_type_tag_then_a_topic_tag_picks_the_type(tags, folder):
-    assert import_papra.doc_type({"name": "x.pdf", "tags": tags})[0] == folder
-
-
-def test_a_filename_rule_beats_the_tags_and_can_mark_a_type_undated(tmp_path):
-    path = tmp_path / "rules.json"
-    path.write_text(
-        json.dumps(
-            {
-                "rules": [["^acme_", "Fournisseur"], ["receipt", "Facture"]],
-                "undated": ["Fournisseur"],
-            }
-        )
-    )
-    rules = import_papra.load_rules(str(path))
-    doc = {"name": "ACME_call.pdf", "tags": ["RIB", "Facture"]}
-    assert import_papra.doc_type(doc, rules) == ("Fournisseur", True)
-    doc = {"name": "shop receipt.pdf", "tags": ["Banque"]}
-    assert import_papra.doc_type(doc, rules) == ("Facture", False)
-
-
-def test_a_missing_rules_file_means_tags_only(tmp_path):
-    assert import_papra.load_rules(str(tmp_path / "nope.json")) == import_papra.Rules()
-    assert import_papra.load_rules("") == import_papra.Rules()
-
-
-def test_titles_lose_the_extension_and_the_old_import_suffix():
-    assert import_papra.title_of("bill__419.pdf", "d1") == "bill"
-    assert import_papra.title_of("La__ Felicita.pdf", "d1") == "La__ Felicita"
-    assert import_papra.title_of("  ", "d1") == "d1"
-
-
-def test_the_date_is_the_utc_day():
-    assert import_papra.created_of(MS_2018) == "2018-07-02"
-    assert import_papra.created_of(None) is None
-
-
-def import_fixture(tmp_path):
-    path, con = papra_db(
-        tmp_path,
-        docs=[
-            ("d1", "o", "bill__1.pdf", "", None),
-            ("d2", "o", "passport.pdf", "", None),
-            ("d3", "o", "gone.pdf", "", 123),
-            ("d4", "o", "lost.pdf", "", None),
-        ],
-        tags=[("t1", "o", "Facture", "facture"), ("t2", "o", "Passeport", "passeport")],
-        doc_tags=[("d1", "t1"), ("d2", "t2"), ("d3", "t1")],
-        dates={"d1": MS_2018},
-        keys={"d1": "o/d1.pdf", "d2": "o/d2.pdf", "d4": "o/d4.pdf"},
-    )
-    con.close()
-    blobs = tmp_path / "blobs" / "o"
-    blobs.mkdir(parents=True)
-    (blobs / "d1.pdf").write_bytes(b"%PDF-1")
-    (blobs / "d2.pdf").write_bytes(b"%PDF-2")
-    return import_papra.Config(
-        papra_db=str(path),
-        docs_root=str(tmp_path / "blobs"),
-        state=str(tmp_path / "state" / "imported.json"),
-        apply=True,
-    )
-
-
-def test_live_documents_are_uploaded_with_their_tags_type_and_date(tmp_path):
-    cfg = import_fixture(tmp_path)
-    (tmp_path / "state").mkdir()
-    client, lines = FakePaperless(), []
-    assert import_papra.run(cfg, client, lines.append) == 1  # d4's blob is missing
-    tags = client.by_name("/api/tags/")
-    types = client.by_name("/api/document_types/")
-    undated = client.by_name("/api/storage_paths/")["Sans année"]
-    assert tags["Facture"]["matching_algorithm"] == 6
-    assert undated["path"] == import_papra.UNDATED_FORMAT
-    assert undated["path"].endswith("{% endif %}/{{ title }}")
-    by_name = {u[0]: dict(u[2]) for u in client.uploads}
-    assert sorted(by_name) == ["bill__1.pdf", "passport.pdf"]  # d3 is deleted
-    bill = by_name["bill__1.pdf"]
-    assert bill["title"] == "bill" and bill["created"] == "2018-07-02"
-    bill_tags = [v for k, v in client.uploads[0][2] if k == "tags"]
-    assert bill_tags == [tags["Facture"]["id"], tags["no-ai"]["id"]]
-    assert tags["no-ai"]["matching_algorithm"] == 0
-    assert bill["document_type"] == types["Facture"]["id"]
-    assert bill["storage_path"] is None
-    assert by_name["passport.pdf"]["storage_path"] == undated["id"]
-    assert json.loads((tmp_path / "state" / "imported.json").read_text()) == {
-        "d1": {"task": "task-1", "ok": False},
-        "d2": {"task": "task-2", "ok": False},
-        "d4": {"task": None, "ok": True, "missing": "o/d4.pdf"},
-    }
-    assert any("d4" in line and "missing" in line for line in lines)
-    assert not (tmp_path / "state" / "complete").exists()
-
-
-def tasks(**status):
-    started = {"date_started": "2026-12-09T08:00:00Z"}
-    return {
-        import_papra.TASKS: [
-            {"task_id": t, "status": st, **started, "result_data": None}
-            for t, st in status.items()
-        ]
-    }
-
-
-NOW = import_papra.datetime.datetime(2026, 12, 9, 10, tzinfo=import_papra.datetime.UTC)
-
-
-def test_a_second_run_waits_for_tasks_still_running(tmp_path):
-    cfg = import_fixture(tmp_path)
-    (tmp_path / "state").mkdir()
-    import_papra.run(cfg, FakePaperless(), lambda _m: None)
-    client = FakePaperless(tasks(**{"task-1": "started", "task-2": "pending"}))
-    assert import_papra.run(cfg, client, lambda _m: None, now=NOW) == 0
-    assert client.uploads == []
-    assert not (tmp_path / "state" / "complete").exists()
-
-
-def test_lost_failed_and_stuck_uploads_go_again_and_success_completes(tmp_path):
-    cfg = import_fixture(tmp_path)
-    (tmp_path / "state").mkdir()
-    import_papra.run(cfg, FakePaperless(), lambda _m: None)
-    late = NOW + import_papra.datetime.timedelta(hours=13)
-    client = FakePaperless(tasks(**{"task-1": "started"}))  # task-2 vanished
-    import_papra.run(cfg, client, lambda _m: None, now=late)
-    assert sorted(u[0] for u in client.uploads) == ["bill__1.pdf", "passport.pdf"]
-
-    client = FakePaperless(tasks(**{"task-1": "success", "task-2": "failure"}))
-    client.objects[import_papra.TASKS][1]["result_data"] = {
-        "error": "Not consuming passport.pdf: It is a duplicate of passport (#7)."
-    }
-    assert import_papra.run(cfg, client, lambda _m: None, now=NOW) == 0
-    assert client.uploads == []
-    assert (tmp_path / "state" / "complete").exists()
-
-
-def test_a_failed_consume_is_uploaded_again(tmp_path):
-    cfg = import_fixture(tmp_path)
-    (tmp_path / "state").mkdir()
-    import_papra.run(cfg, FakePaperless(), lambda _m: None)
-    client = FakePaperless(tasks(**{"task-1": "failure", "task-2": "success"}))
-    import_papra.run(cfg, client, lambda _m: None, now=NOW)
-    assert [u[0] for u in client.uploads] == ["bill__1.pdf"]
-
-
-def test_legacy_state_entries_are_bare_task_ids(tmp_path):
-    cfg = import_fixture(tmp_path)
-    (tmp_path / "state").mkdir()
-    (tmp_path / "state" / "imported.json").write_text(
-        json.dumps({"d1": "task-1", "d2": "task-2", "d4": "x"})
-    )
-    client = FakePaperless(
-        tasks(**{"task-1": "success", "task-2": "success", "x": "success"})
-    )
-    assert import_papra.run(cfg, client, lambda _m: None, now=NOW) == 0
-    assert (tmp_path / "state" / "complete").exists()
-
-
-def test_a_dry_run_uploads_nothing(tmp_path):
-    cfg = import_fixture(tmp_path)
-    dry = import_papra.Config(**{**cfg.__dict__, "apply": False})
-    client = FakePaperless()
-    assert import_papra.run(dry, client, lambda _m: None) == 0
-    assert client.uploads == [] and client.objects == {}
-
-
-def test_main_is_a_no_op_once_papra_is_gone(tmp_path):
-    env = {"PAPRA_DB": str(tmp_path / "nope.sqlite")}
-    assert import_papra.main(env=env, client=FakePaperless(), log=lambda _m: None) == 0
+# ── api ───────────────────────────────────────────────────────────────────────
 
 
 def test_the_client_follows_pages_and_authenticates():

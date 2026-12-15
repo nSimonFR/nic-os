@@ -264,12 +264,6 @@
       file = ./secrets/memos-token.age;
       mode = "0400";
     };
-    papra-archive-rules = {
-      # Filename → document-type rules for paperless-import-papra; the names
-      # they match are personal. Dropped once the Papra import is done.
-      file = ./secrets/papra-archive-rules.age;
-      mode = "0400";
-    };
     journal-work-owners = {
       # GitHub owners whose repos count as work in the journal, one per line.
       file = ./secrets/journal-work-owners.age;
