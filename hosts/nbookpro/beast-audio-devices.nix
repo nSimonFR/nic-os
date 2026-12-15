@@ -4,10 +4,12 @@
 # ("beast headset_2_UID", "beast mic_2_UID").
 { pkgs, lib, ... }:
 let
+  # renovate: datasource=github-releases depName=ExistentialAudio/BlackHole extractVersion=^v(?<version>.+)$
+  version = "0.7.1";
   src = pkgs.fetchFromGitHub {
     owner = "ExistentialAudio";
     repo = "BlackHole";
-    rev = "v0.7.1";
+    rev = "v${version}";
     hash = "sha256-kuIaoXA0K7SFPXKFHqcilTbf1zn9Ol3JYVpnkFuQEZg=";
   };
   # name, bundle, factory UUID (any fixed one), whether the visible device is the input
