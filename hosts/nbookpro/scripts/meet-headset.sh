@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# meet-headset audio   Mac output (BlackHole 2ch, or the "beast" speaker) -> beast headset.
+# meet-headset audio   Mac output (BlackHole 2ch, Meet's speaker) -> beast headset.
 # meet-headset camera  Mac webcam -> beast's "Mac Webcam" (/dev/video10), for Meet running on beast.
 # meet-headset auto    launchd agent: audio while I'm at beast, camera while a beast app uses it.
 # MEET_HOST: beast's LAN IP or tailnet name. See hosts/beast/meet-headset/.
@@ -23,7 +23,6 @@ case ${1:-} in
 audio) audio ;;
 camera) camera ;;
 auto)
-  /usr/bin/swift "${beast_speaker:?}" || :
   while :; do
     desk=0 cam=0 audio_pid='' cam_pid=''
     exec 3< <(ssh -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=5 -o ServerAliveCountMax=2 \
