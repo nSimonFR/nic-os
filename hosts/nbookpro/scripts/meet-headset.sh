@@ -1,5 +1,6 @@
 # shellcheck shell=bash
 # meet-headset audio   Mac output (BlackHole 2ch, Meet's speaker) -> beast headset.
+# meet-headset mic     beast mic (its default source, the HyperX) -> "BlackHole 16ch", Meet's microphone.
 # meet-headset camera  Mac webcam -> beast's "Mac Webcam" (/dev/video10), for Meet running on beast.
 # meet-headset auto    launchd agent: audio while I'm at beast, camera while a beast app uses it.
 # MEET_HOST: beast's LAN IP or tailnet name. See hosts/beast/meet-headset/.
@@ -13,6 +14,10 @@ audio() {
   sox -q -t coreaudio "BlackHole 2ch" -t raw -r 48000 -c 2 -b 16 -e signed -L - |
     "${ff[@]}" -f s16le -ar 48000 -ch_layout stereo -i - -c:a pcm_s16be -ssrc 1835361652 -sdp_file /dev/null -f rtp "rtp://$host:5004?pkt_size=1200"
 }
+mic() {
+  ssh "$host" pw-record --rate 48000 --channels 1 --format s16 --raw - |
+    sox -q -t raw -r 48000 -c 1 -b 16 -e signed -L - -t coreaudio "BlackHole 16ch"
+}
 camera() {
   "${ff[@]}" -f avfoundation -framerate 30 -video_size 1280x720 -i "default:none" \
     -c:v h264_videotoolbox -realtime 1 -b:v 3M -g 30 -bf 0 -f mpegts - | ssh "$host" meet-cam-in
@@ -25,10 +30,11 @@ stop() {
 
 case ${1:-} in
 audio) audio ;;
+mic) mic ;;
 camera) camera ;;
 auto)
   while :; do
-    desk=0 cam=0 audio_pid='' cam_pid=''
+    desk=0 cam=0 audio_pid='' mic_pid='' cam_pid=''
     exec 3< <(ssh -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=5 -o ServerAliveCountMax=2 \
       "$host" meet-headset-state 2>/dev/null)
     while :; do
@@ -42,9 +48,14 @@ auto)
           audio &
           audio_pid=$!
         }
+        alive "$mic_pid" || {
+          mic &
+          mic_pid=$!
+        }
       else
         stop "$audio_pid"
-        audio_pid=''
+        stop "$mic_pid"
+        audio_pid='' mic_pid=''
       fi
       if [ "$cam" = 1 ]; then
         alive "$cam_pid" || {
@@ -58,12 +69,13 @@ auto)
     done
     exec 3<&-
     stop "$audio_pid"
+    stop "$mic_pid"
     stop "$cam_pid"
     sleep 15
   done
   ;;
 *)
-  echo "usage: meet-headset audio|camera|auto" >&2
+  echo "usage: meet-headset audio|mic|camera|auto" >&2
   exit 2
   ;;
 esac
