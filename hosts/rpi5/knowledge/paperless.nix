@@ -346,6 +346,9 @@ in
 
       # paperless-drain fetches mail: beat only ticks while the stack is awake.
       PAPERLESS_EMAIL_TASK_CRON = "disable";
+      # The Proton account is hydroxide on 127.0.0.1; 3.5 blocks internal mail
+      # hosts by default (SSRF guard). Accounts are set from agenix only.
+      PAPERLESS_EMAIL_ALLOW_INTERNAL_HOSTS = true;
 
       # AI suggestions straight to beast's Ollama, never a cloud model: these are
       # bank, tax and ID documents. The ollama backend sends a JSON schema and
