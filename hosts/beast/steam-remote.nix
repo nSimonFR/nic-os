@@ -16,17 +16,14 @@ let
     [ "$state" != active ]
   '';
 
-  # Sound of the headless session goes to a silent sink, not to the desk headset (the
-  # default sink). The sink is a node owned by pw-cli: it exists only while this unit runs.
-  # During a stream Steam makes its own steam-streaming-playback the default and records
-  # its monitor, then puts the previous default (this sink) back. Once the unit stops the
-  # configured default names a missing node and WirePlumber falls back to the one before
-  # it (the headset), so a Hyprland login gets its sound back.
+  # Silent default sink, alive only with this unit (pw-cli owns it): keeps the headless
+  # session off the headset. Streams use Steam's own sink; once stopped, WirePlumber
+  # falls back to the previous default.
   silentSink = "steam-remote-silent";
   start = pkgs.writeShellScript "steam-remote-start" ''
     export XDG_RUNTIME_DIR=''${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
     ${pkgs.pipewire}/bin/pw-cli -m create-node adapter '{ factory.name=support.null-audio-sink node.name=${silentSink} node.description="Steam Remote (silent)" media.class=Audio/Sink audio.position=[ FL FR ] }' >/dev/null &
-    # WirePlumber's default metadata may not exist yet right after the session opens.
+    # Wait for WirePlumber.
     for _ in $(seq 40); do
       ${pkgs.wireplumber}/bin/wpctl inspect @DEFAULT_AUDIO_SINK@ >/dev/null 2>&1 && break
       sleep 0.5
