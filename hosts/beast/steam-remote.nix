@@ -15,6 +15,25 @@ let
     state=$(${config.systemd.package}/bin/systemctl --user -M ${username}@ show -P ActiveState -P Job hyprland-session.target) || exit 0
     [ "$state" != active ]
   '';
+
+  # Sound of the headless session goes to a silent sink, not to the desk headset (the
+  # default sink). The sink is a node owned by pw-cli: it exists only while this unit runs.
+  # During a stream Steam makes its own steam-streaming-playback the default and records
+  # its monitor, then puts the previous default (this sink) back. Once the unit stops the
+  # configured default names a missing node and WirePlumber falls back to the one before
+  # it (the headset), so a Hyprland login gets its sound back.
+  silentSink = "steam-remote-silent";
+  start = pkgs.writeShellScript "steam-remote-start" ''
+    export XDG_RUNTIME_DIR=''${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+    ${pkgs.pipewire}/bin/pw-cli -m create-node adapter '{ factory.name=support.null-audio-sink node.name=${silentSink} node.description="Steam Remote (silent)" media.class=Audio/Sink audio.position=[ FL FR ] }' >/dev/null &
+    # WirePlumber's default metadata may not exist yet right after the session opens.
+    for _ in $(seq 40); do
+      ${pkgs.wireplumber}/bin/wpctl inspect @DEFAULT_AUDIO_SINK@ >/dev/null 2>&1 && break
+      sleep 0.5
+    done
+    ${pkgs.pipewire}/bin/pw-metadata -n default 0 default.configured.audio.sink '{"name":"${silentSink}"}' Spa:String:JSON >/dev/null || true
+    exec /run/current-system/sw/bin/gamescope --backend headless -W 1280 -H 800 -w 1280 -h 800 -r 60 --steam -- steam -tenfoot -pipewire-dmabuf
+  '';
 in
 {
   # Headless Steam Big Picture session (gamescope) for Steam Remote Play through the Steam
@@ -62,7 +81,7 @@ in
       StandardError = "journal";
       # `+`: as root, which can ask the user's manager; a skipped start is not a failure.
       ExecCondition = "+${noHyprland}";
-      ExecStart = "/run/current-system/sw/bin/gamescope --backend headless -W 1280 -H 800 -w 1280 -h 800 -r 60 --steam -- steam -tenfoot -pipewire-dmabuf";
+      ExecStart = "${start}";
     };
   };
 
