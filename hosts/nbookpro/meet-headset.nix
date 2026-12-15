@@ -16,6 +16,7 @@ let
     runtimeInputs = [
       pkgs.ffmpeg
       pkgs.openssh
+      pkgs.sox
     ];
     text = builtins.readFile ./scripts/meet-headset.sh;
   };
