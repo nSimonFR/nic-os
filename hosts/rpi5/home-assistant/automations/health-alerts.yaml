@@ -37,9 +37,10 @@
       {%- set want = states('input_number.apartment_temp_' ~ ('away' if is_state('input_select.apartment_mode', ['Away', 'Vacation']) else 'home')) | float(none) -%}
       {%- set cold = state_attr('weather.forecast_home', 'temperature') | float(99) < 10 -%}
       {%- for c in expand('climate.living_room_salon', 'climate.kitchen_cuisine', 'climate.bedroom_chambre') -%}
-        {%- if want is not none and c.state not in ['off', 'unavailable', 'unknown'] and now() - c.last_updated > timedelta(minutes=10)
-              and (c.state != 'heat' or (c.attributes.temperature | float(0) - want) | abs > 0.25) -%}
-          {%- set ns.l = ns.l + ['Voltalis: ' ~ c.name ~ ' is ' ~ c.state ~ ' at ' ~ c.attributes.temperature ~ ' °C, expected manual ' ~ want ~ ' °C'] -%}
+        {%- set w = want + (-2 if c.entity_id == 'climate.kitchen_cuisine' else 0) if want is not none else none -%}
+        {%- if w is not none and c.state not in ['off', 'unavailable', 'unknown'] and now() - c.last_updated > timedelta(minutes=10)
+              and (c.state != 'heat' or (c.attributes.temperature | float(0) - w) | abs > 0.25) -%}
+          {%- set ns.l = ns.l + ['Voltalis: ' ~ c.name ~ ' is ' ~ c.state ~ ' at ' ~ c.attributes.temperature ~ ' °C, expected manual ' ~ w ~ ' °C'] -%}
         {%- endif -%}
         {%- for u in expand('sensor.' ~ c.object_id ~ '_daily_consumption') -%}
           {%- if cold and c.state == 'heat' and c.attributes.temperature | float(0) >= 17
