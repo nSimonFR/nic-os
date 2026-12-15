@@ -466,8 +466,8 @@ let
     # Everything the gh skills do, as the bot. Merging and approving stay out.
     github = {
       description = "GitHub MCP (github-mcp-server)";
-      internalPort = 13372;
-      proxyPort = 8490;
+      internalPort = 13375;
+      proxyPort = 8520;
       publicPort = 4150;
       order = 186;
       token = true;
@@ -490,7 +490,7 @@ let
       internalPort = 13373;
       proxyPort = 8500;
       publicPort = 4160;
-      order = 187;
+      order = 189;
       token = true;
       units = [ ];
       command = [ "${placesMcpRun}" ];
