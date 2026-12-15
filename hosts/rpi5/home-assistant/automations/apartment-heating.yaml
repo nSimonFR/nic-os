@@ -4,6 +4,8 @@
 # Otherwise it fires only when the mode crosses between the two groups, so a setpoint changed
 # by hand stays until then. Rooms that are off stay off, and so is
 # climate.bathroom_sdb (towel warmer schedule, automations/towel-warmer.yaml).
+# Cuisine runs 2 °C under the setpoint, Home and Away alike (`offset` below; health-alerts.yaml
+# expects the same value).
 
 - id: apartment_heating
   alias: Apartment heating follows the mode
@@ -24,9 +26,9 @@
     going_low: "{{ mode in ['Away', 'Vacation'] }}"
     target: "{{ states('input_number.apartment_temp_away' if going_low else 'input_number.apartment_temp_home') | float(none) }}"
     rooms:
-      - {name: Salon, climate: climate.living_room_salon}
-      - {name: Cuisine, climate: climate.kitchen_cuisine}
-      - {name: Chambre, climate: climate.bedroom_chambre}
+      - {name: Salon, climate: climate.living_room_salon, offset: 0}
+      - {name: Cuisine, climate: climate.kitchen_cuisine, offset: -2}
+      - {name: Chambre, climate: climate.bedroom_chambre, offset: 0}
     todo: "{{ rooms | rejectattr('climate', 'is_state', 'off') | list }}"
   conditions:
     - "{{ target is not none and mode not in ['unknown', 'unavailable'] }}"
@@ -49,12 +51,12 @@
             target:
               entity_id: "{{ repeat.item.climate }}"
             data:
-              temperature: "{{ target }}"
+              temperature: "{{ target + repeat.item.offset }}"
     - action: telegram_bot.send_message
       data:
         chat_id: 82389391
         message: >-
           <b>HA:</b> {{ mode }}: Voltalis
-          {{ todo | map(attribute='name') | join(', ') }} set to {{ target }} °C.
+          {% for r in todo %}{{ r.name }} {{ target + r.offset }}{{ ', ' if not loop.last }}{% endfor %} °C.
   mode: queued
   max: 5
