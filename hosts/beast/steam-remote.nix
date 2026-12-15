@@ -6,11 +6,14 @@
   ...
 }:
 let
-  # Exit 0 (start) unless the user's Hyprland session target is active. Checked at every
-  # start, whoever asks: a nixos switch starts this inactive multi-user unit again, and
-  # steam-remote-yield only stops it when the target starts.
+  # Exit 0 (start) unless the user's Hyprland session target is active with no job pending.
+  # Checked at every start, whoever asks: a nixos switch starts this inactive multi-user unit
+  # again, and steam-remote-yield only stops it when the target starts. At logout the yield's
+  # start runs while the target is still active with its stop job queued: that one goes ahead.
+  # No user manager (boot) or any error: start.
   noHyprland = pkgs.writeShellScript "steam-remote-no-hyprland" ''
-    ! ${config.systemd.package}/bin/systemctl --user -M ${username}@ is-active --quiet hyprland-session.target
+    state=$(${config.systemd.package}/bin/systemctl --user -M ${username}@ show -P ActiveState -P Job hyprland-session.target) || exit 0
+    [ "$state" != active ]
   '';
 in
 {
@@ -32,7 +35,8 @@ in
   systemd.services.steam-remote = {
     description = "Headless Steam Big Picture session for remote play";
     # A crash loop gives up (5 starts in 2 min); it can start again 2 min later, or at once
-    # after `systemctl reset-failed steam-remote`.
+    # after `systemctl reset-failed steam-remote`. Skipped starts count too, and a start
+    # refused by the limit is silent for the --no-block callers (yield, sunshine.nix).
     startLimitBurst = 5;
     startLimitIntervalSec = 120;
     wantedBy = [ "multi-user.target" ];
