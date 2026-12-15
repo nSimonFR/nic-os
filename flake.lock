@@ -1820,11 +1820,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796149647,
-        "narHash": "sha256-p8h/ZcAW1cyWtKoHseY3YdjWs8HFX7wWI8edJcu7nvs=",
+        "lastModified": 1797320380,
+        "narHash": "sha256-5423vC9UFSgZXWKpfwdRGbHb5+Tf3SZJB/8npeEsuUw=",
         "owner": "nSimonFR",
         "repo": "sure-nix",
-        "rev": "4b090b6cbaa6fbcf9e6f0c36c6347643662dbdf2",
+        "rev": "370842335f010ebefa880caf11946af9ff508fac",
         "type": "github"
       },
       "original": {
