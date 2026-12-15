@@ -425,3 +425,39 @@ def test_credentials_reads_one_login_back(keys, run, tmp_path):
     assert agent.credentials("Item A") == ("0600", "s3cret")
     with pytest.raises(va.VaultError, match="0 items"):
         agent.credentials("Missing")
+
+
+def test_totp_secret_reads_the_key_or_the_uri(keys):
+    server = FakeVault(keys)
+    cfg = va.Config(
+        {
+            "VAULT_URL": "http://vw/vw",
+            "VAULT_AGENT_EMAIL": BOT,
+            "VAULT_OWNER_EMAIL": OWNER,
+            "VAULT_AGENT_PASSWORD_FILE": "x",
+            "DRY_RUN": "0",
+        }
+    )
+
+    def agent():
+        return va.Agent(
+            cfg, Vault(cfg, server, device=(va.DEVICE_ID, va.TAG)), PASSWORD
+        )
+
+    for name, totp in (
+        ("Bare", "abcd efgh"),
+        ("Uri", "otpauth://totp/Shop:me?secret=JBSWY3DP&issuer=Shop"),
+        ("None", None),
+    ):
+        item = {
+            "name": name,
+            "username": "u",
+            "password": "p",
+            "notes": None,
+            "uris": [],
+        }
+        va.add(agent(), {**item, "totp": totp}, False, False, print)
+    a = agent()
+    assert a.totp_secret("Bare") == "ABCDEFGH"
+    assert a.totp_secret("Uri") == "JBSWY3DP"
+    assert a.totp_secret("None") is None
