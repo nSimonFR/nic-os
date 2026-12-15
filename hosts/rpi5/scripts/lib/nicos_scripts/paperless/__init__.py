@@ -1,2 +1,2 @@
-"""Paperless-ngx integrations: config reconcile, the Papra import, and the
-Proton label poller that feeds its consume folder. Nothing runs at import."""
+"""Paperless-ngx integrations: config reconcile, the feeders (Proton label,
+Nextcloud inbox, portal bills) and the AI tooling. Nothing runs at import."""

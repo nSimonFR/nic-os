@@ -1,5 +1,5 @@
 # Paperless-ngx: the document archive (bills, payslips, tax, IDs). Replaced Papra
-# on 2026-12; papra's data stays on disk until the import is checked.
+# on 2026-12.
 #
 # Run as a back end: documents come in through the Nextcloud inbox folder, Gmail
 # mail rules, the Proton label poller and travel-cal-sync's mail filing; they go
@@ -45,8 +45,6 @@ let
   # Uploads and mail attachments wait here for the worker. Not /tmp: each unit
   # has its own PrivateTmp, and the stack's is wiped when it sleeps.
   scratchDir = "/var/lib/paperless/scratch";
-
-  papraIngestion = "/mnt/data/papra/ingestion";
 
   ncUser = "nsimon";
   ncFiles = "/mnt/data/nextcloud/data/${ncUser}/files";
@@ -261,11 +259,6 @@ let
     amazon-orders
     ps.cryptography
   ]);
-
-  # Carry a feeder's dedup ledger over from its papra-* predecessor, once.
-  carryState = old: new: ''
-    if [ -e ${old} ] && [ ! -e ${new} ]; then cp ${old} ${new}; fi
-  '';
 in
 {
   disabledModules = [ "services/misc/paperless.nix" ];
@@ -310,7 +303,7 @@ in
 
       # The Nextcloud archive tree: <Type>/<Year>/<Title>; no type yet (the AI
       # failed or is pending) files under "À classer". Identity-like types use
-      # the "Sans année" storage path (paperless-import-papra) instead.
+      # the "Sans année" storage path instead.
       PAPERLESS_FILENAME_FORMAT = ''{% if document_type == "none" %}À classer{% else %}{{ document_type }}{% endif %}/{{ created_year }}/{{ title }}'';
       PAPERLESS_FILENAME_FORMAT_REMOVE_NONE = true;
       # Feeders name files "YYYY-MM-DD …": take that date before parsing the text,
@@ -400,45 +393,6 @@ in
         };
       };
 
-      # ── One-way Papra import, rerun hourly until Paperless confirms every
-      # document; then the `complete` file (or deleting papra's DB) stops it.
-      paperless-import-papra = {
-        description = "Import the Papra archive into Paperless";
-        after = [ "paperless-setup.service" ];
-        wants = [ "paperless-setup.service" ];
-        unitConfig.ConditionPathExists = [
-          "/var/lib/papra/db.sqlite"
-          "!/var/lib/paperless-import-papra/complete"
-        ];
-        environment = apiEnv // {
-          PAPRA_DB = "/var/lib/papra/db.sqlite";
-          PAPRA_DOCUMENTS_ROOT = "/mnt/data/papra/documents";
-          PAPRA_ARCHIVE_RULES_FILE = config.age.secrets.papra-archive-rules.path;
-          PAPERLESS_IMPORT_STATE = "/var/lib/paperless-import-papra/imported.json";
-          PAPERLESS_IMPORT_APPLY = "1";
-        };
-        # Files Papra had not ingested yet (it only did so while awake): the
-        # feeders already marked them sent, so hand them to Paperless directly.
-        preStart = ''
-          if [ -d ${papraIngestion} ]; then
-            find ${papraIngestion} -mindepth 2 -maxdepth 2 -type f ! -name '.*' -print0 |
-              while IFS= read -r -d "" f; do
-                chown paperless:paperless "$f"
-                mv -n "$f" ${consumeDir}/ && echo "moved ''${f##*/} to the consume folder"
-              done
-          fi
-        '';
-        serviceConfig = {
-          Type = "oneshot";
-          User = "root";
-          StateDirectory = "paperless-import-papra";
-          ExecStartPre = wake;
-          ExecStart = "${pkgs.nicos-scripts}/bin/paperless-import-papra";
-          # Hours of OCR are now queued: keep the stack awake through them.
-          ExecStartPost = "${pkgs.systemd}/bin/systemctl start --no-block paperless-drain.service";
-        };
-      };
-
       # ── Mail fetch + keep awake while work is queued ───────────────────────
       paperless-drain = {
         description = "Fetch Paperless mail and keep it awake until its queue drains";
@@ -479,7 +433,6 @@ in
           NC_USER = ncUser;
           NC_SCAN_FOLDERS = "${archiveMount}\n${inboxFolder}";
         };
-        preStart = carryState "/var/lib/papra-inbox-watch/seen" "/var/lib/paperless-inbox-watch/seen";
         serviceConfig = {
           Type = "oneshot";
           User = "root";
@@ -499,7 +452,6 @@ in
         wants = [ "network-online.target" ];
         unitConfig.ConditionMemoryPressure = "10%/1min";
         environment.PAPERLESS_PROTON_DEST = consumeDir;
-        preStart = carryState "/var/lib/papra-proton-poll/seen" "/var/lib/paperless-proton-poll/seen";
         serviceConfig = {
           Type = "oneshot";
           User = "root";
@@ -682,14 +634,6 @@ in
         # Bills can wait; each run starts Django once for the mail fetch.
         OnUnitActiveSec = "30min";
         Persistent = true;
-      };
-    };
-    paperless-import-papra = {
-      description = "Run and check the Papra import";
-      wantedBy = [ "timers.target" ];
-      timerConfig = {
-        OnBootSec = "5min";
-        OnUnitActiveSec = "1h";
       };
     };
     paperless-inbox-watch = {
