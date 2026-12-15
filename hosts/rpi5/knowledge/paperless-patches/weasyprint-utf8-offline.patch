@@ -1,0 +1,58 @@
+paperless-weasyprint v0.2.0, two fixes (tested 2026-12-15 on Paperless 3.5.1):
+- UTF-8: the body HTML is written with the locale's encoding and read back
+  without one, so "0,99 €" in a receipt came out as "0,99Â â,¬".
+- No network: WeasyPrint fetched every remote image, tracking pixels included
+  (they fired on each render). Only file: and data: URLs load now; remote
+  logos are left out, the text is complete.
+
+diff --git a/src/paperless_weasyprint/parsers.py b/src/paperless_weasyprint/parsers.py
+index 0ef9ee7..6d9457e 100644
+--- a/src/paperless_weasyprint/parsers.py
++++ b/src/paperless_weasyprint/parsers.py
+@@ -58,6 +58,15 @@ _PAGE_CSS = f"""
+ """
+ 
+ 
++def _local_only_fetcher(url, *args, **kwargs):
++    """Refuse network fetches: no tracking pixels, no remote assets."""
++    from weasyprint import default_url_fetcher
++
++    if not url.startswith(("file:", "data:")):
++        raise ValueError(f"remote fetch blocked: {url[:60]}")
++    return default_url_fetcher(url, *args, **kwargs)
++
++
+ class WeasyPrintMailParser(MailDocumentParser):
+     """Mail parser that renders HTML via WeasyPrint instead of Gotenberg.
+ 
+@@ -182,7 +191,7 @@ class WeasyPrintMailParser(MailDocumentParser):
+         email_html_file = self.mail_to_html(mail)
+ 
+         try:
+-            html = HTML(filename=str(email_html_file), base_url=str(self._tempdir))
++            html = HTML(filename=str(email_html_file), base_url=str(self._tempdir), encoding="utf-8", url_fetcher=_local_only_fetcher)
+             stylesheets = [CSS(string=_PAGE_CSS)]
+             if css_file.exists():
+                 stylesheets.append(CSS(filename=str(css_file)))
+@@ -243,10 +252,10 @@ class WeasyPrintMailParser(MailDocumentParser):
+             html_clean = html_clean.replace(name_cid, name_clean)
+ 
+         html_clean_file = tempdir / "index.html"
+-        html_clean_file.write_text(html_clean)
++        html_clean_file.write_text(html_clean, encoding="utf-8")
+ 
+         try:
+-            doc = HTML(filename=str(html_clean_file), base_url=str(tempdir))
++            doc = HTML(filename=str(html_clean_file), base_url=str(tempdir), encoding="utf-8", url_fetcher=_local_only_fetcher)
+             html_pdf = tempdir / "html.pdf"
+             doc.write_pdf(
+                 target=str(html_pdf),
+@@ -525,7 +534,7 @@ class WeasyPrintMailParser(MailDocumentParser):
+         )
+         try:
+             out = Path(self._tempdir) / "skipped-attachments.pdf"
+-            HTML(string=html, base_url=str(self._tempdir)).write_pdf(
++            HTML(string=html, base_url=str(self._tempdir), url_fetcher=_local_only_fetcher).write_pdf(
+                 target=str(out),
+                 stylesheets=[CSS(string=_PAGE_CSS)],
+             )
