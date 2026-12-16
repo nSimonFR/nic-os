@@ -19,6 +19,10 @@ module's `vault_user` param ("login" by default) and its password to
 by the next run. `params` holds the module's other settings (or a login
 given inline).
 
+`types` maps a woob document type (its `type` value: "payslip", "notice"…) to
+a Paperless type, for portals whose documents are of several kinds;
+`document_type` is the rest's.
+
 `request_information` is never passed, so a module that needs a code (SMS, app
 validation, captcha) raises instead of waiting: the run records it and goes on
 with the next backend. Any backend error makes the run exit 1, so the
@@ -35,6 +39,7 @@ import functools
 import json
 import os
 import sys
+import dataclasses
 from dataclasses import dataclass, replace
 
 from .api import Paperless, no_ai_tag
@@ -70,6 +75,7 @@ class Backend:
     since: dt.date | None = None
     vault: str = ""
     vault_user: str = "login"
+    types: dict = dataclasses.field(default_factory=dict)
 
     @classmethod
     def from_dict(cls, d):
@@ -83,6 +89,7 @@ class Backend:
             since=dt.date.fromisoformat(since) if since else None,
             vault=d.get("vault", ""),
             vault_user=d.get("vault_user", "login"),
+            types=d.get("types", {}),
         )
 
 
@@ -171,8 +178,9 @@ def fetch(module, backend, doc):
 def collect(backend, module, client, sent, ids, log, dry=False):
     """Upload the backend's new documents; returns how many.
 
-    `ids()` resolves the correspondent and type on the first upload only: a
-    run with nothing new never calls Paperless, so it stays asleep."""
+    `ids(type_name=None)` resolves the correspondent and type (the backend's,
+    or `type_name`) on first use only: a run with nothing new never calls
+    Paperless, so it stays asleep."""
     count = 0
     for sub in module.iter_subscription():
         for doc in module.iter_documents(sub):
@@ -188,11 +196,12 @@ def collect(backend, module, client, sent, ids, log, dry=False):
                 log(f"{backend.name}: would upload {name} ({len(data)} B)")
                 continue
             day = as_date(getattr(doc, "date", None))
+            kind = backend.types.get(str(getattr(doc, "type", "") or ""))
             fields = [
                 ("title", name.rsplit(".", 1)[0]),
                 ("created", day.isoformat() if day else None),
                 ("correspondent", ids().get("correspondent")),
-                ("document_type", ids().get("document_type")),
+                ("document_type", ids(kind).get("document_type")),
                 ("tags", ids()["no_ai"]),  # the bank's own metadata, no LLM
             ]
             client.upload(name, data, fields)
@@ -202,9 +211,13 @@ def collect(backend, module, client, sent, ids, log, dry=False):
     return count
 
 
-def object_ids(client, backend, cache):
+def object_ids(client, backend, cache, type_name=None):
     """Correspondent and type ids, created on first use (MATCH_AUTO), and the
-    no-AI tag's."""
+    no-AI tag's. `type_name` replaces the backend's document type."""
+    if type_name and type_name != backend.document_type:
+        backend = replace(
+            backend, name=f"{backend.name}\0{type_name}", document_type=type_name
+        )
     if backend.name in cache:
         return cache[backend.name]
     if "no_ai" not in cache:
@@ -233,7 +246,7 @@ def run(backends, client, build, state_file, log=print, dry=False):
     for backend in backends:
         try:
             module = build(backend)
-            ids = lambda b=backend: object_ids(client, b, cache)  # noqa: E731
+            ids = lambda t=None, b=backend: object_ids(client, b, cache, t)  # noqa: E731
             try:
                 total += collect(backend, module, client, sent, ids, log, dry)
             finally:
