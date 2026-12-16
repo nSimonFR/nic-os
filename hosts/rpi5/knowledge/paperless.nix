@@ -754,6 +754,41 @@ in
         };
       };
 
+      # ── Sumeria monthly statements (see sumeria_bills.py) ──
+      # No login: the app's access token, captured by tailnet-mitm when Sumeria
+      # is opened over the exit node (~3 h life). Started by that capture
+      # (paperless-sumeria.path); files the months not yet sent.
+      paperless-sumeria = {
+        description = "Fetch Sumeria account statements into Paperless";
+        after = [
+          "paperless-proxy.socket"
+          "network-online.target"
+        ];
+        wants = [ "network-online.target" ];
+        environment = apiEnv // {
+          PAPERLESS_PASSWORD_FILE = "%d/paperless";
+          PAPERLESS_SUMERIA_STATE_DIR = "/var/lib/paperless-sumeria";
+          SUMERIA_TOKEN_FILE = config.services.sumeria-mitm.tokenFile;
+          SUMERIA_CORRESPONDENT = "Sumeria";
+          SUMERIA_DOCUMENT_TYPE = "Relevé bancaire";
+        };
+        serviceConfig = {
+          Type = "oneshot";
+          DynamicUser = true;
+          # The token file's directory belongs to this group.
+          SupplementaryGroups = [ config.services.tailnet-mitm.stateGroup ];
+          LoadCredential = [ "paperless:${apiEnv.PAPERLESS_PASSWORD_FILE}" ];
+          StateDirectory = "paperless-sumeria";
+          StateDirectoryMode = "0700";
+          ExecStartPre = "${pressureGate}";
+          ExecStart = "${pkgs.nicos-scripts}/bin/paperless-sumeria";
+          ExecStartPost = "+${pkgs.systemd}/bin/systemctl start --no-block paperless-drain.service";
+          # The first run backfills every account since it was opened.
+          TimeoutStartSec = "1h";
+          ExecStopPost = "+${writeReport "${reportDir}/sumeria.log"}";
+        };
+      };
+
       # ── Read-only Nextcloud archive of the originals ───────────────────────
       # files_external is in nextcloud.nix's appsToKeep.
       paperless-nc-archive-mount = {
@@ -826,6 +861,12 @@ in
         };
       };
     };
+
+  systemd.paths.paperless-sumeria = {
+    description = "Fetch Sumeria statements when a fresh token is captured";
+    wantedBy = [ "multi-user.target" ];
+    pathConfig.PathModified = config.services.sumeria-mitm.tokenFile;
+  };
 
   # nextcloud reads the originals through the group bit; nothing writes there
   # but paperless.
