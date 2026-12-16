@@ -756,7 +756,7 @@ in
 
       # ── Sumeria monthly statements (see sumeria_bills.py) ──
       # No login: the app's access token, captured by tailnet-mitm when Sumeria
-      # is opened over the exit node (~3 h life). Started by that capture
+      # is opened over the exit node (~1 h life). Started by that capture
       # (paperless-sumeria.path); files the months not yet sent.
       paperless-sumeria = {
         description = "Fetch Sumeria account statements into Paperless";
@@ -767,9 +767,7 @@ in
         wants = [ "network-online.target" ];
         environment = apiEnv // {
           PAPERLESS_PASSWORD_FILE = "%d/paperless";
-          PAPERLESS_SUMERIA_STATE_DIR = "/var/lib/paperless-sumeria";
           SUMERIA_TOKEN_FILE = config.services.sumeria-mitm.tokenFile;
-          SUMERIA_CORRESPONDENT = "Sumeria";
           SUMERIA_DOCUMENT_TYPE = "Relevé bancaire";
         };
         serviceConfig = {
