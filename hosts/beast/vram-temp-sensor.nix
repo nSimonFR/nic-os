@@ -11,6 +11,7 @@ let
   nv-sensors-extra = kernel.stdenv.mkDerivation {
     pname = "nv-sensors-extra";
     version = "1.2-unstable-2026-11-22";
+    # no-renovate: a kernel module poking GPU registers; bump it by hand after reading the diff.
     src = pkgs.fetchFromGitHub {
       owner = "nsforth";
       repo = "nv-sensors-extra";
