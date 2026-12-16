@@ -12,8 +12,10 @@ let
   # lc.lydia-app.com on 2026-09-08 and a host-specific match silently stopped
   # intercepting (traffic passed through undecrypted, tokens froze for 6 days).
   apiDomain = "lydia-app.com";
+  # Account statements (PDFs) come from api.sumeria.eu (seen 2026-12-16).
+  docsHost = "api.sumeria.eu";
   # Regex for mitmproxy --allow-hosts, which matches against "host:port".
-  apiDomainRe = "lydia-app\\.com";
+  apiDomainRe = "lydia-app\\.com|sumeria\\.eu";
 
   # Intercepts requests to lydia-app.com and extracts the three static session
   # headers (auth_token / public_token / access-token) that Sumeria uses instead of OAuth.
@@ -31,9 +33,12 @@ let
         def request(self, flow: http.HTTPFlow):
             # In transparent mode flow.request.host is the IP; use pretty_host (SNI-based)
             host = flow.request.pretty_host
+            h = flow.request.headers
+            if host == "${docsHost}":
+                print(f"[sumeria-mitm] intercepted {host}{flow.request.path}")
+                return
             if "${apiDomain}" not in host:
                 return
-            h = flow.request.headers
             print(f"[sumeria-mitm] intercepted {host}{flow.request.path} auth={bool(h.get('auth_token'))}")
             if h.get("auth_token") and h.get("public_token") and h.get("access-token"):
                 tokens = {
@@ -87,6 +92,7 @@ in
       hosts = [
         "lc.${apiDomain}"
         "api.${apiDomain}"
+        docsHost
       ];
       allowHosts = apiDomainRe;
       addon = "${tokenExtractor}";
