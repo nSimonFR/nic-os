@@ -1,0 +1,36 @@
+# GDDR6X memory junction + GPU hotspot temperatures for the 3080 Ti, which nvidia-smi
+# does not report. nv-sensors-extra is a small read-only hwmon module (readl on BAR0,
+# no PCI driver claimed; same registers as the gddr6 tool) that only attaches to GPUs
+# already bound to the nvidia driver. Values show up in `sensors` and in Beszel's
+# temperature chart: temp1 core, temp2 hotspot, temp3 memory junction.
+# Why: the Xid 175 hangs depend on the memory clock (gpu-vram-clock.nix); this tells
+# whether the GDDR6X runs hot (FE memory pads) before a repad.
+{ config, pkgs, ... }:
+let
+  inherit (config.boot.kernelPackages) kernel;
+  nv-sensors-extra = kernel.stdenv.mkDerivation {
+    pname = "nv-sensors-extra";
+    version = "1.2-unstable-2026-11-22";
+    src = pkgs.fetchFromGitHub {
+      owner = "nsforth";
+      repo = "nv-sensors-extra";
+      rev = "64126537f661b3d7eee55bcad77e3de64a71e73f";
+      hash = "sha256-0RLi7PFhul9ZD3Ag1Uc/FHqmJxK03+Wi/q2lC3YC9X8=";
+    };
+    nativeBuildInputs = kernel.moduleBuildDependencies;
+    makeFlags = [
+      "KERNELRELEASE=${kernel.modDirVersion}"
+      "KDIR=${kernel.dev}/lib/modules/${kernel.modDirVersion}/build"
+    ];
+    installPhase = ''
+      install -D -m 0644 nv-sensors-extra.ko \
+        $out/lib/modules/${kernel.modDirVersion}/extra/nv-sensors-extra.ko
+    '';
+  };
+in
+{
+  boot.extraModulePackages = [ nv-sensors-extra ];
+  boot.kernelModules = [ "nv-sensors-extra" ];
+  # It only attaches to GPUs the nvidia driver already owns: load nvidia first.
+  boot.extraModprobeConfig = "softdep nv-sensors-extra pre: nvidia";
+}
