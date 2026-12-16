@@ -47,6 +47,7 @@ let
       "paperless-amazon.service"
       "paperless-cesu.service"
       "paperless-navigo.service"
+      "paperless-sumeria.service"
     ] # paperless.nix: monthly timers; nsimon may start a run by hand
     ++ lib.concatMap (n: [
       "${n}-proxy.service"
