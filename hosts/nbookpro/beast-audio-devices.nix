@@ -41,13 +41,14 @@ let
       c=$out/${bundle}.driver/Contents
       mkdir -p $c/MacOS
       cp ${plist} $c/Info.plist
+      # Keep BlackHole's kCanBeDefault*Device=true: with false, every audio app on the Mac
+      # spins on property notifications and coreaudiod stops answering (macOS 27).
       $CC -bundle -O2 -o $c/MacOS/BlackHole ${src}/BlackHole/BlackHole.c \
         -framework CoreAudio -framework CoreFoundation -framework Accelerate \
         '-DkDriver_Name="${name}"' '-DkPlugIn_BundleID="fr.nsimon.${bundle}"' \
         -DkHas_Driver_Name_Format=false '-DkDevice_Name="${name}"' '-DkDevice2_Name="${name} tap"' \
         -DkDevice_HasInput=${b input} -DkDevice_HasOutput=${b (!input)} \
         -DkDevice2_IsHidden=true -DkDevice2_HasInput=${b (!input)} -DkDevice2_HasOutput=${b input} \
-        -DkCanBeDefaultDevice=false -DkCanBeDefaultSystemDevice=false \
         '-DkManufacturer_Name="nic-os"' -DkNumber_Of_Channels=2
     '';
   drivers = pkgs.symlinkJoin {
