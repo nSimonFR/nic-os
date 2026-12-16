@@ -8,26 +8,36 @@
 { config, pkgs, ... }:
 let
   inherit (config.boot.kernelPackages) kernel;
-  nv-sensors-extra = kernel.stdenv.mkDerivation {
-    pname = "nv-sensors-extra";
-    version = "1.2-unstable-2026-11-22";
-    # no-renovate: a kernel module poking GPU registers; bump it by hand after reading the diff.
-    src = pkgs.fetchFromGitHub {
-      owner = "nsforth";
-      repo = "nv-sensors-extra";
-      rev = "64126537f661b3d7eee55bcad77e3de64a71e73f";
-      hash = "sha256-0RLi7PFhul9ZD3Ag1Uc/FHqmJxK03+Wi/q2lC3YC9X8=";
-    };
-    nativeBuildInputs = kernel.moduleBuildDependencies;
-    makeFlags = [
-      "KERNELRELEASE=${kernel.modDirVersion}"
-      "KDIR=${kernel.dev}/lib/modules/${kernel.modDirVersion}/build"
-    ];
-    installPhase = ''
-      install -D -m 0644 nv-sensors-extra.ko \
-        $out/lib/modules/${kernel.modDirVersion}/extra/nv-sensors-extra.ko
-    '';
-  };
+  nv-sensors-extra = config.boot.kernelPackages.callPackage (
+    { stdenv, kernelModuleMakeFlags }:
+    stdenv.mkDerivation {
+      pname = "nv-sensors-extra";
+      version = "1.2-unstable-2026-11-22";
+      # no-renovate: a kernel module poking GPU registers; bump it by hand after reading the diff.
+      src = pkgs.fetchFromGitHub {
+        owner = "nsforth";
+        repo = "nv-sensors-extra";
+        rev = "64126537f661b3d7eee55bcad77e3de64a71e73f";
+        hash = "sha256-0RLi7PFhul9ZD3Ag1Uc/FHqmJxK03+Wi/q2lC3YC9X8=";
+      };
+      nativeBuildInputs = kernel.moduleBuildDependencies;
+      makeFlags = kernelModuleMakeFlags ++ [
+        "KERNELRELEASE=${kernel.modDirVersion}"
+        "KDIR=${kernel.dev}/lib/modules/${kernel.modDirVersion}/build"
+        "INSTALL_MOD_PATH=${placeholder "out"}"
+        "INSTALL_MOD_DIR=extra"
+        "DEPMOD=true"
+      ];
+      # kbuild's modules_install signs the module and writes the .ko.cer that
+      # the kernel-modules aggregator expects (a plain copy broke the build).
+      installFlags = [
+        "-C"
+        "${kernel.dev}/lib/modules/${kernel.modDirVersion}/build"
+        "M=$(PWD)"
+      ];
+      installTargets = [ "modules_install" ];
+    }
+  ) { };
 in
 {
   boot.extraModulePackages = [ nv-sensors-extra ];
