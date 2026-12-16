@@ -77,6 +77,20 @@ def form_action(page, form_id):
     return html.unescape(m.group(1))
 
 
+def form_inputs(page, form_id):
+    """The named inputs of a form, as posted by the browser."""
+    m = re.search(rf'<form[^>]*id="{form_id}".*?</form>', page, re.S)
+    out = {}
+    for tag in re.findall(r"<input[^>]*>", m.group(0) if m else ""):
+        name = re.search(r'name="([^"]*)"', tag)
+        value = re.search(r'value="([^"]*)"', tag)
+        if name:
+            out[html.unescape(name.group(1))] = html.unescape(
+                value.group(1) if value else ""
+            )
+    return out
+
+
 def hidden(page, name):
     m = re.search(rf'name="{re.escape(name)}"[^>]*value="([^"]*)"', page)
     if not m:
@@ -104,7 +118,7 @@ def full_login(session, user, password, read_code, now=time.time):
     if "requestOrigin=" not in r.url:
         raise LoginError(f"authorize did not reach the login page ({r.status_code})")
     # Sent back as it is in the URL (still percent-encoded): decoded, it is refused.
-    origin = r.url.split("requestOrigin=", 1)[1]
+    origin = re.search(r"[?&]requestOrigin=([^&#]*)", r.url).group(1)
     sent = int(now())
     r = session.post(
         f"{AUTH}/login",
@@ -120,8 +134,13 @@ def full_login(session, user, password, read_code, now=time.time):
     if not redirect:
         raise LoginError(f"login refused ({r.status_code})")
     r = session.get(urllib.parse.urljoin("https://login.urssaf.fr", redirect))
-    r = session.post(form_action(r.text, "callbackForm"), headers={"Referer": r.url})
+    r = session.post(
+        form_action(r.text, "callbackForm"),
+        data=form_inputs(r.text, "callbackForm"),
+        headers={"Referer": r.url},
+    )
     page, url = r.text, r.url
+    form_action(page, "form")  # the code page, before waiting for its mail
     code = read_code(sent)
     if not code:
         raise LoginError("CESU's login code never arrived")

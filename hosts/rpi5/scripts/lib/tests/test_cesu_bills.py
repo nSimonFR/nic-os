@@ -49,7 +49,10 @@ def jwt(claims):
 
 
 ORIGIN = "abc%2Bdef%3D"  # stays percent-encoded: decoded, login.urssaf.fr refuses it
-CALLBACK = '<form id="callbackForm" action="https://login-secure.urssaf.fr/cesu/cb?x=1&amp;y=2" method="post"></form>'
+CALLBACK = (
+    '<form id="callbackForm" action="https://login-secure.urssaf.fr/cesu/cb?x=1&amp;y=2" method="post">'
+    '<input type="hidden" name="state" value="st&amp;1"></form>'
+)
 CODE_PAGE = (
     '<form id="form" action="https://login-secure.urssaf.fr/cesu/mfa/challenge" method="post">'
     '<input name="code"><input type="hidden" name="X-XSRF-TOKEN" value="xsrf">'
@@ -63,7 +66,9 @@ def login_script(code_reply):
         (
             "GET",
             f"{cesu_bills.AUTH}/authorize",
-            Reply(url=f"https://login.urssaf.fr/providerLogin?requestOrigin={ORIGIN}"),
+            Reply(
+                url=f"https://login.urssaf.fr/providerLogin?requestOrigin={ORIGIN}&lang=fr"
+            ),
         ),
         (
             "POST",
@@ -124,6 +129,7 @@ def test_full_login_posts_the_mailed_code_and_exchanges_it():
     assert len(authorize["state"][0]) == 120
     assert authorize["code_challenge_method"] == ["S256"]
     assert session.calls[1][2]["json"]["requestOrigin"] == ORIGIN
+    assert session.calls[3][2]["data"] == {"state": "st&1"}
     assert session.calls[4][2]["data"] == {
         "code": "123456",
         "X-XSRF-TOKEN": "xsrf",

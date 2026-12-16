@@ -261,10 +261,12 @@ let
   ]);
 
   # ── Monthly portal fetchers ──
-  # Each runs once a month at 01:00 on its own day (one browser at a time,
-  # clear of the 03:00 backups). A failed run (OOM kill, site down, memory
-  # pressure at start) is retried once 75 min later; only the retry's failure
-  # leaves the unit failed, which is what systemd-failed-alert pages on.
+  # Each runs once a month at 01:00 on its own day (one browser at a time).
+  # A failed run (OOM kill, site down, memory pressure at start) is retried
+  # once 30 min later; with 25-min timeouts both are over by ~02:20, clear of
+  # the 03:00 backups. The retry's failure leaves the unit failed (the alert).
+  # No Persistent: a month missed while the Pi was down would start every
+  # fetcher at once at boot; the next month's lookback catches up instead.
   monthlyFetchers = {
     paperless-woob = 2;
     paperless-ameli = 3;
@@ -283,14 +285,15 @@ let
     fi
   '';
   fetchRetry = {
-    # Two starts in 4 h: the run and its retry; a third is refused (failed).
+    # Two starts in 12 h: the run and its retry; a third is refused (failed).
+    # A hand re-run after that needs `systemctl reset-failed` first.
     unitConfig = {
-      StartLimitIntervalSec = "4h";
+      StartLimitIntervalSec = "12h";
       StartLimitBurst = 2;
     };
     serviceConfig = {
       Restart = "on-failure";
-      RestartSec = "75min";
+      RestartSec = "30min";
       ExecStartPre = "${pressureGate}";
     };
   };
@@ -566,7 +569,7 @@ in
           ExecStart = "${woobPython}/bin/python -m nicos_scripts.paperless.woob_bills";
           # Uploads queue OCR: keep the stack awake until it is done.
           ExecStartPost = "${pkgs.systemd}/bin/systemctl start --no-block paperless-drain.service";
-          TimeoutStartSec = "1h";
+          TimeoutStartSec = "25min";
           # Runs on success and failure, after the main process.
           ExecStopPost = "${writeReport woobReport}";
         };
@@ -613,7 +616,7 @@ in
           ExecStart = "${woobPython}/bin/python -m nicos_scripts.paperless.ameli_sync";
           ExecStartPost = "+${pkgs.systemd}/bin/systemctl start --no-block paperless-drain.service";
           # ameli-cli waits 10 min for a login code before giving up.
-          TimeoutStartSec = "30min";
+          TimeoutStartSec = "25min";
           ExecStopPost = "+${writeReport "${reportDir}/ameli.log"}";
         };
       };
@@ -656,7 +659,7 @@ in
           StateDirectoryMode = "0700";
           ExecStart = "${amazonPython}/bin/python -m nicos_scripts.paperless.amazon_bills";
           ExecStartPost = "+${pkgs.systemd}/bin/systemctl start --no-block paperless-drain.service";
-          TimeoutStartSec = "1h";
+          TimeoutStartSec = "25min";
           ExecStopPost = "+${writeReport "${reportDir}/amazon.log"}";
         };
       };
@@ -700,7 +703,7 @@ in
           StateDirectoryMode = "0700";
           ExecStart = "${woobPython}/bin/python -m nicos_scripts.paperless.cesu_bills";
           ExecStartPost = "+${pkgs.systemd}/bin/systemctl start --no-block paperless-drain.service";
-          TimeoutStartSec = "30min";
+          TimeoutStartSec = "25min";
           ExecStopPost = "+${writeReport "${reportDir}/cesu.log"}";
         };
       };
@@ -746,7 +749,7 @@ in
           ExecStart = "${pkgs.nicos-scripts}/bin/paperless-navigo";
           ExecStartPost = "+${pkgs.systemd}/bin/systemctl start --no-block paperless-drain.service";
           # A first login waits up to 5 min for IDFM's code.
-          TimeoutStartSec = "30min";
+          TimeoutStartSec = "25min";
           ExecStopPost = "+${writeReport "${reportDir}/navigo.log"}";
         };
       };
@@ -790,8 +793,6 @@ in
       wantedBy = [ "timers.target" ];
       timerConfig = {
         OnCalendar = "*-*-${lib.fixedWidthNumber 2 day} 01:00:00";
-        # A Pi down that night runs it at boot (ExecStartPre still checks memory).
-        Persistent = true;
       };
     }) monthlyFetchers
     // {

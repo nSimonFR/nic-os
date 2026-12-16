@@ -19,7 +19,7 @@ Uploads, dedup (sent.json), the no-ai tag and the exit code are woob_bills.run()
 
 Env: NAVIGO_VAULT_ITEM, NAVIGO_BROWSER (command line up to the Chromium
 binary), NAVIGO_CORRESPONDENT, NAVIGO_ATTESTATION_TYPE, NAVIGO_INVOICE_TYPE,
-NAVIGO_MONTHS (3), NAVIGO_BACKFILL_MONTHS (24, first run),
+NAVIGO_MONTHS (3), NAVIGO_BACKFILL_MONTHS (24, until a run succeeds),
 PAPERLESS_NAVIGO_STATE_DIR, PAPERLESS_NAVIGO_DRY=1,
 mail_otp's Gmail variables, plus woob_bills' Paperless and vault variables.
 """
@@ -35,6 +35,7 @@ import socket
 import subprocess
 import sys
 import time
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
@@ -268,14 +269,14 @@ def fetch_js(url, form=None):
 
 
 def pdf_of(tab, url, form=None, tries=2):
-    """The PDF at `url`, or None: no document for that period (a 500, HTML),
-    or no answer twice. Not marked sent, so the next run asks again."""
+    """The PDF at `url`, or None when there is no document for that period
+    (a 500, HTML). No answer twice fails the run, so the retry asks again."""
     for _ in range(tries):
         reply = json.loads(tab.js(fetch_js(url, form)))
         if reply["status"]:
             data = base64.b64decode(reply["b64"])
             return data if reply["status"] == 200 and data[:4] == b"%PDF" else None
-    return None
+    raise NavigoError(f"no answer from {urllib.parse.urlparse(url).path}")
 
 
 def last_months(today, n):
@@ -329,8 +330,23 @@ def attestation_docs(today, months):
         )
 
 
-INVOICE_LINK = r"(?i)(factur|\.pdf)"
-STATIC = "/uploads/"  # the site's help PDFs ("Mon explication de facture")
+# Not invoices: the site's help PDFs (/uploads/), the contract and mandate.
+NOT_INVOICE = ("/uploads/", "contrat_", "mandat_")
+
+
+def is_invoice(href, contract_id):
+    """A document under the contract's invoice history, or a facture PDF."""
+    path = urllib.parse.urlparse(href).path.rstrip("/")
+    if any(s in path for s in NOT_INVOICE):
+        return False
+    under = path.startswith(f"/facturation/{contract_id}/")
+    return under or (path.lower().endswith(".pdf") and "factur" in path.lower())
+
+
+def invoice_id(href):
+    """The whole path and query: the last segment alone may repeat (…/pdf)."""
+    u = urllib.parse.urlparse(href)
+    return "invoice-" + (u.path + (f"?{u.query}" if u.query else "")).strip("/")
 
 
 def invoice_date(text, url):
@@ -388,15 +404,11 @@ class Navigo:
                 or []
             )
             for href, text in rows:
-                if STATIC in href or not re.search(INVOICE_LINK, href):
+                if not is_invoice(href, contract.id):
                     continue
-                if f"/facturation/{contract.id}" in href and not href.lower().endswith(
-                    ".pdf"
-                ):
-                    continue  # the history page itself
                 day = invoice_date(text, href)
                 yield Doc(
-                    id=f"invoice-{href.rsplit('/', 1)[-1]}",
+                    id=invoice_id(href),
                     date=day,
                     label=f"Facture Navigo Liberté+ {day:%m/%Y}"
                     if day
@@ -436,8 +448,9 @@ def main(env=None, client=None, today=None):
     env = os.environ if env is None else env
     state_dir = Path(env.get("PAPERLESS_NAVIGO_STATE_DIR", "/var/lib/paperless-navigo"))
     today = today or dt.date.today()
-    # The first run (no sent.json yet) goes back further: the backfill.
-    if (state_dir / "sent.json").exists():
+    # Until a run has succeeded (`backfilled`), runs go back further.
+    backfilled = state_dir / "backfilled"
+    if backfilled.exists():
         months = int(env.get("NAVIGO_MONTHS", "3"))
     else:
         months = int(env.get("NAVIGO_BACKFILL_MONTHS", "24"))
@@ -460,13 +473,13 @@ def main(env=None, client=None, today=None):
             )
             return Navigo(tab, today, months)
 
-        return wb.run(
-            [backend(env)],
-            client,
-            build,
-            str(state_dir / "sent.json"),
-            dry=env.get("PAPERLESS_NAVIGO_DRY") == "1",
+        dry = env.get("PAPERLESS_NAVIGO_DRY") == "1"
+        rc = wb.run(
+            [backend(env)], client, build, str(state_dir / "sent.json"), dry=dry
         )
+        if rc == 0 and not dry:
+            backfilled.touch()
+        return rc
     finally:
         browser.close()
 
