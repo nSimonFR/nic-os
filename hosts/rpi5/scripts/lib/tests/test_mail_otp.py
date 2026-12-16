@@ -85,3 +85,33 @@ def test_without_a_fresh_mail_the_last_valid_code_is_used(tmp_path, monkeypatch)
     env = {"PROTON_PASS_FILE": str(tmp_path / "pw"), "MAIL_OTP_TIMEOUT": "0"}
     assert mail_otp.main(["impots", str(T)], env=env) == 0
     assert out == ["777777"]
+
+
+def test_a_code_in_the_subject_is_found_in_the_portal_mailbox():
+    raw = (
+        f"From: CESU <noreply-cesu@secure.urssaf.fr>\r\nDate: {email.utils.formatdate(T + 10)}\r\n"
+        "Subject: 482913 est votre code\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n"
+        "Bonjour, voici votre code.\r\n"
+    ).encode()
+    imap = FakeImap([raw])
+    boxes = []
+    imap.select = lambda box, readonly=False: boxes.append(box) or ("OK", [b"1"])
+    assert mail_otp.find_code(imap, "cesu", T) == "482913"
+    assert boxes == ['"All Mail"']
+
+
+def test_a_gmail_portal_logs_in_to_gmail(tmp_path, monkeypatch):
+    seen = []
+
+    class Gmail:
+        def __init__(self, host, port):
+            seen.append((host, port))
+
+        def login(self, user, password):
+            seen.append((user, password))
+
+    monkeypatch.setattr(mail_otp.imaplib, "IMAP4_SSL", Gmail)
+    (tmp_path / "pw").write_text("app-pass\n")
+    env = {"GMAIL_USER": "someone@example.com", "GMAIL_PASS_FILE": str(tmp_path / "pw")}
+    mail_otp.connector("idfm", env)()
+    assert seen == [("imap.gmail.com", 993), ("someone@example.com", "app-pass")]

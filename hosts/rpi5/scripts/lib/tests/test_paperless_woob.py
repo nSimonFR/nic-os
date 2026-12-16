@@ -220,3 +220,25 @@ def test_a_missing_vault_item_fails_that_backend_only(tmp_path):
     )
     assert code == 1 and len(client.uploads) == 1
     assert any(line.startswith("portal-c: failed") for line in logs)
+
+
+def test_documents_of_several_kinds_get_their_own_type(tmp_path):
+    b = backend(
+        correspondent="CESU",
+        document_type="Document administratif",
+        types={"payslip": "Fiche de paie"},
+    )
+    mod = FakeModule(
+        [
+            doc("p1", dt.date(2026, 11, 30), type="payslip"),
+            doc("n1", dt.date(2026, 11, 30), type="notice"),
+        ]
+    )
+    code, client, _ = run([b], {"telecom": mod}, tmp_path)
+    assert code == 0
+    types = client.by_name("/api/document_types/")
+    assert len(client.uploads) == 2
+    assert {dict(f)["document_type"] for _, _, f in client.uploads} == {
+        types["Fiche de paie"]["id"],
+        types["Document administratif"]["id"],
+    }

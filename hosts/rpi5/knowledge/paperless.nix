@@ -163,9 +163,9 @@ let
     '';
   };
 
-  # The last run's log of a portal fetcher, for the T3 task on beast that
-  # starts the unit (nsimon cannot read the system journal). Portal names and
-  # errors only. `<name>.log`; woob's is last.log.
+  # The last run's log of a portal fetcher, for agents checking a run (nsimon
+  # cannot read the system journal). Portal names and errors only.
+  # `<name>.log`; woob's is last.log.
   reportDir = "/var/lib/paperless-woob-report";
   woobReport = "${reportDir}/last.log";
   writeReport =
@@ -259,6 +259,41 @@ let
     amazon-orders
     ps.cryptography
   ]);
+
+  # ── Monthly portal fetchers ──
+  # Each runs once a month at 01:00 on its own day (one browser at a time,
+  # clear of the 03:00 backups). A failed run (OOM kill, site down, memory
+  # pressure at start) is retried once 75 min later; only the retry's failure
+  # leaves the unit failed, which is what systemd-failed-alert pages on.
+  monthlyFetchers = {
+    paperless-woob = 2;
+    paperless-ameli = 3;
+    paperless-amazon = 4;
+    paperless-cesu = 5;
+    paperless-navigo = 6;
+  };
+  # Memory pressure fails the start (then the retry) instead of skipping the
+  # month as ConditionMemoryPressure would.
+  pressureGate = pkgs.writeShellScript "paperless-fetch-pressure" ''
+    read -r _ _ avg60 _ < /proc/pressure/memory
+    avg60=''${avg60#avg60=}
+    if [ "''${avg60%%.*}" -ge 10 ]; then
+      echo "memory pressure ''${avg60}% (avg60): retrying later"
+      exit 1
+    fi
+  '';
+  fetchRetry = {
+    # Two starts in 4 h: the run and its retry; a third is refused (failed).
+    unitConfig = {
+      StartLimitIntervalSec = "4h";
+      StartLimitBurst = 2;
+    };
+    serviceConfig = {
+      Restart = "on-failure";
+      RestartSec = "75min";
+      ExecStartPre = "${pressureGate}";
+    };
+  };
 in
 {
   disabledModules = [ "services/misc/paperless.nix" ];
@@ -371,6 +406,7 @@ in
   };
 
   systemd.services = lib.mkMerge [
+    (lib.mapAttrs (_: _: fetchRetry) monthlyFetchers)
     (lib.genAttrs stackUnits (_: {
       serviceConfig = {
         # PAPERLESS_IGNORE_DATES (dates of birth) lives in agenix, not here.
@@ -500,10 +536,9 @@ in
       # ── Portal bills via woob (one backend per portal, see woob_bills.py) ──
       # Backends live in agenix paperless-woob; their logins are read at each
       # run from the Vaultwarden Agents org (vault-agent's bot). With no backend
-      # it is a no-op. A portal asking for a code fails the unit (alert) and is
-      # retried the next day; the cookies and 2FA trust persist in the state dir.
-      # No timer: a daily T3 scheduled task on beast starts it (nsimon may, see
-      # agent-access.nix) and reads the run's log from woobReport.
+      # it is a no-op. A portal asking for a code fails the run; the cookies and
+      # 2FA trust persist in the state dir. Monthly timer (monthlyFetchers); the
+      # run's log is in woobReport.
       paperless-woob = {
         description = "Fetch portal bills with woob into Paperless";
         after = [
@@ -512,7 +547,6 @@ in
           "vaultwarden-proxy.socket"
         ];
         wants = [ "network-online.target" ];
-        unitConfig.ConditionMemoryPressure = "10%/1min";
         environment = apiEnv // {
           PAPERLESS_WOOB_FILE = config.age.secrets.paperless-woob.path;
           PAPERLESS_WOOB_MODULES = woobModules;
@@ -541,7 +575,7 @@ in
       # ── Ameli statements via ameli-cli (see ameli_sync.py) ──
       # Unattended once the Chromium profile in the state dir is a trusted
       # device (first login by hand: emailed code + "trust this device", ~6
-      # months). Started by the T3 task on beast, like paperless-woob.
+      # months). Monthly timer, like paperless-woob.
       paperless-ameli = {
         description = "Fetch Ameli statements with ameli-cli into Paperless";
         after = [
@@ -550,7 +584,6 @@ in
           "vaultwarden-proxy.socket"
         ];
         wants = [ "network-online.target" ];
-        unitConfig.ConditionMemoryPressure = "10%/1min";
         path = [ pkgs.chromium ]; # ameli-cli looks it up as `chromium`
         environment = apiEnv // {
           PAPERLESS_PASSWORD_FILE = "%d/paperless";
@@ -587,8 +620,8 @@ in
 
       # ── Amazon invoice PDFs via amazon-orders (see amazon_bills.py) ──
       # Login and authenticator key from the vault item; the session cookies
-      # persist in the state dir. Started by the T3 task on beast, like
-      # paperless-woob. Runs import every year until one has succeeded.
+      # persist in the state dir. Monthly timer, like paperless-woob. Runs
+      # import every year until one has succeeded.
       paperless-amazon = {
         description = "Fetch Amazon invoices with amazon-orders into Paperless";
         after = [
@@ -597,7 +630,6 @@ in
           "vaultwarden-proxy.socket"
         ];
         wants = [ "network-online.target" ];
-        unitConfig.ConditionMemoryPressure = "10%/1min";
         environment = apiEnv // {
           PAPERLESS_PASSWORD_FILE = "%d/paperless";
           PAPERLESS_AMAZON_STATE_DIR = "/var/lib/paperless-amazon";
@@ -626,6 +658,96 @@ in
           ExecStartPost = "+${pkgs.systemd}/bin/systemctl start --no-block paperless-drain.service";
           TimeoutStartSec = "1h";
           ExecStopPost = "+${writeReport "${reportDir}/amazon.log"}";
+        };
+      };
+
+      # ── CESU payslips, direct debits, tax certificates (see cesu_bills.py) ──
+      # woob's cesu module behind CESU's login.urssaf.fr login: vault login +
+      # the code CESU mails (Proton, read by mail_otp) at each run.
+      paperless-cesu = {
+        description = "Fetch CESU documents into Paperless";
+        after = [
+          "paperless-proxy.socket"
+          "network-online.target"
+          "vaultwarden-proxy.socket"
+          "hydroxide.service"
+        ];
+        wants = [ "network-online.target" ];
+        environment = apiEnv // {
+          PAPERLESS_PASSWORD_FILE = "%d/paperless";
+          PAPERLESS_CESU_STATE_DIR = "/var/lib/paperless-cesu";
+          PAPERLESS_WOOB_MODULES = woobModules;
+          CESU_VAULT_ITEM = "Urssaf - Employeur";
+          CESU_CORRESPONDENT = "CESU";
+          CESU_DOCUMENT_TYPE = "Document administratif";
+          CESU_PAYSLIP_TYPE = "Fiche de paie";
+          PROTON_PASS_FILE = "%d/proton";
+          VAULT_URL = "http://127.0.0.1:8222/vaultwarden";
+          VAULT_AGENT_EMAIL = "${username}+agents@pm.me";
+          VAULT_AGENT_PASSWORD_FILE = "%d/vault";
+          PYTHONPATH = "${pkgs.nicos-scripts}/${pkgs.python3.sitePackages}";
+          HOME = "/var/lib/paperless-cesu";
+        };
+        serviceConfig = {
+          Type = "oneshot";
+          DynamicUser = true;
+          LoadCredential = [
+            "paperless:${apiEnv.PAPERLESS_PASSWORD_FILE}"
+            "vault:${config.age.secrets.vaultwarden-agent-password.path}"
+            "proton:${config.age.secrets.protonmail-bridge-password.path}"
+          ];
+          StateDirectory = "paperless-cesu";
+          StateDirectoryMode = "0700";
+          ExecStart = "${woobPython}/bin/python -m nicos_scripts.paperless.cesu_bills";
+          ExecStartPost = "+${pkgs.systemd}/bin/systemctl start --no-block paperless-drain.service";
+          TimeoutStartSec = "30min";
+          ExecStopPost = "+${writeReport "${reportDir}/cesu.log"}";
+        };
+      };
+
+      # ── Navigo attestations and Liberté+ invoices (see navigo_bills.py) ──
+      # Chromium on a virtual X display (Cloudflare blocks headless), driven
+      # over DevTools. Its profile in the state dir is a trusted device for
+      # ~6 months; then IDFM mails a code (Gmail, read by mail_otp).
+      paperless-navigo = {
+        description = "Fetch Navigo attestations and invoices into Paperless";
+        after = [
+          "paperless-proxy.socket"
+          "network-online.target"
+          "vaultwarden-proxy.socket"
+        ];
+        wants = [ "network-online.target" ];
+        environment = apiEnv // {
+          PAPERLESS_PASSWORD_FILE = "%d/paperless";
+          PAPERLESS_NAVIGO_STATE_DIR = "/var/lib/paperless-navigo";
+          NAVIGO_BROWSER = "${pkgs.xvfb-run}/bin/xvfb-run -a -s '-screen 0 1366x900x24' ${pkgs.chromium}/bin/chromium";
+          NAVIGO_VAULT_ITEM = "IDF Mobilie / Navigo";
+          NAVIGO_CORRESPONDENT = "Île-de-France Mobilités";
+          NAVIGO_ATTESTATION_TYPE = "Document administratif";
+          NAVIGO_INVOICE_TYPE = "Facture";
+          GMAIL_USER = "hemeraude@gmail.com";
+          GMAIL_PASS_FILE = "%d/gmail";
+          VAULT_URL = "http://127.0.0.1:8222/vaultwarden";
+          VAULT_AGENT_EMAIL = "${username}+agents@pm.me";
+          VAULT_AGENT_PASSWORD_FILE = "%d/vault";
+          HOME = "/var/lib/paperless-navigo";
+        };
+        serviceConfig = {
+          Type = "oneshot";
+          # Chromium keeps its sandbox: no root.
+          DynamicUser = true;
+          LoadCredential = [
+            "paperless:${apiEnv.PAPERLESS_PASSWORD_FILE}"
+            "vault:${config.age.secrets.vaultwarden-agent-password.path}"
+            "gmail:${config.age.secrets.gmail-app-password.path}"
+          ];
+          StateDirectory = "paperless-navigo";
+          StateDirectoryMode = "0700";
+          ExecStart = "${pkgs.nicos-scripts}/bin/paperless-navigo";
+          ExecStartPost = "+${pkgs.systemd}/bin/systemctl start --no-block paperless-drain.service";
+          # A first login waits up to 5 min for IDFM's code.
+          TimeoutStartSec = "30min";
+          ExecStopPost = "+${writeReport "${reportDir}/navigo.log"}";
         };
       };
 
@@ -662,37 +784,47 @@ in
     }
   ];
 
-  systemd.timers = {
-    paperless-drain = {
-      description = "Fetch Paperless mail and drain its queue";
+  systemd.timers =
+    lib.mapAttrs (name: day: {
+      description = "Monthly run of ${name}";
       wantedBy = [ "timers.target" ];
       timerConfig = {
-        OnBootSec = "10min";
-        # Bills can wait; each run starts Django once for the mail fetch.
-        OnUnitActiveSec = "30min";
+        OnCalendar = "*-*-${lib.fixedWidthNumber 2 day} 01:00:00";
+        # A Pi down that night runs it at boot (ExecStartPre still checks memory).
         Persistent = true;
       };
-    };
-    paperless-inbox-watch = {
-      description = "Poll the Nextcloud inbox";
-      wantedBy = [ "timers.target" ];
-      timerConfig = {
-        OnBootSec = "3min";
-        OnUnitActiveSec = "2min";
-        Persistent = true;
+    }) monthlyFetchers
+    // {
+      paperless-drain = {
+        description = "Fetch Paperless mail and drain its queue";
+        wantedBy = [ "timers.target" ];
+        timerConfig = {
+          OnBootSec = "10min";
+          # Bills can wait; each run starts Django once for the mail fetch.
+          OnUnitActiveSec = "30min";
+          Persistent = true;
+        };
+      };
+      paperless-inbox-watch = {
+        description = "Poll the Nextcloud inbox";
+        wantedBy = [ "timers.target" ];
+        timerConfig = {
+          OnBootSec = "3min";
+          OnUnitActiveSec = "2min";
+          Persistent = true;
+        };
+      };
+      paperless-proton-poll = {
+        description = "Poll Proton for mail labelled documents";
+        wantedBy = [ "timers.target" ];
+        timerConfig = {
+          OnBootSec = "4min";
+          # Each run peaks at ~277 MiB and keeps hydroxide awake.
+          OnUnitActiveSec = "30min";
+          Persistent = true;
+        };
       };
     };
-    paperless-proton-poll = {
-      description = "Poll Proton for mail labelled documents";
-      wantedBy = [ "timers.target" ];
-      timerConfig = {
-        OnBootSec = "4min";
-        # Each run peaks at ~277 MiB and keeps hydroxide awake.
-        OnUnitActiveSec = "30min";
-        Persistent = true;
-      };
-    };
-  };
 
   # nextcloud reads the originals through the group bit; nothing writes there
   # but paperless.
@@ -709,7 +841,7 @@ in
       group = "paperless";
       mode = "0750";
     };
-    # The last woob run's log, read by nsimon (the T3 task on beast).
+    # The fetchers' last-run logs, read by nsimon.
     "${reportDir}".d = {
       user = username;
       group = "users";

@@ -45,7 +45,9 @@ let
       "paperless-woob.service"
       "paperless-ameli.service"
       "paperless-amazon.service"
-    ] # paperless.nix: started by a T3 task on beast
+      "paperless-cesu.service"
+      "paperless-navigo.service"
+    ] # paperless.nix: monthly timers; nsimon may start a run by hand
     ++ lib.concatMap (n: [
       "${n}-proxy.service"
       "${n}-proxy.socket"
