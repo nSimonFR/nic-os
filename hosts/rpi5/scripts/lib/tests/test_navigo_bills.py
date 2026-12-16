@@ -85,7 +85,8 @@ def test_a_hung_request_is_asked_twice_then_given_up():
     tab = FakeTab(fetches=[answer(0), answer(200, b"%PDF-ok")])
     assert nv.pdf_of(tab, "u") == b"%PDF-ok"
     tab = FakeTab(fetches=[answer(0), answer(0)])
-    assert nv.pdf_of(tab, "u") is None
+    with pytest.raises(nv.NavigoError, match="no answer"):
+        nv.pdf_of(tab, "u")
 
 
 def test_invoice_dates_from_the_row_or_the_link():
@@ -110,6 +111,8 @@ def test_contracts_and_their_documents():
     }
     rows = [
         [f"{CARD}/uploads/documents/explication.pdf", "help"],
+        [f"{CARD}/222/contrat_ppay.pdf", "contrat"],
+        [f"{CARD}/facturation/222/9877/pdf", "Facture du 03/11/2026"],
         [f"{CARD}/facturation/222", "history"],
         [f"{CARD}/facturation/222/telecharger/9876.pdf", "Facture du 03/12/2026"],
     ]
@@ -120,12 +123,11 @@ def test_contracts_and_their_documents():
         ("222", False, True),
     ]
     assert [d.id for d in site.iter_documents(contracts[0])] == ["attestation-2026-11"]
-    (inv,) = site.iter_documents(contracts[1])
-    assert (inv.id, inv.date, inv.type) == (
-        "invoice-9876.pdf",
-        dt.date(2026, 12, 3),
-        "bill",
-    )
+    invs = list(site.iter_documents(contracts[1]))
+    assert [(d.id, d.date, d.type) for d in invs] == [
+        ("invoice-facturation/222/9877/pdf", dt.date(2026, 11, 3), "bill"),
+        ("invoice-facturation/222/telecharger/9876.pdf", dt.date(2026, 12, 3), "bill"),
+    ]
 
 
 def test_invoices_get_the_invoice_type():
