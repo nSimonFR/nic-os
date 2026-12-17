@@ -4,7 +4,8 @@
 #   - the press comes from Nico or Alfie (user id) in that group (chat id): HA lets any
 #     member of an allowed chat press a button, so the user check is ours;
 #   - the button carries the ring it was posted for, and that ring is still the latest;
-#   - the ring is under 60 s old (Intratone opens inside the ring's call, which ends soon after);
+#   - the ring is under 30 s old (Intratone opens inside the ring's call, which has ended
+#     after 11 to 35 s in practice: a later tap gets 404 from Intratone);
 #   - that ring was not approved before (input_datetime.doorbell_approved_ring).
 # HA's telegram_bot entry is broadcast (send-only): the tap reaches Hermes, whose door plugin
 # relays it as a telegram_callback event (plugins/door). The group must still be an allowed chat
@@ -46,12 +47,12 @@
         chat_id: -1003356011841
         message: >-
           <b>HA:</b> 🔔 Someone rang ({{ trigger.to_state.attributes.door_name }}).
-          The button works for 60 s, once.
+          Tap within ~10 s: the call ends quickly. The button works once.
         inline_keyboard:
           - "Open the door:/door_open {{ ring }}"
       response_variable: sent
-    - delay: "00:01:00"
-    # Cosmetic: the 60 s limit is enforced when the button is pressed.
+    - delay: "00:00:30"
+    # Cosmetic: the 30 s limit is enforced when the button is pressed.
     - action: telegram_bot.edit_replymarkup
       data:
         chat_id: -1003356011841
@@ -71,7 +72,7 @@
       event_data:
         command: /door_open
   variables:
-    expiry_s: 60
+    expiry_s: 30
     chat: "{{ trigger.event.data.chat_id | int(0) }}"
     user: "{{ trigger.event.data.user_id | int(0) }}"
     ring: "{{ (trigger.event.data.args | default([0], true) | first) | int(0) }}"
