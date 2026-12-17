@@ -275,6 +275,7 @@ let
     paperless-cesu = 5;
     paperless-navigo = 6;
     paperless-primeo = 7;
+    paperless-kereis = 8;
   };
   # Memory pressure fails the start (then the retry) instead of skipping the
   # month as ConditionMemoryPressure would.
@@ -703,6 +704,41 @@ in
           ExecStartPost = "+${pkgs.systemd}/bin/systemctl start --no-block paperless-drain.service";
           TimeoutStartSec = "25min";
           ExecStopPost = "+${writeReport "${reportDir}/primeo.log"}";
+        };
+      };
+
+      # ── Kereis (Cardif) loan-insurance letters (see kereis_bills.py) ──
+      # Plain HTTP: vault login + the authenticator code from the item's TOTP key.
+      paperless-kereis = {
+        description = "Fetch Kereis Cardif letters into Paperless";
+        after = [
+          "paperless-proxy.socket"
+          "network-online.target"
+          "vaultwarden-proxy.socket"
+        ];
+        wants = [ "network-online.target" ];
+        environment = apiEnv // {
+          PAPERLESS_PASSWORD_FILE = "%d/paperless";
+          PAPERLESS_KEREIS_STATE_DIR = "/var/lib/paperless-kereis";
+          KEREIS_VAULT_ITEM = "Cardif";
+          KEREIS_DOCUMENT_TYPE = "Assurance emprunteur";
+          VAULT_URL = "http://127.0.0.1:8222/vaultwarden";
+          VAULT_AGENT_EMAIL = "${username}+agents@pm.me";
+          VAULT_AGENT_PASSWORD_FILE = "%d/vault";
+        };
+        serviceConfig = {
+          Type = "oneshot";
+          DynamicUser = true;
+          LoadCredential = [
+            "paperless:${apiEnv.PAPERLESS_PASSWORD_FILE}"
+            "vault:${config.age.secrets.vaultwarden-agent-password.path}"
+          ];
+          StateDirectory = "paperless-kereis";
+          StateDirectoryMode = "0700";
+          ExecStart = "${pkgs.nicos-scripts}/bin/paperless-kereis";
+          ExecStartPost = "+${pkgs.systemd}/bin/systemctl start --no-block paperless-drain.service";
+          TimeoutStartSec = "25min";
+          ExecStopPost = "+${writeReport "${reportDir}/kereis.log"}";
         };
       };
 
