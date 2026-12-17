@@ -89,6 +89,7 @@ paperless-cesu = "nicos_scripts.paperless.cesu_bills:main"
 paperless-navigo = "nicos_scripts.paperless.navigo_bills:main"
 # Started by the Sumeria token file changing (tailnet-mitm capture).
 paperless-sumeria = "nicos_scripts.paperless.sumeria_bills:main"
+paperless-primeo = "nicos_scripts.paperless.primeo_bills:main"
 # Model bench, re-typing and quality audit of the archive (run by hand or monthly).
 paperless-ai = "nicos_scripts.paperless.ai:main"
 # hermes-*: Hermes cron jobs that used to drive an LLM to reach a deterministic

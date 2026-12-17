@@ -274,6 +274,7 @@ let
     paperless-amazon = 4;
     paperless-cesu = 5;
     paperless-navigo = 6;
+    paperless-primeo = 7;
   };
   # Memory pressure fails the start (then the retry) instead of skipping the
   # month as ConditionMemoryPressure would.
@@ -665,6 +666,43 @@ in
           ExecStartPost = "+${pkgs.systemd}/bin/systemctl start --no-block paperless-drain.service";
           TimeoutStartSec = "25min";
           ExecStopPost = "+${writeReport "${reportDir}/amazon.log"}";
+        };
+      };
+
+      # ── Primeo Énergie bills (see primeo_bills.py) ──
+      # Plain HTTP: vault login → JWT → document list and PDFs.
+      paperless-primeo = {
+        description = "Fetch Primeo Énergie bills into Paperless";
+        after = [
+          "paperless-proxy.socket"
+          "network-online.target"
+          "vaultwarden-proxy.socket"
+        ];
+        wants = [ "network-online.target" ];
+        environment = apiEnv // {
+          PAPERLESS_PASSWORD_FILE = "%d/paperless";
+          PAPERLESS_PRIMEO_STATE_DIR = "/var/lib/paperless-primeo";
+          PRIMEO_VAULT_ITEM = "Primeo Energie";
+          PRIMEO_DOCUMENT_TYPE = "Facture";
+          PRIMEO_CONTRACT_TYPE = "Contrat";
+          PRIMEO_MANDATE_TYPE = "Document administratif";
+          VAULT_URL = "http://127.0.0.1:8222/vaultwarden";
+          VAULT_AGENT_EMAIL = "${username}+agents@pm.me";
+          VAULT_AGENT_PASSWORD_FILE = "%d/vault";
+        };
+        serviceConfig = {
+          Type = "oneshot";
+          DynamicUser = true;
+          LoadCredential = [
+            "paperless:${apiEnv.PAPERLESS_PASSWORD_FILE}"
+            "vault:${config.age.secrets.vaultwarden-agent-password.path}"
+          ];
+          StateDirectory = "paperless-primeo";
+          StateDirectoryMode = "0700";
+          ExecStart = "${pkgs.nicos-scripts}/bin/paperless-primeo";
+          ExecStartPost = "+${pkgs.systemd}/bin/systemctl start --no-block paperless-drain.service";
+          TimeoutStartSec = "25min";
+          ExecStopPost = "+${writeReport "${reportDir}/primeo.log"}";
         };
       };
 
