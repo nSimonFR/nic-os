@@ -89,7 +89,7 @@
     ]
     ++ lib.optionals devSetup [
       # Dev tools (heavy packages, only on dev machines)
-      awscli
+      awscli2
       (google-cloud-sdk.withExtraComponents [ google-cloud-sdk.components.gke-gcloud-auth-plugin ])
       gource
       postgresql
