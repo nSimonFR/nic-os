@@ -21,6 +21,23 @@ Later `home.nix` changes, from rpi5 or the Mac:
 ssh steamdeck home-manager switch --flake github:nSimonFR/nic-os#deck@steamdeck
 ```
 
+## Decky Loader
+
+Installed by hand with Decky's official installer (root unit `plugin_loader`, files in
+`~/homebrew`): it needs the `deck` password, so it stays out of Home Manager. Re-run it if
+a SteamOS update removes the unit:
+
+```sh
+curl -L https://github.com/SteamDeckHomebrew/decky-installer/releases/latest/download/install_release.sh | sh
+```
+
+A Steam client update can break the installed Decky: its menu disappears while
+`plugin_loader` keeps running. Decky usually ships a fixed release within days, so
+`decky-update` (hourly, on AC, never during a game) installs each new stable release. It
+asks Decky's own root backend (`localhost:1337`) to update and restart itself, so it
+needs no sudo. Check whether the menu is loaded with `typeof window.DeckyPluginLoader` in
+Steam's `SharedJSContext` (CEF debugger on `localhost:8080`).
+
 ## Secrets
 
 `beszel-agent.nix` decrypts `shared/beszel-agent-steamdeck.env.age` with the deck
