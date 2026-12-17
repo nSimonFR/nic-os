@@ -7,6 +7,7 @@
     ../../shared/kdeconnect-home.nix
     ./auto-update.nix
     ./beszel-agent.nix
+    ./decky-update.nix
     ./flatpak.nix
     ./moonlight.nix
     ./ge-proton-update.nix
