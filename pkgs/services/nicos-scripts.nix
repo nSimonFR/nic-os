@@ -74,6 +74,7 @@ python3Packages.buildPythonPackage {
     "nicos_scripts.paperless.sumeria_bills"
     "nicos_scripts.paperless.primeo_bills"
     "nicos_scripts.paperless.kereis_bills"
+    "nicos_scripts.paperless.sfr_bills"
     "nicos_scripts.paperless.mail_otp"
     "nicos_scripts.hermes.calendar_digest"
     "nicos_scripts.hermes.zen_watch"
