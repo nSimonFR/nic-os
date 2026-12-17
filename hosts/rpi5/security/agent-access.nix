@@ -50,6 +50,7 @@ let
       "paperless-sumeria.service"
       "paperless-primeo.service"
       "paperless-kereis.service"
+      "paperless-sfr.service"
     ] # paperless.nix: monthly timers; nsimon may start a run by hand
     ++ lib.concatMap (n: [
       "${n}-proxy.service"

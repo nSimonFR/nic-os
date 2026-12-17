@@ -276,6 +276,7 @@ let
     paperless-navigo = 6;
     paperless-primeo = 7;
     paperless-kereis = 8;
+    paperless-sfr = 9;
   };
   # Memory pressure fails the start (then the retry) instead of skipping the
   # month as ConditionMemoryPressure would.
@@ -739,6 +740,45 @@ in
           ExecStartPost = "+${pkgs.systemd}/bin/systemctl start --no-block paperless-drain.service";
           TimeoutStartSec = "25min";
           ExecStopPost = "+${writeReport "${reportDir}/kereis.log"}";
+        };
+      };
+
+      # ── RED by SFR box bills (see sfr_bills.py) ──
+      # Real Chromium on a virtual display (F5 bot defence on the login); the
+      # profile keeps "Rester connecté" between monthly runs.
+      paperless-sfr = {
+        description = "Fetch RED by SFR bills into Paperless";
+        after = [
+          "paperless-proxy.socket"
+          "network-online.target"
+          "vaultwarden-proxy.socket"
+        ];
+        wants = [ "network-online.target" ];
+        environment = apiEnv // {
+          PAPERLESS_PASSWORD_FILE = "%d/paperless";
+          PAPERLESS_SFR_STATE_DIR = "/var/lib/paperless-sfr";
+          SFR_VAULT_ITEM = "SFR Red";
+          SFR_DOCUMENT_TYPE = "Facture télécom";
+          SFR_BROWSER = "${pkgs.xvfb-run}/bin/xvfb-run -a -s '-screen 0 1366x900x24' ${pkgs.chromium}/bin/chromium --lang=fr-FR";
+          VAULT_URL = "http://127.0.0.1:8222/vaultwarden";
+          VAULT_AGENT_EMAIL = "${username}+agents@pm.me";
+          VAULT_AGENT_PASSWORD_FILE = "%d/vault";
+          HOME = "/var/lib/paperless-sfr";
+        };
+        serviceConfig = {
+          Type = "oneshot";
+          # Chromium keeps its sandbox: no root.
+          DynamicUser = true;
+          LoadCredential = [
+            "paperless:${apiEnv.PAPERLESS_PASSWORD_FILE}"
+            "vault:${config.age.secrets.vaultwarden-agent-password.path}"
+          ];
+          StateDirectory = "paperless-sfr";
+          StateDirectoryMode = "0700";
+          ExecStart = "${pkgs.nicos-scripts}/bin/paperless-sfr";
+          ExecStartPost = "+${pkgs.systemd}/bin/systemctl start --no-block paperless-drain.service";
+          TimeoutStartSec = "25min";
+          ExecStopPost = "+${writeReport "${reportDir}/sfr.log"}";
         };
       };
 
