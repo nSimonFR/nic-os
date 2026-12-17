@@ -91,6 +91,10 @@ def is_doc(ct, fn, disp, size):
     return False
 
 
+def is_pdf_named(ct, fn):
+    return (ct or "").lower() in DOC_CT or (fn or "").lower().endswith(".pdf")
+
+
 def safe(fn):
     """Filename for the drop-zone. Basename + a strict allowlist, because this name
     comes from an email attachment header — i.e. from anyone who can mail you."""
@@ -140,6 +144,8 @@ def attachments(msg):
             continue
         if not is_doc(ct, fn, disp, len(payload)):
             continue
+        if is_pdf_named(ct, fn) and b"%PDF" not in payload[:1024]:
+            continue  # e.g. an HTML page named .pdf: Paperless rejects it on every wake
         out.append((ct, fn, disp, payload))
     return out
 
