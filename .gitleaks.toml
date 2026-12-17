@@ -22,3 +22,8 @@ regexes = ['''pk_live_Y2xlcmsudDMuY29kZXMk''', '''hzxSgY2cH10sDU2r''']
 description = "Agent Vault placeholders (__name__): swapped for the real key by the broker"
 regexTarget = "secret"
 regexes = ['''^__[a-z0-9_]+__$''']
+
+[[allowlists]]
+description = "RFC 6238 TOTP test key (base32 of the RFC's ASCII \"12345678901234567890\"), used by the Kereis TOTP test"
+regexTarget = "secret"
+regexes = ['''^(GEZDGNBVGY3TQOJQ)+$''']
