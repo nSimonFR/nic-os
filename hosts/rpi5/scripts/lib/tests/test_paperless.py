@@ -3,6 +3,7 @@ label poller that feeds the consume folder."""
 
 import base64
 import email
+import email.message
 
 import pytest
 
@@ -241,6 +242,14 @@ def test_the_all_mail_folder_is_found_by_its_special_use_flag():
 )
 def test_only_document_like_attachments_are_taken(ct, fn, disp, size, expected):
     assert proton_poll.is_doc(ct, fn, disp, size) is expected
+
+
+def test_a_fake_pdf_attachment_is_skipped():
+    msg = email.message.EmailMessage()
+    msg.set_content("body")
+    msg.add_attachment(b"<html>x</html>", "application", "pdf", filename="PJ.pdf")
+    msg.add_attachment(b"%PDF-1.7 x", "application", "pdf", filename="bill.pdf")
+    assert [a[1] for a in proton_poll.attachments(msg)] == ["bill.pdf"]
 
 
 @pytest.mark.parametrize(
