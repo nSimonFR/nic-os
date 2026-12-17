@@ -49,6 +49,7 @@ PORTALS = {
     # A Proton rule archives these: they are only in All Mail.
     "cesu": Portal("secure.urssaf.fr", mailbox='"All Mail"'),
     "idfm": Portal("iledefrance-mobilites.fr", account="gmail"),
+    "generali": Portal("generali.fr", mailbox='"All Mail"'),
 }
 LAST = 20  # newest messages looked at per poll
 

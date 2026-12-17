@@ -278,6 +278,11 @@ let
     paperless-kereis = 8;
     paperless-sfr = 9;
   };
+  # Same, every three months (January, April, July, October): Generali posts a
+  # few letters a year and each login also texts a code to the phone.
+  quarterlyFetchers = {
+    paperless-generali = 10;
+  };
   # Memory pressure fails the start (then the retry) instead of skipping the
   # month as ConditionMemoryPressure would.
   pressureGate = pkgs.writeShellScript "paperless-fetch-pressure" ''
@@ -413,7 +418,7 @@ in
   };
 
   systemd.services = lib.mkMerge [
-    (lib.mapAttrs (_: _: fetchRetry) monthlyFetchers)
+    (lib.mapAttrs (_: _: fetchRetry) (monthlyFetchers // quarterlyFetchers))
     (lib.genAttrs stackUnits (_: {
       serviceConfig = {
         # PAPERLESS_IGNORE_DATES (dates of birth) lives in agenix, not here.
@@ -782,6 +787,48 @@ in
         };
       };
 
+      # ── Generali Patrimoine life-insurance letters (see generali_bills.py) ──
+      # Chromium on a virtual display (FriendlyCaptcha on the login, solved by
+      # the page); the login code is re-sent by mail and read from Proton.
+      paperless-generali = {
+        description = "Fetch Generali life-insurance letters into Paperless";
+        after = [
+          "paperless-proxy.socket"
+          "network-online.target"
+          "vaultwarden-proxy.socket"
+          "hydroxide.service"
+        ];
+        wants = [ "network-online.target" ];
+        environment = apiEnv // {
+          PAPERLESS_PASSWORD_FILE = "%d/paperless";
+          PAPERLESS_GENERALI_STATE_DIR = "/var/lib/paperless-generali";
+          GENERALI_VAULT_ITEM = "Generali / e-vie";
+          GENERALI_DOCUMENT_TYPE = "Assurance vie";
+          GENERALI_BROWSER = "${pkgs.xvfb-run}/bin/xvfb-run -a -s '-screen 0 1366x900x24' ${pkgs.chromium}/bin/chromium --lang=fr-FR";
+          PROTON_PASS_FILE = "%d/proton";
+          VAULT_URL = "http://127.0.0.1:8222/vaultwarden";
+          VAULT_AGENT_EMAIL = "${username}+agents@pm.me";
+          VAULT_AGENT_PASSWORD_FILE = "%d/vault";
+          HOME = "/var/lib/paperless-generali";
+        };
+        serviceConfig = {
+          Type = "oneshot";
+          # Chromium keeps its sandbox: no root.
+          DynamicUser = true;
+          LoadCredential = [
+            "paperless:${apiEnv.PAPERLESS_PASSWORD_FILE}"
+            "vault:${config.age.secrets.vaultwarden-agent-password.path}"
+            "proton:${config.age.secrets.protonmail-bridge-password.path}"
+          ];
+          StateDirectory = "paperless-generali";
+          StateDirectoryMode = "0700";
+          ExecStart = "${pkgs.nicos-scripts}/bin/paperless-generali";
+          ExecStartPost = "+${pkgs.systemd}/bin/systemctl start --no-block paperless-drain.service";
+          TimeoutStartSec = "25min";
+          ExecStopPost = "+${writeReport "${reportDir}/generali.log"}";
+        };
+      };
+
       # ── CESU payslips, direct debits, tax certificates (see cesu_bills.py) ──
       # woob's cesu module behind CESU's login.urssaf.fr login: vault login +
       # the code CESU mails (Proton, read by mail_otp) at each run.
@@ -946,6 +993,13 @@ in
         OnCalendar = "*-*-${lib.fixedWidthNumber 2 day} 01:00:00";
       };
     }) monthlyFetchers
+    // lib.mapAttrs (name: day: {
+      description = "Quarterly run of ${name}";
+      wantedBy = [ "timers.target" ];
+      timerConfig = {
+        OnCalendar = "*-01,04,07,10-${lib.fixedWidthNumber 2 day} 01:00:00";
+      };
+    }) quarterlyFetchers
     // {
       paperless-drain = {
         description = "Fetch Paperless mail and drain its queue";
