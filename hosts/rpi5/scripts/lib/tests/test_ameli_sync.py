@@ -30,7 +30,7 @@ def downloads(tmp_path, *months):
 def runner(calls, rc=0):
     def run(cmd, env):
         calls.append((cmd, env))
-        return SimpleNamespace(returncode=rc)
+        return SimpleNamespace(wait=lambda: rc)
 
     return run
 
@@ -40,7 +40,7 @@ def creds(_env):
 
 
 def main(e, run, client):
-    return ameli_sync.main(e, run, client, creds=creds)
+    return ameli_sync.main(e, run, client, creds=creds, driver=lambda p, e: None)
 
 
 def test_uploads_each_statement_once(tmp_path, capsys):
@@ -94,3 +94,34 @@ def test_config_reads_secrets_from_the_child_env(tmp_path):
 def test_statement_dates():
     s = ameli_sync.Statement(path=None, date=dt.date(2026, 3, 1))
     assert (s.id, s.label) == ("2026-03", "Relevé mensuel 2026-03")
+
+
+class FakeTab:
+    def __init__(self, steps):
+        self.steps, self.sent = list(steps), []
+
+    def js(self, expr):
+        if expr == ameli_sync.STEP:
+            return self.steps.pop(0)
+        self.sent.append(expr)
+
+
+def test_drive_code_asks_reads_and_sends_the_code_once():
+    tab = FakeTab(["", "ask", "ask", "code"])
+    proc = SimpleNamespace(poll=lambda: None)
+    reads = []
+
+    def read(portal, since, env):
+        reads.append(portal)
+        return "123456"
+
+    ameli_sync.drive_code(proc, {}, tab, read, sleep=lambda s: None)
+    assert tab.sent[0] == ameli_sync.ASK and len(tab.sent) == 2
+    assert '"123456"' in tab.sent[1] and "enrolerDevice" in tab.sent[1]
+    assert reads == ["ameli"]
+
+
+def test_drive_code_stops_when_ameli_cli_is_done():
+    tab = FakeTab([])
+    ameli_sync.drive_code(SimpleNamespace(poll=lambda: 0), {}, tab, None)
+    assert tab.sent == []
