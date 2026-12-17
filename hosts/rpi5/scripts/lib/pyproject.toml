@@ -92,6 +92,7 @@ paperless-sumeria = "nicos_scripts.paperless.sumeria_bills:main"
 paperless-primeo = "nicos_scripts.paperless.primeo_bills:main"
 paperless-kereis = "nicos_scripts.paperless.kereis_bills:main"
 paperless-sfr = "nicos_scripts.paperless.sfr_bills:main"
+paperless-generali = "nicos_scripts.paperless.generali_bills:main"
 # Model bench, re-typing and quality audit of the archive (run by hand or monthly).
 paperless-ai = "nicos_scripts.paperless.ai:main"
 # hermes-*: Hermes cron jobs that used to drive an LLM to reach a deterministic
