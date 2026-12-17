@@ -142,6 +142,7 @@ let
     ps.woob
     ps.schwifty
     ps.cryptography
+    ps.websocket-client # ameli_sync drives ameli-cli's Chromium code step
   ]);
 
   # Root-only CLI: model bench, re-typing, quality audit (nicos_scripts/paperless/ai.py).
@@ -576,15 +577,16 @@ in
       };
 
       # ── Ameli statements via ameli-cli (see ameli_sync.py) ──
-      # Unattended once the Chromium profile in the state dir is a trusted
-      # device (first login by hand: emailed code + "trust this device", ~6
-      # months). Monthly timer, like paperless-woob.
+      # The Chromium profile in the state dir is a trusted device for ~6
+      # months; when Ameli mails a code, ameli_sync reads it from Proton and
+      # types it. Monthly timer, like paperless-woob.
       paperless-ameli = {
         description = "Fetch Ameli statements with ameli-cli into Paperless";
         after = [
           "paperless-proxy.socket"
           "network-online.target"
           "vaultwarden-proxy.socket"
+          "hydroxide.service"
         ];
         wants = [ "network-online.target" ];
         path = [ pkgs.chromium ]; # ameli-cli looks it up as `chromium`
@@ -597,6 +599,7 @@ in
           AMELI_DOCUMENT_TYPE = "Assurance maladie";
           # Older statements were imported by hand (2026-12-14).
           AMELI_SINCE = "2026-11-01";
+          PROTON_PASS_FILE = "%d/proton";
           VAULT_URL = "http://127.0.0.1:8222/vaultwarden";
           VAULT_AGENT_EMAIL = "${username}+agents@pm.me";
           VAULT_AGENT_PASSWORD_FILE = "%d/vault";
@@ -610,6 +613,7 @@ in
           LoadCredential = [
             "paperless:${apiEnv.PAPERLESS_PASSWORD_FILE}"
             "vault:${config.age.secrets.vaultwarden-agent-password.path}"
+            "proton:${config.age.secrets.protonmail-bridge-password.path}"
           ];
           StateDirectory = "paperless-ameli";
           StateDirectoryMode = "0700";

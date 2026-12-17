@@ -45,6 +45,7 @@ class Portal:
 
 PORTALS = {
     "impots": Portal("impots.gouv.fr"),
+    "ameli": Portal("assurance-maladie.fr"),
     # A Proton rule archives these: they are only in All Mail.
     "cesu": Portal("secure.urssaf.fr", mailbox='"All Mail"'),
     "idfm": Portal("iledefrance-mobilites.fr", account="gmail"),

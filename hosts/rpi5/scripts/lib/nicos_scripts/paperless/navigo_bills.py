@@ -58,15 +58,20 @@ class NavigoError(Exception):
 
 
 class Tab:
-    """The first page of a Chromium, over the DevTools websocket."""
+    """The first page of a Chromium (whose URL contains `match`), over the
+    DevTools websocket."""
 
-    def __init__(self, port, connect=None, tries=60):
+    def __init__(self, port, connect=None, tries=60, match=""):
         import websocket
 
         for _ in range(tries):
             try:
                 with urllib.request.urlopen(f"http://127.0.0.1:{port}/json") as r:
-                    pages = [t for t in json.load(r) if t["type"] == "page"]
+                    pages = [
+                        t
+                        for t in json.load(r)
+                        if t["type"] == "page" and match in t["url"]
+                    ]
                 if pages:
                     break
             except OSError:
