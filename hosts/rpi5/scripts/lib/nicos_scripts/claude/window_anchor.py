@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""claude-window-anchor — start acct1's 5h usage window at a fixed time of day.
+"""claude-window-anchor — start a Claude account's 5h usage window at a fixed time of day.
 
 A 5h window opens on the first request after the previous one expired, so left
 alone its phase is wherever the day's first message landed. Fired at each anchor
@@ -9,6 +9,11 @@ alone its phase is wherever the day's first message landed. Fired at each anchor
   * no open window      -> ping now, the window starts at the anchor;
   * a window still open -> sleep until it resets, then ping, so the next one
                            starts back to back instead of at the next message.
+
+With ANCHOR_READ_USAGE=0 the usage endpoint is not read (a `setup-token` login
+lacks the user:profile scope it needs): the ping goes out blind one slack after
+the anchor, so a window the previous ping opened has reset by then. A window the
+user's own messages opened earlier is not seen, and the ping then moves nothing.
 
 A ping whose time falls outside [DAY_START, DAY_END) is skipped: a window opened
 at night would still be open at the 07:00 anchor and push the whole day back.
@@ -23,6 +28,7 @@ Config via environment:
   ANCHOR_MODEL        ping model             (default sonnet)
   ANCHOR_DAY_START    earliest ping, HH:MM   (default 07:00)
   ANCHOR_DAY_END      latest ping, HH:MM     (default 20:00)
+  ANCHOR_READ_USAGE   "0" to skip the usage read and ping blind (default "1")
   ANCHOR_SLACK        seconds after a reset before pinging (default 60)
   ANCHOR_DRY_RUN      "0" to actually ping   (default dry run)
 """
@@ -61,6 +67,7 @@ class Config:
     day_start: dtime = dtime(7, 0)
     day_end: dtime = dtime(20, 0)
     slack: int = 60
+    read_usage: bool = True
     dry_run: bool = True
 
     @classmethod
@@ -74,6 +81,7 @@ class Config:
             day_start=_hhmm(env_str("ANCHOR_DAY_START", "", env), d.day_start),
             day_end=_hhmm(env_str("ANCHOR_DAY_END", "", env), d.day_end),
             slack=env_int("ANCHOR_SLACK", d.slack, env),
+            read_usage=env_str("ANCHOR_READ_USAGE", "1", env) != "0",
             dry_run=env_str("ANCHOR_DRY_RUN", "1", env) != "0",
         )
 
@@ -109,7 +117,9 @@ def fetch_reset(cfg, opener=None):
 
 def plan(cfg, now, reset):
     """-> (ping_at, reason). ping_at is None when the ping should be skipped."""
-    if reset is None or reset <= now:
+    if not cfg.read_usage:
+        at, why = now + timedelta(seconds=cfg.slack), "usage not read"
+    elif reset is None or reset <= now:
         at, why = now, "no open window"
     else:
         at = reset + timedelta(seconds=cfg.slack)
@@ -172,12 +182,13 @@ def ping(cfg, run=None, log=log):
 def main(env=None, clock=None, opener=None, run=None, sleep=time.sleep, log=log):
     cfg = Config.from_env(env)
     now = (clock or (lambda: datetime.now().astimezone()))()
-    try:
-        reset = fetch_reset(cfg, opener=opener)
-    except UsageUnavailable as e:
-        # Pinging into an open window moves nothing, so not knowing is no reason to skip.
-        log(f"usage unavailable ({e}) — pinging blind")
-        reset = None
+    reset = None
+    if cfg.read_usage:
+        try:
+            reset = fetch_reset(cfg, opener=opener)
+        except UsageUnavailable as e:
+            # Pinging into an open window moves nothing, so not knowing is no reason to skip.
+            log(f"usage unavailable ({e}) — pinging blind")
 
     at, why = plan(cfg, now, reset)
     if at is None:

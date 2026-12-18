@@ -622,6 +622,39 @@ def test_an_open_window_is_chained_one_slack_after_its_reset(tmp_path):
     assert slept == [70 * 60 + 60] and len(ran.argvs) == 1
 
 
+def test_without_a_usage_read_the_ping_goes_out_one_slack_after_the_anchor(tmp_path):
+    ran, slept = Ran(), []
+    opener = FakeOpener()
+    env = anchor_env(tmp_path, ANCHOR_READ_USAGE="0", ANCHOR_CLAUDE="claude-trusk")
+    assert (
+        wa.main(
+            env=env,
+            clock=lambda: at(12),
+            opener=opener,
+            run=ran,
+            sleep=slept.append,
+            log=lambda m: None,
+        )
+        == 0
+    )
+    assert opener.requests == [] and slept == [60]
+    assert ran.argvs[0][0] == "claude-trusk"
+
+
+def test_a_blind_ping_past_day_end_is_skipped(tmp_path):
+    ran = Ran()
+    env = anchor_env(tmp_path, ANCHOR_READ_USAGE="0")
+    wa.main(
+        env=env,
+        clock=lambda: at(19, 59),
+        opener=FakeOpener(),
+        run=ran,
+        sleep=lambda s: None,
+        log=lambda m: None,
+    )
+    assert ran.argvs == []
+
+
 def test_a_reset_after_day_end_is_not_chained(tmp_path):
     ran, lines = Ran(), []
     opener = FakeOpener([usage(at(21, 52))])
