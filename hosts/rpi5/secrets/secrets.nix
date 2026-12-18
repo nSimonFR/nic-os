@@ -160,11 +160,6 @@ in
     nsimon-ed25519
     rpi5-host
   ];
-  "tiny-llm-gate-management-key.age".publicKeys = [
-    nsimon-age
-    nsimon-ed25519
-    rpi5-host
-  ];
   "cachix-agent-token.age".publicKeys = [
     nsimon-age
     nsimon-ed25519

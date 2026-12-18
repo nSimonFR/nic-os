@@ -51,15 +51,16 @@ in
     goMemLimit = "96MiB";
     secretPaths = [
       "/run/agenix/asale-api-key"
-      "/run/agenix/tiny-llm-gate-management-key"
     ];
 
     settings = {
       listen = "127.0.0.1:${toString port}";
 
-      # CLIProxyAPI-compatible /v0/management: T3 Code's usage hub reads the
-      # quota of acct1 and the codex provider. Tokens stay in the gate.
-      management.key_file = "/run/agenix/tiny-llm-gate-management-key";
+      # GET /v0/quota: the codex provider's ChatGPT usage in T3 Code's HTTP
+      # quota format, without a key, so the shared T3 policy can name it as a
+      # usage source (shared/t3-policy.nix). T3 hides Codex's own usage when
+      # Codex routes through the gate.
+      quota.provider_instance_id = "codex";
 
       # GET /codex/models: the picker (patterns over declared + discovered
       # models) in Codex CLI's catalog format. rpi5's
