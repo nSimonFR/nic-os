@@ -1,4 +1,4 @@
-# Start acct1's 5h usage window at 07:00 / 12:00 / 17:00, so a 08:30–12:00 +
+# Start the Trusk account's 5h usage window at 07:00 / 12:00 / 17:00, so a 08:30–12:00 +
 # 13:30–20:00 day splits ~3.5h / 3.5h / 3h across three budgets. If a window is
 # still open at an anchor, the run sleeps until it resets and pings then.
 #
@@ -21,8 +21,15 @@
       Environment = [
         "HOME=/home/${username}"
         "PATH=/etc/profiles/per-user/${username}/bin:/run/current-system/sw/bin:/usr/bin:/bin"
-        # No CLAUDE_CONFIG_DIR: the wrapper pings with Pro's long-lived token, the
-        # same account as ~/.claude's login. `--setting-sources ""` keeps settings out.
+        # `claude-trusk` pings with Trusk's long-lived `setup-token` token, so the
+        # window anchored is the one Trusk work burns, not the personal Pro one.
+        # ANTHROPIC_BASE_URL goes straight to Anthropic: the gate would bill acct1.
+        # That token lacks the scope the usage endpoint needs, so the ping goes
+        # out blind one minute after each anchor (window_anchor.py).
+        # `--setting-sources ""` keeps settings out.
+        "ANCHOR_CLAUDE=claude-trusk"
+        "ANCHOR_READ_USAGE=0"
+        "ANTHROPIC_BASE_URL=https://api.anthropic.com"
         "ANCHOR_DAY_START=07:00"
         "ANCHOR_DAY_END=20:00"
         "ANCHOR_DRY_RUN=0"
