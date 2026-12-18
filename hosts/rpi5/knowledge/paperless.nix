@@ -278,6 +278,7 @@ let
     paperless-kereis = 8;
     paperless-sfr = 9;
     paperless-sogessur = 11;
+    paperless-openai = 17; # ChatGPT bills on the 16th
   };
   # Same, every three months (January, April, July, October): Generali posts a
   # few letters a year and each login also texts a code to the phone.
@@ -582,6 +583,44 @@ in
           TimeoutStartSec = "25min";
           # Runs on success and failure, after the main process.
           ExecStopPost = "${writeReport woobReport}";
+        };
+      };
+
+      # ── ChatGPT invoices from the Stripe billing portal (see openai_bills.py) ──
+      # Chromium on a virtual display; vault login + authenticator code (TOTP).
+      paperless-openai = {
+        description = "Fetch ChatGPT invoices into Paperless";
+        after = [
+          "paperless-proxy.socket"
+          "network-online.target"
+          "vaultwarden-proxy.socket"
+        ];
+        wants = [ "network-online.target" ];
+        environment = apiEnv // {
+          PAPERLESS_PASSWORD_FILE = "%d/paperless";
+          PAPERLESS_OPENAI_STATE_DIR = "/var/lib/paperless-openai";
+          OPENAI_VAULT_ITEM = "OpenAI";
+          OPENAI_DOCUMENT_TYPE = "Facture";
+          OPENAI_BROWSER = "${pkgs.xvfb-run}/bin/xvfb-run -a -s '-screen 0 1366x900x24' ${pkgs.chromium}/bin/chromium --lang=en-US";
+          VAULT_URL = "http://127.0.0.1:8222/vaultwarden";
+          VAULT_AGENT_EMAIL = "${username}+agents@pm.me";
+          VAULT_AGENT_PASSWORD_FILE = "%d/vault";
+          HOME = "/var/lib/paperless-openai";
+        };
+        serviceConfig = {
+          Type = "oneshot";
+          # Chromium keeps its sandbox: no root.
+          DynamicUser = true;
+          LoadCredential = [
+            "paperless:${apiEnv.PAPERLESS_PASSWORD_FILE}"
+            "vault:${config.age.secrets.vaultwarden-agent-password.path}"
+          ];
+          StateDirectory = "paperless-openai";
+          StateDirectoryMode = "0700";
+          ExecStart = "${pkgs.nicos-scripts}/bin/paperless-openai";
+          ExecStartPost = "+${pkgs.systemd}/bin/systemctl start --no-block paperless-drain.service";
+          TimeoutStartSec = "25min";
+          ExecStopPost = "+${writeReport "${reportDir}/openai.log"}";
         };
       };
 
