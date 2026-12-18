@@ -277,6 +277,7 @@ let
     paperless-primeo = 7;
     paperless-kereis = 8;
     paperless-sfr = 9;
+    paperless-sogessur = 11;
   };
   # Same, every three months (January, April, July, October): Generali posts a
   # few letters a year and each login also texts a code to the phone.
@@ -581,6 +582,39 @@ in
           TimeoutStartSec = "25min";
           # Runs on success and failure, after the main process.
           ExecStopPost = "${writeReport woobReport}";
+        };
+      };
+
+      # ── Sogessur insurance letters from SG's e-documents (see sogessur_bills.py) ──
+      # woob's SG login under paperless-woob's backend name and state dir, so
+      # SG sees the device it already trusts. Root, like paperless-woob.
+      paperless-sogessur = {
+        description = "Fetch Sogessur insurance letters into Paperless";
+        after = [
+          "paperless-proxy.socket"
+          "network-online.target"
+          "vaultwarden-proxy.socket"
+        ];
+        wants = [ "network-online.target" ];
+        environment = apiEnv // {
+          PAPERLESS_WOOB_MODULES = woobModules;
+          PAPERLESS_WOOB_STATE_DIR = "/var/lib/paperless-woob";
+          SG_VAULT_ITEM = "Société Générale (SG)";
+          SOGESSUR_DOCUMENT_TYPE = "Assurance habitation";
+          VAULT_URL = "http://127.0.0.1:8222/vaultwarden";
+          VAULT_AGENT_EMAIL = "${username}+agents@pm.me";
+          VAULT_AGENT_PASSWORD_FILE = config.age.secrets.vaultwarden-agent-password.path;
+          PYTHONPATH = "${pkgs.nicos-scripts}/${pkgs.python3.sitePackages}";
+        };
+        serviceConfig = {
+          Type = "oneshot";
+          User = "root";
+          StateDirectory = "paperless-woob";
+          StateDirectoryMode = "0700";
+          ExecStart = "${woobPython}/bin/python -m nicos_scripts.paperless.sogessur_bills";
+          ExecStartPost = "${pkgs.systemd}/bin/systemctl start --no-block paperless-drain.service";
+          TimeoutStartSec = "25min";
+          ExecStopPost = "${writeReport "${reportDir}/sogessur.log"}";
         };
       };
 
