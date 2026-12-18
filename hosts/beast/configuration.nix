@@ -88,6 +88,7 @@ in
     loader = {
       systemd-boot.enable = true;
       systemd-boot.configurationLimit = 15;
+      systemd-boot.netbootxyz.enable = true; # rescue/live images over the network, chosen at boot
       efi.canTouchEfiVariables = true;
       efi.efiSysMountPoint = "/boot/efi";
     };
