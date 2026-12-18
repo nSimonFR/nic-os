@@ -25,6 +25,15 @@ branch against its `spec.md`, publish the release, and re-run the workflow.
 To ship a fork change before the next upstream release, push it to the version's
 `nicos/fork-X.Y.Z` branch and bump `forkRelease` in `pkgs/agents/t3code.nix`: the
 PR builds and pins `vX.Y.Z-issues.<forkRelease>`.
+Approve that PR only after the workflow's `pin` commit: the fork release is not a
+required check, and with the previous hashes Nix keeps the old build it already
+has under the new URL (0.1.16-issues.2 merged and deployed that way).
+
+When no macOS arm64 runner picks the `macOS app` job up (it is cancelled after
+15 min queued), run it on the Mac: `gh run download <run> -n linux -D dl`, then
+`VERSION=X.Y.Z build-mac.sh` and `release.sh` from a scratch directory with
+`dl/T3-Code-X.Y.Z-arm64.zip` (upstream's, downloaded by build-mac.sh) removed,
+and pin the hashes with `pin-hashes.py` in a follow-up PR.
 
 ## Resolving a conflicted bump by hand
 
