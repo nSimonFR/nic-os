@@ -77,6 +77,7 @@ python3Packages.buildPythonPackage {
     "nicos_scripts.paperless.sfr_bills"
     "nicos_scripts.paperless.generali_bills"
     "nicos_scripts.paperless.sogessur_bills"
+    "nicos_scripts.paperless.openai_bills"
     "nicos_scripts.paperless.mail_otp"
     "nicos_scripts.hermes.calendar_digest"
     "nicos_scripts.hermes.zen_watch"
