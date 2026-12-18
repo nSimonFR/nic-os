@@ -1946,16 +1946,16 @@
         ]
       },
       "locked": {
-        "lastModified": 1794820131,
-        "narHash": "sha256-r5CH6ckKHwRLwImFy+qs45ziIupAnqOYtkR184SKqyc=",
+        "lastModified": 1797594472,
+        "narHash": "sha256-qg7IMRh741xA3GAS7L2hMp7gDitsjDiGgDoSvzbTblM=",
         "owner": "nSimonFR",
         "repo": "tiny-llm-gate",
-        "rev": "5324bdc6dd034236f347cafaa826df285e08507b",
+        "rev": "969e6259c13311a4768dc828f574788e078978be",
         "type": "github"
       },
       "original": {
         "owner": "nSimonFR",
-        "ref": "v0.11.1",
+        "ref": "v0.12.0",
         "repo": "tiny-llm-gate",
         "type": "github"
       }

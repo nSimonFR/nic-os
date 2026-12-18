@@ -6,7 +6,7 @@
 # they seed a new host and leave the pickers (models, favorites, snooze, hidden
 # models) free in the UI. Left to each host: its own instances (rpi5's Hermes, Asale,
 # Antigravity), its name and icon, `fastWorktreeCheckout` and
-# `requireConnectDeviceApproval` (Mac only, on purpose), credentials (GitHub token, usage-limit keys, MCP
+# `requireConnectDeviceApproval` (Mac only, on purpose), credentials (GitHub token, MCP
 # servers) and per-project settings (a policy can't manage those). An invalid policy stops T3 from
 # starting: check with `t3 policy check <file>` (the `t3-policy` flake check does it).
 {
@@ -249,6 +249,20 @@ in
         time = "15:00";
       }
     ];
+
+    # The gate's Codex quota (hosts/rpi5/agents/tiny-llm-gate.nix, GET /v0/quota). T3 reports
+    # no usage for a Codex routed through the gate; an `http` source needs no key, which a
+    # policy could not hold.
+    usageLimitSources = locked {
+      tiny-llm-gate = {
+        kind = "http";
+        label = "tiny-llm-gate";
+        url = "https://rpi5.gate-mintaka.ts.net:4001/v0/quota";
+        # No key; written out because T3 fills it in with "" and the policy must match.
+        managementKey = "";
+        enabled = true;
+      };
+    };
 
     # One-time prompts and migrations, done on every host already.
     deviceOnboardingCompleted = default true;

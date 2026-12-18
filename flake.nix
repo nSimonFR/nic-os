@@ -245,7 +245,7 @@
     # main. Test a bump with a prompt that needs shell calls: "say hi" passes
     # with zero tools.
     tiny-llm-gate = {
-      url = "github:nSimonFR/tiny-llm-gate/v0.11.1";
+      url = "github:nSimonFR/tiny-llm-gate/v0.12.0";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
