@@ -1,4 +1,6 @@
-# Builds the nSimonFR-ai/t3code `-issues.1` release for a t3code nightly bump.
+# Builds the nSimonFR-ai/t3code `-issues.N` release for a t3code bump, or for a
+# `forkRelease` bump in pkgs/agents/t3code.nix (a fork change between upstream
+# releases).
 #
 # Renovate bumps `version` in pkgs/agents/t3code.nix, but both t3code packages
 # install the fork's build of that nightly (upstream's nightly + the Issues
@@ -69,7 +71,8 @@ jobs:
         run: |
           set -euo pipefail
           version=${INPUT_VERSION:-$(sed -nE 's/^ *version = "([^"]+)";.*/\1/p' pkgs/agents/t3code.nix | head -1)}
-          tag=v$version-issues.1
+          release=$(sed -nE 's/^ *forkRelease = ([0-9]+);.*/\1/p' pkgs/agents/t3code.nix | head -1)
+          tag=v$version-issues.${release:-1}
           if gh release view "$tag" --repo "$FORK" >/dev/null 2>&1; then built=true; else built=false; fi
           {
             echo "version=$version"
