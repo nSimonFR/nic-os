@@ -6,7 +6,7 @@
 # they seed a new host and leave the pickers (models, favorites, snooze, hidden
 # models) free in the UI. Left to each host: its own instances (rpi5's Hermes, Asale,
 # Antigravity), its name and icon, `fastWorktreeCheckout` and
-# `requireConnectDeviceApproval` (Mac only, on purpose), credentials (GitHub token, MCP
+# `requireConnectDeviceApproval` (Mac only, on purpose), credentials (GitHub token, usage-limit keys, MCP
 # servers) and per-project settings (a policy can't manage those). An invalid policy stops T3 from
 # starting: check with `t3 policy check <file>` (the `t3-policy` flake check does it).
 {
@@ -249,9 +249,6 @@ in
         time = "15:00";
       }
     ];
-
-    # No usage sources (Settings → Usage providers): each provider reports its own limits.
-    usageLimitSources = locked { };
 
     # One-time prompts and migrations, done on every host already.
     deviceOnboardingCompleted = default true;
