@@ -22,7 +22,9 @@ there never ships, so the fork changes only the server and the web client.
 A merge conflict beyond `pnpm-lock.yaml` (exit 10), or a failing typecheck or
 persistence test, stops the run with a PR comment. Resolve it by hand on the fork
 branch against its `spec.md`, publish the release, and re-run the workflow.
-A rebuild of an existing version (`-issues.2`) is manual too.
+To ship a fork change before the next upstream release, push it to the version's
+`nicos/fork-X.Y.Z` branch and bump `forkRelease` in `pkgs/agents/t3code.nix`: the
+PR builds and pins `vX.Y.Z-issues.<forkRelease>`.
 
 ## Resolving a conflicted bump by hand
 
