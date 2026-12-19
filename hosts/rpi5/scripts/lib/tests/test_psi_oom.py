@@ -596,3 +596,65 @@ def test_kill_names_the_largest_units_and_counts_as_snapshot(logged):
     assert "; largest: sshd.service 900 MiB, immich-server.service 400 MiB" in lines[0]
     g.snapshot(105.0)
     assert len(lines) == 1
+
+
+# 2026-12-19: a remote build's npm step sat frozen in nix-daemon's cgroup.
+BUILD = Proc(70, "npm", 0, 749 * MIB, "nix-daemon.service", 0.0)
+PRESSURE_RISING = (
+    "some avg10=18.00 avg60=9.00 avg300=4.00 total=1\n"
+    "full avg10=16.50 avg60=8.00 avg300=3.00 total=1\n"
+)
+PRESSURE_LOW = (
+    "some avg10=3.00 avg60=2.00 avg300=1.00 total=1\n"
+    "full avg10=2.00 avg60=1.00 avg300=1.00 total=1\n"
+)
+
+
+def test_default_trigger_acts_every_five_seconds():
+    cfg = Config.from_env({})
+    assert cfg.trigger == "full 2000000 5000000\0"
+    assert (cfg.cooldown_sec, cfg.freeze_full) == (5, 15.0)
+
+
+def test_busy_daemon_is_frozen_early(logged):
+    lines, log = logged
+    pressure = [PRESSURE_RISING]
+    g, kills, cg = guard(log, busy=True, window_ms=5000)
+    g.read = lambda: pressure[0]
+    g.early_freeze(100.0)
+    assert (kills, cg.writes, g.frozen) == ([], [True], True)
+    assert "froze nix-daemon early" in lines[0]
+    g.on_quiet(105.0)
+    assert g.frozen  # still under pressure 5 s ago
+    pressure[0] = PRESSURE_LOW
+    g.early_freeze(106.0)
+    g.on_quiet(111.0)
+    assert (cg.writes, g.frozen) == ([True, False], False)
+
+
+def test_low_pressure_or_idle_daemon_is_not_frozen_early(logged):
+    _, log = logged
+    g, _, cg = guard(log, busy=True)
+    g.read = lambda: PRESSURE_LOW
+    g.early_freeze(100.0)
+    g, _, cg2 = guard(log, busy=False)
+    g.read = lambda: PRESSURE_RISING
+    g.early_freeze(100.0)
+    assert (cg.writes, cg2.writes) == ([], [])
+
+
+def test_stall_past_the_freeze_kills_the_frozen_build_first(logged):
+    lines, log = logged
+    g, kills, _ = guard(
+        log,
+        procs=[*PROCS, BUILD],
+        busy=True,
+        shed=("immich-server.service",),
+        cgroup="/sys/fs/cgroup/system.slice/nix-daemon.service",
+    )
+    calls = []
+    g.systemctl = lambda *a: calls.append(a) or True
+    g.on_stall(100.0)  # freeze
+    g.on_stall(110.0)
+    assert (kills, calls) == ([70], [])
+    assert "killed frozen nix-daemon.service npm (pid 70, 749 MiB" in lines[-1]

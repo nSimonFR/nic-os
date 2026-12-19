@@ -1,4 +1,4 @@
-"""Act on a sustained memory stall before the 30 s watchdog resets the Pi.
+"""Act on a sustained memory stall before the 60 s watchdog resets the Pi.
 
 earlyoom reads MemAvailable, which stayed at 27-48% in the hour before the
 2026-11-05/06 resets, and MGLRU min_ttl_ms=1000 never fires: the oldest
@@ -42,6 +42,13 @@ kill line and no trace of what had grown. Lines carry the time they were
 written, since journald stamps them on receipt and stalls with everything else
 (three kills at the same 05:04:37.9 that morning).
 
+The freeze also comes early: once full avg10 reaches FREEZE_FULL while
+nix-daemon has a worker, before any trigger. A stall that outlasts the freeze
+kills the daemon's largest worker first (a build or a big substitution), before
+any unit is shed: on 2026-12-19 a remote build's npm step (749 MiB, through
+`--store ssh-ng://rpi5`) stayed frozen in RAM while immich-server was stopped
+and the trigger, one action per 10 s, fell behind until the watchdog reset.
+
 Not sysrq f: it picks by oom_score, where T3's agents (adj 800) and
 ryot-sandboxd (adj 1000) outrank everything. On 2026-11-11 it killed sleep,
 bash and a 1 MiB ryot-sandboxd over and over until the watchdog reset.
@@ -61,11 +68,17 @@ from ..secrets import env_int, env_str
 
 TAG = "psi-oom"
 
-STALL_MS = 4000
-WINDOW_MS = 10000
+# Same 40 % as 4 s in 10 s, but the trigger fires every 5 s: at one action
+# per 10 s the 2026-12-19 stall climbed from 32 % to 66 % in a minute and
+# outran psi-oom.
+STALL_MS = 2000
+WINDOW_MS = 5000
 # oom_reaper frees the victim in well under a second; let PSI settle before
 # another kill counts against the same stall.
-COOLDOWN_SEC = 10
+COOLDOWN_SEC = 5
+# full avg10 (%) at which a busy nix-daemon is frozen without waiting for the
+# trigger: freezing costs the services nothing.
+FREEZE_FULL = 15.0
 # zram compression ratio (5.3:1 on 2026-12-04, rounded down): a swapped KiB
 # frees this fraction of RAM when its process dies.
 SWAP_DIVISOR = 4
@@ -114,6 +127,7 @@ class Config:
     shed_on_demand: tuple = ()
     shed_restore_sec: int = SHED_RESTORE_SEC
     snapshot_sec: int = SNAPSHOT_SEC
+    freeze_full: float = FREEZE_FULL
 
     def __init__(self, **kw):
         for k, v in kw.items():
@@ -135,6 +149,7 @@ class Config:
             shed_on_demand=tuple(env_str("PSI_OOM_SHED_ON_DEMAND", "", env).split()),
             shed_restore_sec=env_int("PSI_OOM_SHED_RESTORE_SEC", SHED_RESTORE_SEC, env),
             snapshot_sec=env_int("PSI_OOM_SNAPSHOT_SEC", SNAPSHOT_SEC, env),
+            freeze_full=float(env_str("PSI_OOM_FREEZE_FULL", str(FREEZE_FULL), env)),
         )
 
     @property
@@ -293,6 +308,7 @@ class Guard:
         self.backoff = {}  # unit -> restore delay multiplier
         self.last_action = float("-inf")
         self.last_stall = float("-inf")
+        self.last_high = float("-inf")  # full avg10 last at freeze_full or above
         self.frozen = False
         self.killed = {}  # unit -> time of its last kill
         self.last_snapshot = float("-inf")
@@ -338,12 +354,50 @@ class Guard:
             self.frozen = True
             self.log(f"memory stall (full avg10={avg}): froze nix-daemon")
             return
+        if self.frozen and self._kill_frozen(now, avg):
+            return
         if self._shed(now, avg):
             return
         self._kill(now, avg)
 
+    def early_freeze(self, now):
+        """Freeze a busy nix-daemon once full avg10 reaches freeze_full."""
+        avg = full_avg10(self.read()) or 0.0
+        if avg < self.cfg.freeze_full:
+            return
+        self.last_high = now
+        if self.frozen or self.cfg.dry_run or not self.deferrable.busy():
+            return
+        self.deferrable.freeze(True)
+        self.frozen = True
+        self.log(f"memory pressure (full avg10={avg}): froze nix-daemon early")
+
+    def _kill_frozen(self, now, avg):
+        """SIGKILL the frozen daemon's largest worker; False if it has none to spare."""
+        unit = os.path.basename(self.cfg.cgroup)
+        procs = list(self.procs())
+        workers = [
+            p
+            for p in procs
+            if p.unit == unit and p.kib >= self.cfg.min_victim_mib * 1024
+        ]
+        if not workers:
+            return False
+        p = max(workers, key=lambda w: w.kib)
+        try:
+            self.kill(p.pid)
+        except ProcessLookupError:
+            return False
+        self.last_action = now
+        self.log(
+            f"memory stall (full avg10={avg}): killed frozen {unit} {p.name} "
+            f"(pid {p.pid}, {p.kib // 1024} MiB RAM)" + self._largest(procs, now)
+        )
+        return True
+
     def on_quiet(self, now):
-        if self.frozen and now - self.last_stall >= self.cfg.thaw_sec:
+        calm = now - max(self.last_stall, self.last_high)
+        if self.frozen and calm >= self.cfg.thaw_sec:
             self.thaw()
         # One at a time, so a restore that brings the stall back stops there.
         quiet = now - self.last_stall
@@ -558,6 +612,7 @@ def main(argv=None, env=None, log=None):
                 if ev & select.POLLERR:
                     raise SystemExit("PSI trigger closed")
                 guard.on_stall(now())
+            guard.early_freeze(now())
             guard.on_quiet(now())
             guard.snapshot(now())
     finally:
