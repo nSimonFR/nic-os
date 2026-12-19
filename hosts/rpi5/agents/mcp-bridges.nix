@@ -483,8 +483,11 @@ let
       backup = [ "none" ];
       backupNote = "stateless — the repositories live on GitHub";
     };
-    # Google Maps Platform (Places, geocoding, routes). Billed per call, so only the
-    # tools the goplaces and maps skills used.
+    # Google Maps Platform. Billed per call, so only the tools the goplaces and maps skills
+    # use, and only those whose API is enabled on the key: Places API (New). Geocoding,
+    # Directions, Distance Matrix and Time Zone answer "API key invalid or required API not
+    # enabled" (checked 2026-12-15), so maps_geocode, maps_reverse_geocode, maps_directions,
+    # maps_distance_matrix and maps_timezone stay out until those APIs are turned on.
     places = {
       description = "Google Maps MCP (cablate/mcp-google-map)";
       internalPort = 13373;
@@ -499,11 +502,6 @@ let
         "maps_search_places"
         "maps_search_nearby"
         "maps_place_details"
-        "maps_geocode"
-        "maps_reverse_geocode"
-        "maps_directions"
-        "maps_distance_matrix"
-        "maps_timezone"
         "maps_explore_area"
       ];
       environment.HOME = "/run/places-mcp";
