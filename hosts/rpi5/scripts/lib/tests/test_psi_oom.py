@@ -613,7 +613,8 @@ PRESSURE_LOW = (
 def test_default_trigger_acts_every_five_seconds():
     cfg = Config.from_env({})
     assert cfg.trigger == "full 2000000 5000000\0"
-    assert (cfg.cooldown_sec, cfg.freeze_full) == (5, 15.0)
+    assert (cfg.cooldown_sec, cfg.freeze_full) == (10, 15.0)
+    assert Config.from_env({"PSI_OOM_FREEZE_FULL": "15%"}).freeze_full == 15.0
 
 
 def test_busy_daemon_is_frozen_early(logged):
@@ -658,3 +659,59 @@ def test_stall_past_the_freeze_kills_the_frozen_build_first(logged):
     g.on_stall(110.0)
     assert (kills, calls) == ([70], [])
     assert "killed frozen nix-daemon.service npm (pid 70, 749 MiB" in lines[-1]
+
+
+def test_early_freeze_gets_a_cooldown_before_its_build_dies(logged):
+    _, log = logged
+    g, kills, _ = guard(
+        log,
+        procs=[*PROCS, BUILD],
+        busy=True,
+        cgroup="/sys/fs/cgroup/system.slice/nix-daemon.service",
+    )
+    g.read = lambda: PRESSURE_RISING
+    g.early_freeze(100.0)
+    g.read = lambda: PRESSURE
+    g.on_stall(100.4)
+    assert kills == []  # the freeze is 0.4 s old: nothing dies yet
+    g.on_stall(110.4)
+    assert kills == [70]
+
+
+def test_daemon_and_its_substitution_workers_are_not_killed_frozen(logged):
+    _, log = logged
+    worker = Proc(71, "nix-daemon", 0, 300 * MIB, "nix-daemon.service", 0.0)
+    g, kills, _ = guard(
+        log,
+        procs=[*PROCS, worker],
+        busy=True,
+        cgroup="/sys/fs/cgroup/system.slice/nix-daemon.service",
+    )
+    g.on_stall(100.0)  # freeze
+    g.on_stall(110.0)
+    assert kills == [30]
+
+
+def test_early_freeze_is_capped(logged):
+    _, log = logged
+    g, _, cg = guard(log, busy=True, window_ms=5000)
+    g.read = lambda: PRESSURE_RISING  # other services keep it at 16 %
+    g.early_freeze(100.0)
+    for t in range(105, 225, 5):
+        g.early_freeze(float(t))
+        g.on_quiet(float(t))
+    assert cg.writes == [True, False]  # thawed at 220 - 100 >= 120 s
+    g.early_freeze(225.0)
+    assert cg.writes == [True, False]  # not again before 220
+    g.early_freeze(345.0)
+    assert cg.writes == [True, False, True]
+
+
+def test_dry_run_logs_the_early_freeze(logged):
+    lines, log = logged
+    g, _, cg = guard(log, busy=True, dry_run=True)
+    g.read = lambda: PRESSURE_RISING
+    g.early_freeze(100.0)
+    g.early_freeze(105.0)
+    assert cg.writes == []
+    assert len(lines) == 1 and "would freeze nix-daemon early" in lines[0]
