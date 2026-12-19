@@ -364,10 +364,21 @@ in
   # the nix.gc schedule come from ../../common/nixos.nix.
   #
   # The daemon only substitutes deploys and runs GC here (CI builds the system),
-  # so it yields CPU and disk to the services. It does not bound its memory:
-  # psi-oom freezes it during a stall instead.
+  # so it yields CPU and disk to the services. Builds still reach it: `nix fmt`
+  # (treefmt, statix wrappers) and `--store ssh-ng://rpi5` from other hosts. On
+  # 2026-12-19 a Mac agent's remote Reactive Resume/AirTrail build ran an npm
+  # step of 749 MiB here and the watchdog reset the Pi. One job on two cores,
+  # and a memory cap (the memory cgroup is on since platform/memory.nix): past
+  # MemoryHigh the daemon reclaims from itself, past MemoryMax the kernel kills
+  # a worker inside it instead of stalling the box. psi-oom still freezes it
+  # first. Not max-jobs = 0: that refuses `nix fmt`'s trivial builds too.
   nix.daemonCPUSchedPolicy = "idle";
   nix.daemonIOSchedClass = "idle";
+  systemd.services.nix-daemon.serviceConfig = {
+    MemoryHigh = "640M";
+    MemoryMax = "1G";
+    MemorySwapMax = "512M";
+  };
   nix.settings = {
     # rpi5 kernel/firmware are prebuilt on nixos-raspberrypi's Cachix; the rest
     # of the system is built by deploy-rpi5.yml and pushed to nsimon-nicos, which
@@ -386,6 +397,8 @@ in
     # again at 2, leaving 0-byte files in the store; 1 (plus vm.dirty_bytes in
     # boot.kernel.sysctl) held.
     max-substitution-jobs = 1;
+    max-jobs = 1;
+    cores = 2;
     # mkAfter so this lands behind common/nixos.nix's [ "nix-command" "flakes" ]
     # rather than in front of it: the list is rendered verbatim into nix.conf, so
     # the order is part of the system derivation even though nix treats the
