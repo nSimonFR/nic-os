@@ -1614,11 +1614,11 @@
         "nixpkgs-pnpm": "nixpkgs-pnpm"
       },
       "locked": {
-        "lastModified": 1797676609,
-        "narHash": "sha256-0pW4QoSsc9q3TG4mMTsdMSKJozs7pRQzSGni1qOKy6Y=",
+        "lastModified": 1797677254,
+        "narHash": "sha256-UglQbOWsmxVh27ASRuWiXKBmQNnqmTPgxGlDV/RwNGY=",
         "owner": "nSimonFR",
         "repo": "reactive-resume-nix",
-        "rev": "7e41e6d27320c5737d0ee6b1f0752f21c4f6a7ed",
+        "rev": "0f55056b4bc18c5bec6a92ad3fd92535713d55d9",
         "type": "github"
       },
       "original": {
