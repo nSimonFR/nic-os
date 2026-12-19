@@ -31,7 +31,7 @@ PLANK = {"id": "Plank", "kind": "duration"}
 
 
 def log(client, exercises):
-    return ryot_mcp.Handlers(client).ryot_log_workout(
+    return ryot_mcp.Handlers(client).log_workout(
         "Morning", "2026-12-10T08:00:00Z", "2026-12-10T08:35:00Z", exercises
     )
 
@@ -82,7 +82,7 @@ def test_an_unknown_exercise_id_is_refused():
 
 def test_a_wishlist_import_adds_to_the_watchlist_then_marks_backlog():
     c = FakeClient([{"id": "col_1"}])
-    out = ryot_mcp.Handlers(c).ryot_wishlist_add(
+    out = ryot_mcp.Handlers(c).wishlist_add(
         provider="book.openlibrary", external_id="OL1W"
     )
     assert out["entityId"] == "met_9"

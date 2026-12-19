@@ -42,7 +42,7 @@ def _schema(props, required=()):
 
 
 TOOLS = {
-    "ryot_query": {
+    "query": {
         "description": (
             "Run RyotQL queries (read-only, scoped to the user). `queries` maps a name to "
             "a query: {from:{table,alias}, where, joins?, output:{type:'rows', fields:"
@@ -57,7 +57,7 @@ TOOLS = {
         ),
         "inputSchema": _schema({"queries": {"type": "object"}}, ["queries"]),
     },
-    "ryot_find_exercise": {
+    "find_exercise": {
         "description": (
             "Find an exercise id by name. Library ids are exact human names (e.g. "
             "'Barbell Bench Press - Medium Grip'), never a guessed short name. "
@@ -66,15 +66,15 @@ TOOLS = {
         ),
         "inputSchema": _schema({"query": _STR}, ["query"]),
     },
-    "ryot_recent_workouts": {
+    "recent_workouts": {
         "description": "Newest workouts (id, name, startedAt). Read a similar one with ryot_workout_sets BEFORE logging.",
         "inputSchema": _schema({"limit": {"type": "integer"}}),
     },
-    "ryot_workout_sets": {
+    "workout_sets": {
         "description": "A workout's sets in order: exerciseId, set (reps/weight/...), personal bests flagged by Ryot.",
         "inputSchema": _schema({"workout_id": _STR}, ["workout_id"]),
     },
-    "ryot_log_workout": {
+    "log_workout": {
         "description": (
             "Save a workout. Before calling, read a similar prior workout (ryot_recent_workouts + "
             "ryot_workout_sets) and reuse its exact exercise_id, exercise order and set_type "
@@ -123,11 +123,11 @@ TOOLS = {
             ["name", "started_at", "ended_at", "exercises"],
         ),
     },
-    "ryot_delete_workout": {
+    "delete_workout": {
         "description": "Delete a workout (a test entry, or before re-saving a correction: in-place edit is not possible). Ask first.",
         "inputSchema": _schema({"workout_id": _STR}, ["workout_id"]),
     },
-    "ryot_media_search": {
+    "media_search": {
         "description": (
             "Search a media provider for something to wishlist. provider: book.openlibrary, "
             "book.hardcover, movie.tmdb, show.tmdb, video-game.igdb, anime.anilist, "
@@ -138,7 +138,7 @@ TOOLS = {
             {"provider": _STR, "query": _STR}, ["provider", "query"]
         ),
     },
-    "ryot_wishlist_add": {
+    "wishlist_add": {
         "description": (
             "Add media to the Watchlist and mark it backlog. Give entity_id (already in Ryot: "
             "find it with ryot_query on entity by name) or provider + external_id (from "
@@ -148,7 +148,7 @@ TOOLS = {
             {"entity_id": _STR, "provider": _STR, "external_id": _STR}
         ),
     },
-    "ryot_log_measurement": {
+    "log_measurement": {
         "description": "Log a body measurement (metric name such as Weight, Body Fat, Bmi, Muscle Mass; value in the metric's unit).",
         "inputSchema": _schema(
             {"metric": _STR, "value": _NUM, "occurred_at": _STR}, ["metric", "value"]
@@ -175,10 +175,10 @@ class Handlers:
     def _rows(self, query):
         return self.c.query({"q": query})["q"]["items"]
 
-    def ryot_query(self, queries):
+    def query(self, queries):
         return self.c.query(queries)
 
-    def ryot_find_exercise(self, query):
+    def find_exercise(self, query):
         like = {
             "type": "contains",
             "left": r.ql_col("e", "name"),
@@ -231,7 +231,7 @@ class Handlers:
         )
         return {"logged": logged, "library": library}
 
-    def ryot_recent_workouts(self, limit=10):
+    def recent_workouts(self, limit=10):
         return self._rows(
             r.ql_rows(
                 "entity",
@@ -256,7 +256,7 @@ class Handlers:
             )
         )
 
-    def ryot_workout_sets(self, workout_id):
+    def workout_sets(self, workout_id):
         num = lambda key: {  # noqa: E731
             "direction": "asc",
             "expr": r.ql_prop("s", key, cast="number"),
@@ -307,7 +307,7 @@ class Handlers:
             )
         return kinds
 
-    def ryot_log_workout(
+    def log_workout(
         self, name, started_at, ended_at, exercises, comment=None, calories_burnt=None
     ):
         kinds = self._exercise_kinds({e["exercise_id"] for e in exercises})
@@ -369,7 +369,7 @@ class Handlers:
             data["caloriesBurnt"] = calories_burnt
         return self._op(FITNESS, "workout-editor-save", {"data": data})
 
-    def ryot_delete_workout(self, workout_id):
+    def delete_workout(self, workout_id):
         return self._op(FITNESS, "workout-delete", {"entityId": workout_id})
 
     def _one(self, table, alias, where, field):
@@ -386,7 +386,7 @@ class Handlers:
             "sandboxProvider", "p", r.ql_eq("p", "slug", slug), f"provider {slug}"
         )
 
-    def ryot_media_search(self, provider, query):
+    def media_search(self, provider, query):
         res = self.c.request(
             "POST",
             "/entity-providers/search",
@@ -399,7 +399,7 @@ class Handlers:
         )
         return res.get("items", res)
 
-    def ryot_wishlist_add(self, entity_id=None, provider=None, external_id=None):
+    def wishlist_add(self, entity_id=None, provider=None, external_id=None):
         if not entity_id:
             if not (provider and external_id):
                 raise ValueError("give entity_id, or provider and external_id")
@@ -427,7 +427,7 @@ class Handlers:
         )
         return {"entityId": entity_id, "backlog": result}
 
-    def ryot_log_measurement(self, metric, value, occurred_at=None):
+    def log_measurement(self, metric, value, occurred_at=None):
         metric_id = self._one(
             "entity",
             "m",
