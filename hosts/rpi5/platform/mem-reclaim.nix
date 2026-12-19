@@ -75,7 +75,7 @@ in
         MEM_RECLAIM_PASS_MIB = "64";
         MEM_RECLAIM_MIN_MIB = "32";
         MEM_RECLAIM_WARMUP_SEC = "300";
-        # psi-oom fires at full 4 s / 10 s (40 %): stop well before.
+        # psi-oom fires at full 2 s / 5 s (40 %): stop well before.
         MEM_RECLAIM_GLOBAL_FULL_MAX = "30";
         MEM_RECLAIM_SWAP_FREE_MIN_PCT = "10";
         MEM_RECLAIM_HOLD_SEC = "60";

@@ -6,7 +6,7 @@ generation was ~28 s old at load 12. PSI `full` measures the stall itself.
 When every runnable task waits on memory for STALL_MS out of WINDOW_MS, this
 first freezes nix-daemon if it has a worker (a deploy's substitution: the 26.05
 deploy reset the Pi at 16 and at 2 jobs), and thaws it once the trigger stays
-quiet. A stall that outlasts the freeze is not the deploy's: it SIGKILLs the
+quiet (and, after an early freeze, full avg10 stays under FREEZE_FULL). A stall that outlasts the freeze is not the deploy's: it SIGKILLs the
 process whose death frees the most RAM: resident anon plus a quarter of its
 swap, since zram holds swapped pages at ~5:1 (measured 2026-12-04). Ranking
 by anon + swap picked mostly-swapped processes: killing them freed little and
@@ -43,9 +43,12 @@ written, since journald stamps them on receipt and stalls with everything else
 (three kills at the same 05:04:37.9 that morning).
 
 The freeze also comes early: once full avg10 reaches FREEZE_FULL while
-nix-daemon has a worker, before any trigger. A stall that outlasts the freeze
-kills the daemon's largest worker first (a build or a big substitution), before
-any unit is shed: on 2026-12-19 a remote build's npm step (749 MiB, through
+nix-daemon has a worker, before any trigger. It lasts at most EARLY_FREEZE_MAX_SEC
+and is not repeated for as long after, so moderate pressure from other services
+cannot hold deploys forever. A stall that outlasts the freeze by a cooldown
+kills the daemon's largest build process first (anything in its cgroup not
+named nix-daemon, i.e. not the listener nor a deploy's substitution worker),
+before any unit is shed: on 2026-12-19 a remote build's npm step (749 MiB, through
 `--store ssh-ng://rpi5`) stayed frozen in RAM while immich-server was stopped
 and the trigger, one action per 10 s, fell behind until the watchdog reset.
 
@@ -68,17 +71,19 @@ from ..secrets import env_int, env_str
 
 TAG = "psi-oom"
 
-# Same 40 % as 4 s in 10 s, but the trigger fires every 5 s: at one action
-# per 10 s the 2026-12-19 stall climbed from 32 % to 66 % in a minute and
-# outran psi-oom.
+# Same 40 % as 4 s in 10 s, noticed within 5 s instead of 10.
 STALL_MS = 2000
 WINDOW_MS = 5000
 # oom_reaper frees the victim in well under a second; let PSI settle before
 # another kill counts against the same stall.
-COOLDOWN_SEC = 5
+COOLDOWN_SEC = 10
 # full avg10 (%) at which a busy nix-daemon is frozen without waiting for the
 # trigger: freezing costs the services nothing.
 FREEZE_FULL = 15.0
+EARLY_FREEZE_MAX_SEC = 120
+# The daemon's own processes: the listener and the per-client workers, which
+# run substitutions (cachix-agent deploys). Builders run under other names.
+DAEMON_COMM = "nix-daemon"
 # zram compression ratio (5.3:1 on 2026-12-04, rounded down): a swapped KiB
 # frees this fraction of RAM when its process dies.
 SWAP_DIVISOR = 4
@@ -149,7 +154,7 @@ class Config:
             shed_on_demand=tuple(env_str("PSI_OOM_SHED_ON_DEMAND", "", env).split()),
             shed_restore_sec=env_int("PSI_OOM_SHED_RESTORE_SEC", SHED_RESTORE_SEC, env),
             snapshot_sec=env_int("PSI_OOM_SNAPSHOT_SEC", SNAPSHOT_SEC, env),
-            freeze_full=float(env_str("PSI_OOM_FREEZE_FULL", str(FREEZE_FULL), env)),
+            freeze_full=_env_float("PSI_OOM_FREEZE_FULL", FREEZE_FULL, env),
         )
 
     @property
@@ -163,6 +168,13 @@ class Config:
         # The trigger fires at most once per window while a stall lasts, so two
         # quiet windows mean it is over.
         return 2 * self.window_ms / 1000
+
+
+def _env_float(name, default, env):
+    try:
+        return float(env_str(name, "", env).strip())
+    except ValueError:
+        return default
 
 
 def full_avg10(text):
@@ -310,6 +322,9 @@ class Guard:
         self.last_stall = float("-inf")
         self.last_high = float("-inf")  # full avg10 last at freeze_full or above
         self.frozen = False
+        self.frozen_at = float("-inf")
+        self.early = False  # the current freeze came from early_freeze
+        self.early_until = float("-inf")  # no new early freeze before this
         self.killed = {}  # unit -> time of its last kill
         self.last_snapshot = float("-inf")
 
@@ -351,10 +366,15 @@ class Guard:
                 )
                 return
             self.deferrable.freeze(True)
-            self.frozen = True
+            self.frozen, self.frozen_at, self.early = True, now, False
             self.log(f"memory stall (full avg10={avg}): froze nix-daemon")
             return
-        if self.frozen and self._kill_frozen(now, avg):
+        # The freeze gets a cooldown to end the stall before its build dies.
+        if (
+            self.frozen
+            and now - self.frozen_at >= self.cfg.cooldown_sec
+            and self._kill_frozen(now, avg)
+        ):
             return
         if self._shed(now, avg):
             return
@@ -366,20 +386,30 @@ class Guard:
         if avg < self.cfg.freeze_full:
             return
         self.last_high = now
-        if self.frozen or self.cfg.dry_run or not self.deferrable.busy():
+        if self.frozen or now < self.early_until or not self.deferrable.busy():
+            return
+        self.early_until = now + EARLY_FREEZE_MAX_SEC
+        if self.cfg.dry_run:
+            self.log(
+                f"memory pressure (full avg10={avg}): would freeze nix-daemon early (dry run)"
+            )
             return
         self.deferrable.freeze(True)
-        self.frozen = True
+        self.frozen, self.frozen_at, self.early = True, now, True
+        # Like a trigger's freeze, it is an action: the next one waits a cooldown.
+        self.last_action = now
         self.log(f"memory pressure (full avg10={avg}): froze nix-daemon early")
 
     def _kill_frozen(self, now, avg):
-        """SIGKILL the frozen daemon's largest worker; False if it has none to spare."""
+        """SIGKILL the frozen daemon's largest build process; False if none qualifies."""
         unit = os.path.basename(self.cfg.cgroup)
         procs = list(self.procs())
         workers = [
             p
             for p in procs
-            if p.unit == unit and p.kib >= self.cfg.min_victim_mib * 1024
+            if p.unit == unit
+            and p.name != DAEMON_COMM
+            and p.kib >= self.cfg.min_victim_mib * 1024
         ]
         if not workers:
             return False
@@ -396,8 +426,14 @@ class Guard:
         return True
 
     def on_quiet(self, now):
-        calm = now - max(self.last_stall, self.last_high)
+        # An early freeze ends after EARLY_FREEZE_MAX_SEC whatever avg10 says.
+        early_over = self.early and now - self.frozen_at >= EARLY_FREEZE_MAX_SEC
+        high = float("-inf") if early_over else self.last_high
+        calm = now - max(self.last_stall, high)
         if self.frozen and calm >= self.cfg.thaw_sec:
+            if early_over:
+                # Pressure that outlasted the cap is not the daemon's: let it run.
+                self.early_until = now + EARLY_FREEZE_MAX_SEC
             self.thaw()
         # One at a time, so a restore that brings the stall back stops there.
         quiet = now - self.last_stall
@@ -507,7 +543,7 @@ class Guard:
         self.deferrable.freeze(False)
         if self.frozen:
             self.log("stall over: thawed nix-daemon")
-        self.frozen = False
+        self.frozen = self.early = False
 
     def _kill(self, now, avg):
         self.killed = {

@@ -369,13 +369,13 @@ in
   # 2026-12-19 a Mac agent's remote Reactive Resume/AirTrail build ran an npm
   # step of 749 MiB here and the watchdog reset the Pi. One job on two cores,
   # and a memory cap (the memory cgroup is on since platform/memory.nix): past
-  # MemoryHigh the daemon reclaims from itself, past MemoryMax the kernel kills
-  # a worker inside it instead of stalling the box. psi-oom still freezes it
-  # first. Not max-jobs = 0: that refuses `nix fmt`'s trivial builds too.
+  # MemoryMax the kernel kills a process inside it instead of stalling the box.
+  # No MemoryHigh: its throttling counts as a global stall and would set off
+  # psi-oom on a build alone. Not max-jobs = 0: that refuses `nix fmt`'s
+  # trivial builds too.
   nix.daemonCPUSchedPolicy = "idle";
   nix.daemonIOSchedClass = "idle";
   systemd.services.nix-daemon.serviceConfig = {
-    MemoryHigh = "640M";
     MemoryMax = "1G";
     MemorySwapMax = "512M";
   };
