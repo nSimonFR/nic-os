@@ -165,6 +165,13 @@ in
     after = [ "t3code.service" ];
     wants = [ "t3code.service" ];
     wantedBy = [ "multi-user.target" ];
+    # Runs with the server it talks to, never ahead of it. A deploy leaves t3code on its
+    # old version (restartIfChanged = false above), and a newer CLI refuses a database
+    # an older server owns (ServerOwnsDatabaseError, 0.1.16 -> 0.1.17), which failed the
+    # activation. So a deploy does not restart this unit either; `systemctl restart t3code`
+    # (or a boot) restarts both, the CLI then matching the server.
+    restartIfChanged = false;
+    partOf = [ "t3code.service" ];
     path = [
       t3code
       pkgs.jq
