@@ -30,7 +30,7 @@
 }:
 let
   # renovate: datasource=github-releases depName=pingdotgg/t3code extractVersion=^v(?<version>.+)$
-  version = "0.1.16";
+  version = "0.1.17";
   # The fork's rebuild of that version: a change to the fork between two
   # upstream releases ships as -issues.2, .3… Its PR triggers the fork release
   # workflow, which reads this line. A Renovate bump keeps the number; it only
