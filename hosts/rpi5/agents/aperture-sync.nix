@@ -55,7 +55,10 @@ let
     };
   };
   allConnectors = lib.mapAttrs (_: c: { protocol = "mcp"; } // c) {
-    notes.url = "${publicUrl "open-knowledge"}/mcp";
+    notes = {
+      url = "${publicUrl "open-knowledge"}/mcp";
+    }
+    // direct;
     wealthfolio = {
       url = "${publicUrl "wealthfolio"}/mcp";
     }
