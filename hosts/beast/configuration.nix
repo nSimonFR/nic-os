@@ -61,7 +61,6 @@ in
     ./stream-status.nix # login screen shows what the streaming sessions play
     ./game-gpu-guard.nix
     ./gpu-hang-reboot.nix
-    ./gpu-vram-clock.nix # GDDR6X locked at 5001 MHz: stock clock hangs (Xid 175)
     ./vram-temp-sensor.nix # GDDR6X junction + hotspot temps in hwmon (sensors, Beszel)
     ./upgrade-notify.nix # popup with the deployed PRs after each auto-upgrade
     ./idle-hibernate.nix # hibernate after 1h unused, whatever woke it
