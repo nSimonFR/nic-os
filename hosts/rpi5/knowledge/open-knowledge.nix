@@ -23,7 +23,9 @@
 }:
 let
   pkg = pkgs.callPackage ../../../pkgs/services/open-knowledge { };
+  # The socket (what Caddy reaches) and the app behind it, which sleeps when idle.
   internalPort = 13354;
+  backendPort = 13355;
   notesDir = "/mnt/data/cloud/NOTES";
   occ = "${config.services.nextcloud.occ}/bin/nextcloud-occ";
   stateDir = "/var/lib/open-knowledge";
@@ -93,8 +95,9 @@ in
         "${okStart}"
         "start"
         "--bind 127.0.0.1"
-        "-p ${toString internalPort}"
+        "-p ${toString backendPort}"
         "--no-open-browser"
+        # Sleep is the socket proxy's job (socketActivate below), not the app's.
         "--idle-shutdown off"
         "--external-url ${config.nic.services.open-knowledge.public.publicUrl}"
       ];
@@ -117,6 +120,21 @@ in
         "AF_INET6"
         "AF_UNIX"
       ];
+    };
+  };
+
+  # Asleep unless the editor or its MCP is in use: awake all day it held ~150-370 MiB and
+  # was psi-oom's most frequent victim (17 kills in 31 h on 2026-12-19/20), each kill a
+  # cold restart 10 s later. Aperture reaches the MCP through aperture-codemode-direct
+  # (`notes` in aperture-sync.nix), so its hourly re-list does not wake it.
+  services.socketActivate.open-knowledge = {
+    enable = true;
+    realUnit = "open-knowledge.service";
+    listen = [ "127.0.0.1:${toString internalPort}" ];
+    backend = "127.0.0.1:${toString backendPort}";
+    readyProbe = {
+      url = "http://127.0.0.1:${toString backendPort}/health";
+      timeoutSec = 120;
     };
   };
 
