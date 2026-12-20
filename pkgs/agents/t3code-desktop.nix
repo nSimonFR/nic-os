@@ -32,11 +32,11 @@ let
   sources = {
     darwin-arm64 = {
       url = "https://github.com/nSimonFR-ai/t3code/releases/download/${forkTag}/T3-Code-${version}-issues-darwin-arm64.zip";
-      hash = "sha256-5FR6FrpyxL1Ysvn01dYyytoXmlZjSyAhk85TC769Xu0=";
+      hash = "sha256-fWAzTUcrW/LVnPqwvuaHzRsHZjdQDfJ9aTaX1c0ZGlk=";
     };
     linux-x64 = {
       url = "https://github.com/nSimonFR-ai/t3code/releases/download/${forkTag}/T3-Code-${version}-issues-x86_64.AppImage";
-      hash = "sha256-VEEzc/0m7YQpkWB/ZAN/riihZgdgMzzuZVHpYu4KjQA=";
+      hash = "sha256-WiXQQVQDT4GNN/W7zXh8TTGzCSfJCqJAMBaNxbzzjwc=";
     };
   };
   meta = {
