@@ -11,6 +11,7 @@ let
     inherit lib;
     server = true;
     claudeBinary = "/etc/profiles/per-user/${username}/bin/claude";
+    apertureCodemode = "/etc/profiles/per-user/${username}/bin/aperture-codemode";
   };
 in
 {

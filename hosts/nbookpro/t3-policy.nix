@@ -1,9 +1,15 @@
 # Shared T3 settings (shared/t3-policy.nix) for the desktop app's server. Read at
 # startup only: quit and reopen T3 Code after a change.
-{ lib, ... }:
+{ lib, username, ... }:
 let
   policy = builtins.toFile "t3code-policy.json" (
-    builtins.toJSON (import ../../shared/t3-policy.nix { inherit lib; })
+    builtins.toJSON (
+      import ../../shared/t3-policy.nix {
+        inherit lib;
+        # The Mac's Home Manager profile (no per-user /etc/profiles here).
+        apertureCodemode = "/Users/${username}/.nix-profile/bin/aperture-codemode";
+      }
+    )
   );
 in
 {
