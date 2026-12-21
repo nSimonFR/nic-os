@@ -89,8 +89,12 @@ emulator that is running. To split another game, add it to the lists: saves made
 before the split are copied to every account once (originals stay; Wii ones move to
 `by-user/.pre-split/`). If neither file names an account, the first one listed wins.
 
-RetroArch has one RetroAchievements login (Nico's): the same unit turns achievements
-on only for the accounts in `cheevosAccounts`, so other players never unlock on it.
+RetroArch has one RetroAchievements login (Nico's): `nic-retroarch-cheevos` turns achievements
+on only for the accounts in `cheevosAccounts`, so other players never unlock on it, and only
+while retroachievements.org answers. Offline, RetroArch quits a game it cannot log in for
+(`Login required`, ~17 s after launch), so the setting is switched off until the network is back.
+It re-checks when `/run/NetworkManager/resolv.conf` changes, every 2 min, and after each
+account switch; it skips while RetroArch runs (the cfg is rewritten on exit).
 
 ## Save history
 

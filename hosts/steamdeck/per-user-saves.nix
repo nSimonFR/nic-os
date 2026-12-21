@@ -35,16 +35,32 @@ let
     ];
     text = ''
       ${array "ACCOUNTS" accounts}
-      ${array "CHEEVOS_ACCOUNTS" cheevosAccounts}
       ${array "RETROARCH" retroarch}
       ${array "GAMECUBE" gamecube}
       ${array "WII" wii}
       ${builtins.readFile ./per-user-saves.sh}
     '';
   };
+  retroarchCheevos = pkgs.writeShellApplication {
+    name = "nic-retroarch-cheevos";
+    runtimeInputs = with pkgs; [
+      coreutils
+      curl
+      gnugrep
+      gnused
+      procps
+    ];
+    text = ''
+      ${array "CHEEVOS_ACCOUNTS" cheevosAccounts}
+      ${builtins.readFile ./retroarch-cheevos.sh}
+    '';
+  };
 in
 {
-  home.packages = [ perUserSaves ];
+  home.packages = [
+    perUserSaves
+    retroarchCheevos
+  ];
 
   systemd.user.services.nic-per-user-saves = {
     Unit = {
@@ -56,8 +72,31 @@ in
     Service = {
       Type = "oneshot";
       ExecStart = lib.getExe perUserSaves;
+      ExecStartPost = lib.getExe retroarchCheevos;
     };
     Install.WantedBy = [ "default.target" ];
+  };
+  # Achievements need the network: re-check when DNS changes (Wi-Fi up or down) and
+  # every 2 min, since the setting is only read when RetroArch starts.
+  systemd.user.services.nic-retroarch-cheevos = {
+    Unit.Description = "Turn RetroArch achievements on only while online";
+    Service = {
+      Type = "oneshot";
+      ExecStart = lib.getExe retroarchCheevos;
+    };
+  };
+  systemd.user.paths.nic-retroarch-cheevos = {
+    Unit.Description = "Watch for a network change";
+    Path.PathChanged = "/run/NetworkManager/resolv.conf";
+    Install.WantedBy = [ "paths.target" ];
+  };
+  systemd.user.timers.nic-retroarch-cheevos = {
+    Unit.Description = "Re-check connectivity for RetroArch achievements";
+    Timer = {
+      OnBootSec = "30s";
+      OnUnitActiveSec = "2min";
+    };
+    Install.WantedBy = [ "timers.target" ];
   };
   systemd.user.paths.nic-per-user-saves = {
     Unit.Description = "Watch for a Steam account switch";
@@ -71,5 +110,6 @@ in
 
   home.activation.perUserSaves = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     run ${lib.getExe perUserSaves}
+    run ${lib.getExe retroarchCheevos}
   '';
 }
