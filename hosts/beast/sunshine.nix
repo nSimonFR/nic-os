@@ -52,6 +52,9 @@ in
       # Sunshine's virtual mouse is seen by every compositor, the greeter on the real
       # monitor too: the Deck's trackpad moved that cursor and kept the display awake.
       mouse = "disabled";
+      # Remote play from another home crosses the internet (~1-2% UDP loss at peak):
+      # 20% FEC (default) let in-game frames drop to black; 50% rebuilds most of them.
+      fec_percentage = 50;
     };
     applications.apps = [
       { name = "Desktop"; }
