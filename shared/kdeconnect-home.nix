@@ -32,8 +32,37 @@ let
   # a previous run keeps port 1716 (the one tailmux forwards), so clear them first.
   # tailmux drops inbound UDP, so a peer that restarts can't find the Mac by itself: the Mac
   # says hello again every 2 min.
+  # A peer reached through tailmux shows up as 127.0.0.1, and a file (an image on the
+  # clipboard) fails: the Mac dials the peer back for it. When a peer hears both hellos, the
+  # tailnet one wins (seen with the Deck, 2026-12-21). So the Mac first says hello on the LAN
+  # only (customDevices empty), then by tailnet IP to the peers that did not link over the LAN.
+  peerPairs = lib.concatStringsSep " " (
+    lib.mapAttrsToList (n: ip: "${n}=${ip}") (lib.filterAttrs (n: _: n != cfg.host) hosts)
+  );
   launcher = pkgs.writeShellScript "kdeconnect-launch" ''
     bin="${app}/Contents/MacOS"
+    cli() { DBUS_SESSION_BUS_ADDRESS=unix:path=$bus "$bin/kdeconnect-cli" "$@" 2>/dev/null; }
+    set_peers() {
+      DBUS_SESSION_BUS_ADDRESS=unix:path=$bus ${lib.getBin pkgs.glib}/bin/gdbus call --session \
+        --dest org.kde.kdeconnect --object-path /modules/kdeconnect \
+        --method org.freedesktop.DBus.Properties.Set org.kde.kdeconnect.daemon customDevices \
+        "<@as [$1]>" >/dev/null 2>&1
+    }
+    hello() {
+      set_peers ""
+      cli --refresh >/dev/null
+      sleep 5
+      # "- steamdeck: <id> on 192.168.1.25 via LAN (paired and reachable)"; names match the
+      # host names here once lowercased (BeAsT, nPhone).
+      lan=" $(cli -a | sed -nE 's/^- ([^:]+): [^ ]+ on ([0-9.]+) via.*/\1 \2/p' |
+        awk '$2 !~ /^(127|100)\./ { printf "%s ", tolower($1) }')"
+      far=""
+      for p in ${peerPairs}; do
+        case $lan in *" ''${p%%=*} "*) ;; *) far="$far''${far:+, }\"''${p#*=}\"" ;; esac
+      done
+      set_peers "$far"
+      [ -z "$far" ] || cli --refresh >/dev/null
+    }
     /usr/bin/pkill -x kdeconnectd || true
     /usr/bin/pkill -f "KDE Connect.app/Contents/MacOS/dbus-daemon" || true
     "$bin/KDE Connect" &
@@ -45,7 +74,7 @@ let
       bus_pid=$(/usr/bin/pgrep -P $app_pid dbus-daemon | head -1)
       [ -n "$bus_pid" ] || continue
       bus=$(/usr/sbin/lsof -a -p "$bus_pid" -U -Fn 2>/dev/null | sed -n 's|^n\(/tmp/dbus-[^ ]*\)$|\1|p' | head -1)
-      [ -n "$bus" ] && DBUS_SESSION_BUS_ADDRESS=unix:path=$bus "$bin/kdeconnect-cli" --refresh >/dev/null 2>&1
+      [ -n "$bus" ] && hello
     done
     wait $app_pid
   '';
