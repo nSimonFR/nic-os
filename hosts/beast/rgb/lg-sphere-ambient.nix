@@ -51,7 +51,9 @@ in
   # produces an "NVIDIA GeForce RTX 3080 Ti FE" device on the SDK.
   systemd.services.openrgb.environment.LD_LIBRARY_PATH = "/run/opengl-driver/lib";
 
-  # User service — starts at login, restarts on failure, ends gracefully on logout.
+  # User service — runs from boot (linger). Until a session shows the LG output
+  # (boot, greeter, logout, monitor asleep) and on exit it holds every RGB
+  # device dark; restarts on failure.
   systemd.user.services.lg-sphere-ambient = {
     description = "LG 38GN950 sphere-lighting ambient sync";
     after = [ "graphical-session.target" ];
