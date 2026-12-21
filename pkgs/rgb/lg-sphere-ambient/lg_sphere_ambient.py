@@ -801,9 +801,10 @@ def main():
 
     def go_dark():
         """No session shows the LG output (boot, greeter, logout): lights off."""
-        lg.send_command(lg.control_commands["turn_off"], dev)
+        # OpenRGB first: a dead HID handle (monitor slept) must not skip it.
         if orgb is not None:
             orgb.blackout()
+        lg.send_command(lg.control_commands["turn_off"], dev)
 
     def light_up():
         lg.send_command(lg.control_commands["turn_on"], dev)
