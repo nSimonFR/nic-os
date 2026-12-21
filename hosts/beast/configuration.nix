@@ -64,6 +64,7 @@ in
     ./vram-temp-sensor.nix # GDDR6X junction + hotspot temps in hwmon (sensors, Beszel)
     ./upgrade-notify.nix # popup with the deployed PRs after each auto-upgrade
     ./idle-hibernate.nix # hibernate after 1h unused, whatever woke it
+    ./vodka-update-check.nix # daily webhook ping when a newer VODKA release exists
     # Tailscale client configuration
     (import ../../shared/tailscale.nix {
       role = "client";
