@@ -10,6 +10,11 @@ let
     guce.yahoo.com
     consent.yahoo.com
     api.datadoghq.com
+    # DataDome bot check: blocked, sites behind it (Trainline, leboncoin)
+    # answer every login with a 403 the page shows as "bad credentials".
+    dd.thetrainline.com
+    js.datadome.co
+    api-js.datadome.co
   '';
   # jsDelivr 403s files over its size cap, which Hagezi's lists exceed.
   # Wildcard format: blocky matches a bare `foo.com` exactly, `*.foo.com` covers subdomains.
