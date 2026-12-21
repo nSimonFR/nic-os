@@ -556,12 +556,18 @@ export async function buildServer(
     // description goes without the connector list rather than holding the client.
     const listed = upstream.known();
     listed.catch(() => {});
+    // Clear the timer once the race settles: its closure shares this function's scope, so a
+    // pending timer kept every request's McpServer (and its Ajv) alive for listWaitMs.
+    let timer;
     const tools = await (listWaitMs === Infinity
       ? listed
       : Promise.race([
           listed,
-          new Promise((_, no) => setTimeout(() => no(new Error("listing still running")), listWaitMs).unref()),
-        ]));
+          new Promise((_, no) => {
+            timer = setTimeout(() => no(new Error("listing still running")), listWaitMs);
+            timer.unref();
+          }),
+        ]).finally(() => clearTimeout(timer)));
     known = ` Connectors: ${connectors(tools)}.`;
   } catch (e) {
     console.error(`aperture-codemode: tool listing failed at start: ${e.message}`);
@@ -804,6 +810,10 @@ export function makeAuth({
 export function serveHttp(upstream, log = () => {}, allowedHosts = [], { auth = null, defaultClient = "unknown" } = {}) {
   const hosts = new Set(allowedHosts);
   return createServer(async (req, res) => {
+    // One request per connection. A kept-alive socket that Node closes after 5 s idle stays
+    // half-open in clients that only notice on next use (Hermes' httpx pool: CLOSE-WAIT), and
+    // systemd-socket-proxyd counts it as live, so the socket-activated unit never idled out.
+    res.setHeader("Connection", "close");
     let url;
     try {
       url = new URL(req.url ?? "/", "http://localhost");
