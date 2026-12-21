@@ -9,6 +9,7 @@ game="Pokemon - Emerald"
 remote_save="Emulation/saves/by-user/$account/retroarch/saves/$game.srm"
 remote_rom="Emulation/roms/gba/$game.gba"
 rom_md5=605b89b67018abcea91e693a4dd25be3
+# scp (SFTP) takes remote paths verbatim: no quotes inside them.
 
 work="$HOME/Games/emerald-trade"
 save="$work/saves/$game.srm"
@@ -31,7 +32,7 @@ push() {
   fi
   # shellcheck disable=SC2029
   ssh "$deck" "cp -p \"$remote_save\" \"$remote_save.bak-trade-$(date +%Y%m%d-%H%M%S)\""
-  scp -q "$save" "$deck:\"$remote_save\""
+  scp -q "$save" "$deck:$remote_save"
   cp -p "$save" "$work/pulled.srm"
   echo "save sent to the Deck ($account)"
 }
@@ -56,7 +57,7 @@ fi
 
 rom="$work/$game.gba"
 if [ ! -f "$rom" ]; then
-  scp -q "$deck:\"$remote_rom\"" "$rom"
+  scp -q "$deck:$remote_rom" "$rom"
 fi
 [ "$(md5 -q "$rom")" = "$rom_md5" ] || {
   echo "$rom is not the vanilla Emerald dump" >&2
@@ -67,7 +68,7 @@ if [ -f "$save" ] && ! cmp -s "$save" "$work/pulled.srm" 2>/dev/null; then
   echo "$save was changed and never sent: run 'emerald-trade push' first" >&2
   exit 1
 fi
-scp -q "$deck:\"$remote_save\"" "$save"
+scp -q "$deck:$remote_save" "$save"
 cp -p "$save" "$work/pulled.srm"
 cp -p "$save" "$work/backup/$(date +%Y%m%d-%H%M%S).srm"
 
