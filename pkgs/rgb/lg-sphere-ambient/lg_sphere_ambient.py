@@ -286,6 +286,12 @@ class OpenRGBSink:
             if not self.devices:
                 self.client = None
 
+    def blackout(self):
+        """Every in-scope LED to black (Direct mode, so black means off).
+        Used while no session shows the LG output and on exit, so the
+        firmware rainbow never runs when nobody is at the desk."""
+        self.push((0, 0, 0), min_delta=1)
+
     def stop(self):
         try:
             if self.client:
@@ -330,7 +336,7 @@ def wayland_sockets():
     return ([current] if current else []) + [s for s in found if s != current]
 
 
-def open_capture(args, stop):
+def open_capture(args, stop, on_wait=None):
     """Wait until a compositor exposes the LG output; None once stopped.
 
     The output can be missing for hours (headless streaming session, monitor
@@ -354,6 +360,12 @@ def open_capture(args, stop):
             if last_log is not None:
                 log.info("screencopy started on %s (%s)", args.output, sock)
             return cap
+        if on_wait is not None:
+            # Re-run every round: OpenRGB may come up after us at boot.
+            try:
+                on_wait()
+            except Exception as e:
+                log.warning("blackout failed: %s", e)
         now = time.monotonic()
         if last_log is None or now - last_log >= 600:
             log.warning(
@@ -690,31 +702,6 @@ def main():
     signal.signal(signal.SIGTERM, on_signal)
     signal.signal(signal.SIGINT, on_signal)
 
-    # Wait for the monitor to be present (e.g. early in boot, USB not ready)
-    dev = None
-    while not stop[0]:
-        mons = lg.find_monitors()
-        if mons:
-            try:
-                dev = hid.Device(path=mons[0]["path"])
-                log.info("opened %s serial=%s", mons[0]["model"], mons[0]["serial"])
-                break
-            except Exception as e:
-                log.warning("hid open failed: %s", e)
-        log.info("no LG monitor on USB, retrying...")
-        time.sleep(5)
-    if stop[0]:
-        return 0
-
-    cap = open_capture(args, stop)
-    if cap is None:
-        dev.close()
-        return 0
-
-    lg.send_command(lg.control_commands["color_video_sync"], dev)
-    lg.send_command(lg.brightness_commands[args.brightness], dev)
-    log.info("ambient loop running at %d fps target on %s", args.fps, args.output)
-
     # Optional OpenRGB fan-out
     orgb = None
     if args.openrgb:
@@ -786,6 +773,51 @@ def main():
             args.gpu_logo_threshold,
         )
 
+    # Wait for the monitor to be present (e.g. early in boot, USB not ready)
+    dev = None
+    while not stop[0]:
+        mons = lg.find_monitors()
+        if mons:
+            try:
+                dev = hid.Device(path=mons[0]["path"])
+                log.info("opened %s serial=%s", mons[0]["model"], mons[0]["serial"])
+                break
+            except Exception as e:
+                log.warning("hid open failed: %s", e)
+        log.info("no LG monitor on USB, retrying...")
+        # Monitor asleep or off (its USB hub goes with it): the rest of
+        # the rig still has to go dark.
+        if orgb is not None:
+            try:
+                orgb.blackout()
+            except Exception as e:
+                log.warning("blackout failed: %s", e)
+        time.sleep(5)
+    if stop[0]:
+        if orgb is not None:
+            orgb.blackout()
+            orgb.stop()
+        return 0
+
+    def go_dark():
+        """No session shows the LG output (boot, greeter, logout): lights off."""
+        lg.send_command(lg.control_commands["turn_off"], dev)
+        if orgb is not None:
+            orgb.blackout()
+
+    def light_up():
+        lg.send_command(lg.control_commands["turn_on"], dev)
+        lg.send_command(lg.control_commands["color_video_sync"], dev)
+        lg.send_command(lg.brightness_commands[args.brightness], dev)
+
+    cap = open_capture(args, stop, on_wait=go_dark)
+    if cap is None:
+        go_dark()
+        dev.close()
+        return 0
+    light_up()
+    log.info("ambient loop running at %d fps target on %s", args.fps, args.output)
+
     log.info(
         "colour algorithm: %s  ema=%.2f  capture-recycle=%.1fs  openrgb-fps=%.1f",
         args.algo,
@@ -844,9 +876,10 @@ def main():
                     cap.stop()
                 except Exception:
                     pass
-                cap = open_capture(args, stop)
+                cap = open_capture(args, stop, on_wait=go_dark)
                 if cap is None:
                     break
+                light_up()
                 last_recycle = time.perf_counter()
                 continue
             raw_zones = sample_zones(mm, w, h, stride, args.algo)
@@ -956,6 +989,10 @@ def main():
         except Exception:
             pass
         if orgb is not None:
+            try:
+                orgb.blackout()
+            except Exception:
+                pass
             orgb.stop()
         log.info("clean exit")
     return 0
