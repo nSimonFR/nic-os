@@ -130,15 +130,13 @@ in
       "ProtonVPN"
       "Urban VPN Desktop"
     ];
-    # Use RPi5 blocky for DNS (ad/tracker/malware blocking)
-    # Tailscale IP first (works everywhere), LAN second (home network),
-    # Cloudflare/Google last resort if RPi5 is unreachable (not Quad9: it
-    # stopped serving France on 2026-11-24 over a court blocking order)
-    dns = [
-      "100.122.54.2" # RPi5 – Tailscale
-      "1.1.1.1" # Cloudflare – fallback
-      "8.8.8.8" # Google – fallback
-    ];
+    # Blocky comes through tailmux's personal-dns entry (resolver #1 while it is
+    # on). Off (`tailmux-dns off`, bad link), DNS is the network's own (DHCP), so
+    # it does not hang on the tunnel and captive portals still resolve.
+    dns = [ ];
+    # Bare names (`ssh rpi5`) even while personal-dns is off: personal is
+    # peer_only, so tailmux only installs this search domain through personal-dns.
+    search = [ "gate-mintaka.ts.net" ];
   };
 
   programs.zsh.enable = true;
