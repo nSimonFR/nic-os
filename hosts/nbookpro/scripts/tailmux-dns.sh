@@ -23,6 +23,12 @@ enabled() {
     '.tailnets[] | select(.name == $n) | .enabled' >/dev/null
 }
 
+# Only a running entry makes tailmux answer every name (NeedsLogin, Starting: not yet).
+running() {
+  curl -fsS -m5 "$api/status" | jq -e --arg n "$entry" \
+    '.tailnets[] | select(.name == $n) | .state == "Running"' >/dev/null
+}
+
 toggle() {
   curl -fsS -m20 -X POST -H 'X-Tailmux: 1' "$api/tailnets/$entry/$1" >/dev/null
 }
@@ -58,7 +64,7 @@ watch_on() {
     curl -fsS -m3 -o /dev/null https://1.0.0.1/cdn-cgi/trace 2>/dev/null && ok=0
   fi
   {
-    tail -n $((window - 1)) "$state/checks" 2>/dev/null
+    tail -n $((window - 1)) "$state/checks" 2>/dev/null || true
     echo "$ok"
   } >"$state/checks.new"
   mv "$state/checks.new" "$state/checks"
@@ -117,7 +123,11 @@ status)
   if enabled; then echo "tailnet DNS: on"; else echo "tailnet DNS: off"; fi
   ;;
 watch)
-  if enabled; then watch_on; else watch_off; fi
+  if running; then
+    watch_on
+  elif ! enabled; then
+    watch_off
+  fi
   ;;
 *)
   echo "usage: tailmux-dns on|off|status|watch" >&2
