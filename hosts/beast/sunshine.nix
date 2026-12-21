@@ -11,6 +11,8 @@ let
   # Sunshine's command line from the module's user unit: its generated sunshine.conf and
   # apps.json. The unit itself is not started (autoStart = false): sway runs Sunshine.
   sunshine = config.systemd.user.services.sunshine.serviceConfig.ExecStart;
+  # Any Sunshine of this user, whatever its store path (an old one after an upgrade).
+  killSunshine = "${pkgs.procps}/bin/pkill -9 -u ${username} -f \"/bin/sunshine \"";
   # LD_LIBRARY_PATH: NVENC dlopens libcuda.so.1 from the driver ("Cannot load libcuda.so.1").
   swayConfig = pkgs.writeText "stream-session-sway.conf" ''
     output HEADLESS-1 mode 1280x800@60Hz
@@ -100,6 +102,11 @@ in
       Restart = "on-failure";
       RestartSec = 10;
       ExecStart = "${pkgs.sway}/bin/sway --unsupported-gpu -c ${swayConfig}";
+      # PAMName puts sway and Sunshine in a session scope outside this unit's cgroup, so a
+      # stop (each deploy that changes the config) leaves the old Sunshine holding the
+      # streaming ports, and the new one exits at once: Moonlight then fails until it is killed.
+      ExecStartPre = "-${killSunshine}";
+      ExecStopPost = "-${killSunshine}";
     };
   };
 
