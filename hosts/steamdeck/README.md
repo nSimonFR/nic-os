@@ -129,7 +129,7 @@ override `config/gpSP/Pokemon - Emerald.cfg` turns auto states off, and
 `config/gpSP/Pokemon - Emerald.opt` sets `gpsp_serial = "rfu"`.
 `per-user-saves.nix` lists gpSP too, so each Steam account trades with its own save.
 
-On the Deck, the Steam shortcut « Pokémon Emeraude (échange) » runs
+On the Deck, the Steam shortcut "Pokemon - Emerald (trade)" runs
 `flatpak run org.libretro.RetroArch -L <cores>/gpsp_libretro.so --host <rom>` and
 waits for a player. On nBookPro, `emerald-trade` copies wycer's save from the Deck,
 connects to it, and copies the save back when RetroArch quits (the Deck's copy is kept

@@ -92,7 +92,7 @@ core_options_path = "$work/core-options.cfg"
 EOF
 echo 'gpsp_serial = "rfu"' >"$work/core-options.cfg"
 
-echo "connecting to $deck: on the Deck, start « Pokémon Emeraude (échange) » first"
+echo "connecting to $deck: on the Deck, start "Pokemon - Emerald (trade)" first"
 "$ra" --appendconfig "$work/trade.cfg" -L "$core" --connect "$deck" --nick Nico "$rom" || true
 
 push
