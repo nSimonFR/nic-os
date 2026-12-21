@@ -25,6 +25,8 @@ let
           name = "personal";
           # Explicit: tailmux writes a missing `state` back into the config at start.
           state = "personal";
+          # Machines only: its DNS and subnet routes come from personal-dns below.
+          peer_only = true;
           # Name and served ports: shared/nbookpro-tailnet.nix.
           inherit (tailnet) hostname;
           serve = lib.mapAttrsToList (_: s: {
@@ -35,6 +37,16 @@ let
         {
           name = "work";
           state = "work";
+        }
+        # Same tailnet again, as a second device: it carries the console's
+        # "Override local DNS" (blocky) and the subnet routes, so `tailmux-dns off`
+        # (tailmux-dns.nix) drops them on a bad link and the machines stay reachable.
+        # Last, so bare names never pick it.
+        {
+          name = "personal-dns";
+          state = "personal-dns";
+          hostname = "nbookpro-dns";
+          shields_up = true;
         }
       ];
       tun.enabled = true;
