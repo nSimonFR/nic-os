@@ -120,6 +120,23 @@ restic-saves restore <id> --target /tmp/r --include '/by-user/<account>/retroarc
 
 and copy the file over the current one (back that one up first).
 
+## Pokémon trades
+
+mGBA's libretro core has no link cable, so trades run on the gpSP core: it emulates
+the GBA Wireless Adapter over RetroArch netplay (Union Room), each side with its own
+game and save. Both cores read the same 128 KiB `.srm`; states differ, so the gpSP
+override `config/gpSP/Pokemon - Emerald.cfg` turns auto states off, and
+`config/gpSP/Pokemon - Emerald.opt` sets `gpsp_serial = "rfu"`.
+`per-user-saves.nix` lists gpSP too, so each Steam account trades with its own save.
+
+On the Deck, the Steam shortcut « Pokémon Emeraude (échange) » runs
+`flatpak run org.libretro.RetroArch -L <cores>/gpsp_libretro.so --host <rom>` and
+waits for a player. On nBookPro, `emerald-trade` copies wycer's save from the Deck,
+connects to it, and copies the save back when RetroArch quits (the Deck's copy is kept
+as `.srm.bak-trade-<time>`; `emerald-trade push` retries a failed copy). RetroArch
+(1.22.2) and the gpSP build must match on both sides: update both from the buildbot
+together. The cores are not in Nix: the Deck's came from RetroArch's core updater.
+
 ## ROM hacks and RetroAchievements
 
 RetroAchievements identifies a game by the MD5 of the ROM RetroArch loads, and RetroArch

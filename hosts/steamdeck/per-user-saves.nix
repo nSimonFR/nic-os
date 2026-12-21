@@ -13,6 +13,7 @@ let
   # RetroArch core folder / ROM file name without extension.
   retroarch = [
     "mGBA/Pokemon - Emerald" # vanilla ROM + cheats (README: ROM hacks and RetroAchievements)
+    "gpSP/Pokemon - Emerald" # trades over netplay (README: Pokémon trades)
     "Gambatte/ucity"
   ];
   # Dolphin game IDs (dolphin-tool header -i <rom>).

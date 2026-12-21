@@ -84,6 +84,7 @@ in
       "plex"
       "postman"
       "raycast"
+      "retroarch-metal" # emerald-trade; same version as the Deck's flatpak for netplay
       "rocket"
       "sikarugir"
       "slack"

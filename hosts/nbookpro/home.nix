@@ -51,6 +51,14 @@
         ];
         text = builtins.readFile ./scripts/entire-trusk-enable.sh;
       })
+      (pkgs.writeShellApplication {
+        name = "emerald-trade"; # Pokémon trades with the Deck (steamdeck README)
+        runtimeInputs = [
+          pkgs.curl
+          pkgs.unzip
+        ];
+        text = builtins.readFile ./scripts/emerald-trade.sh;
+      })
     ];
 
     sessionVariables = {
