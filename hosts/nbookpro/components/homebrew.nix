@@ -73,6 +73,8 @@ in
       "linear"
       "maccy"
       "macmediakeyforwarder"
+      # Client for beast's Sunshine (hosts/beast/sunshine.nix): pair once, then host `beast`.
+      "moonlight"
       # rpi5's Nextcloud files in Finder via File Provider (Settings → General →
       # Enable File Provider): no mount, so no "Server connections interrupted".
       "nextcloud"
