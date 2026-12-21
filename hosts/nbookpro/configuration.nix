@@ -34,19 +34,20 @@ let
             ${if s.https or false then "https" else "tcp"} = toString s.local;
           }) tailnet.serve;
         }
-        {
-          name = "work";
-          state = "work";
-        }
         # Same tailnet again, as a second device: it carries the console's
         # "Override local DNS" (blocky) and the subnet routes, so `tailmux-dns off`
         # (tailmux-dns.nix) drops them on a bad link and the machines stay reachable.
-        # Last, so bare names never pick it.
+        # Before work: tailmux takes the first tailnet that overrides DNS, and
+        # work overrides it too (Cloudflare, Google).
         {
           name = "personal-dns";
           state = "personal-dns";
           hostname = "nbookpro-dns";
           shields_up = true;
+        }
+        {
+          name = "work";
+          state = "work";
         }
       ];
       tun.enabled = true;
