@@ -46,6 +46,9 @@ in
       capture = "wlr";
       encoder = "nvenc";
       output_name = "HEADLESS-1";
+      # Capture on the card sway renders on (WLR_RENDER_DRM_DEVICE): Sunshine defaults to
+      # renderD128, the iGPU, and then every dmabuf screencopy fails (black stream).
+      adapter_name = "/dev/dri/by-path/pci-0000:01:00.0-render";
       # Sunshine's virtual mouse is seen by every compositor, the greeter on the real
       # monitor too: the Deck's trackpad moved that cursor and kept the display awake.
       mouse = "disabled";
