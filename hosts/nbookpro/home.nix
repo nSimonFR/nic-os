@@ -22,6 +22,7 @@
     ./symbolic-hotkeys.nix
     ./zen.nix
     ./meet-headset.nix
+    ./tailmux-dns.nix
     ../../shared/t3-keybindings.nix
   ];
 
