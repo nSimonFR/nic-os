@@ -3,6 +3,7 @@
 # Adapter (Union Room) links this Mac's RetroArch to the Deck's, each with its own save.
 # Usage: emerald-trade [push]   (push = only send the local save back to the Deck)
 # README: hosts/steamdeck/README.md, "Pokémon trades".
+set -euo pipefail
 deck=${EMERALD_DECK:-steamdeck}
 account=${EMERALD_ACCOUNT:-wycer} # Deck Steam account whose save is played here
 game="Pokemon - Emerald"
@@ -18,6 +19,11 @@ core="$HOME/Library/Application Support/RetroArch/cores/gpsp_libretro.dylib"
 core_url=https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/gpsp_libretro.dylib.zip
 
 mkdir -p "$work/saves" "$work/states" "$work/backup"
+
+ssh -o ConnectTimeout=8 "$deck" true || {
+  echo "the Deck ($deck) does not answer: wake it up, then retry" >&2
+  exit 1
+}
 
 push() {
   if cmp -s "$save" "$work/pulled.srm"; then
