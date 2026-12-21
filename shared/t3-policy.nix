@@ -7,7 +7,8 @@
 # models) free in the UI. Left to each host: its own instances (rpi5's Hermes, Asale,
 # Antigravity), its name and icon, `fastWorktreeCheckout` and
 # `requireConnectDeviceApproval` (Mac only, on purpose), credentials (GitHub token, MCP
-# servers) and per-project settings (a policy can't manage those). An invalid policy stops T3 from
+# servers with secrets) and per-project settings (a policy can't manage those). Aperture's
+# MCP server, which needs no secret, is locked below. An invalid policy stops T3 from
 # starting: check with `t3 policy check <file>` (the `t3-policy` flake check does it).
 {
   lib,
@@ -15,6 +16,9 @@
   claudeBinary ? null,
   # The Linux T3 servers (rpi5, beast) also run the Labs MCP gateway and simlock hosts.
   server ? false,
+  # The host's `aperture-codemode` (home/mcp.nix): Aperture's MCP behind Code Mode, for
+  # every agent T3 runs (Claude also gets it from its own config, with the send tool).
+  apertureCodemode ? null,
 }:
 let
   locked = value: {
@@ -263,7 +267,19 @@ in
         enabled = true;
       };
     };
-
+  }
+  // lib.optionalAttrs (apertureCodemode != null) {
+    "mcpServers.aperture" = locked {
+      enabled = true;
+      transport = {
+        type = "stdio";
+        command = apertureCodemode;
+        args = [ ];
+        env = [ ];
+      };
+    };
+  }
+  // {
     # One-time prompts and migrations, done on every host already.
     deviceOnboardingCompleted = default true;
     githubStarPromptDismissed = default true;

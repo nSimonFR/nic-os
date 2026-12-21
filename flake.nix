@@ -476,6 +476,7 @@
                 render {
                   claudeBinary = "/etc/profiles/per-user/nsimon/bin/claude";
                   server = true;
+                  apertureCodemode = "/etc/profiles/per-user/nsimon/bin/aperture-codemode";
                 }
               }
               # BeAsT adds host-only keys (shared/t3-policy-linux.nix).
