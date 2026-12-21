@@ -869,3 +869,26 @@ test("serveDirect: Aperture lists a direct connector from disk and calls it by t
     app.http.close();
   }
 });
+
+test("a built server is collectable at once: no pending listWaitMs timer holds it", async () => {
+  const { setFlagsFromString } = await import("node:v8");
+  const { runInNewContext } = await import("node:vm");
+  setFlagsFromString("--expose-gc");
+  const gc = runInNewContext("gc");
+  const up = { known: async () => new Map([["a_b", { name: "a_b" }]]) };
+  const ref = new WeakRef(await buildServer(up, () => {}, "test", 10_000));
+  await new Promise((r) => setImmediate(r));
+  gc();
+  assert.equal(ref.deref(), undefined);
+});
+
+test("http mode closes each connection after its response (no half-open keep-alive)", async () => {
+  const http = serveHttp({ known: async () => new Map() });
+  await new Promise((r) => http.listen(0, "127.0.0.1", r));
+  try {
+    const r = await fetch(`http://127.0.0.1:${http.address().port}/health`);
+    assert.equal(r.headers.get("connection"), "close");
+  } finally {
+    http.close();
+  }
+});
