@@ -79,8 +79,10 @@ cp -p "$save" "$work/pulled.srm"
 cp -p "$save" "$work/backup/$(date +%Y%m%d-%H%M%S).srm"
 
 # Kept apart from any other RetroArch setup: own save dirs, no auto states (an mGBA
-# state is not a gpSP one), the link mode the Deck uses too.
+# state is not a gpSP one), the link mode the Deck uses too. RetroArch writes appended
+# keys into its main config on exit: config_save_on_exit off keeps them out.
 cat >"$work/trade.cfg" <<EOF
+config_save_on_exit = "false"
 savefile_directory = "$work/saves"
 savestate_directory = "$work/states"
 savestate_auto_load = "false"
