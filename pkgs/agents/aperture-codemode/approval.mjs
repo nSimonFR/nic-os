@@ -3,13 +3,12 @@
 // of the same `execute` carries his answer and resumes the run where it stopped.
 // Fail closed: no, no answer, an app that cannot ask or a restart all mean the tool never runs.
 import { randomUUID } from "node:crypto";
-import { acceptedContent, CLIENT_CAPABILITIES_META_KEY, inputRequired } from "@modelcontextprotocol/server";
+import { CLIENT_CAPABILITIES_META_KEY, inputRequired } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { StopRun } from "./sandbox.mjs";
 
-const ANSWER = z.object({
-  approve: z.boolean().describe("Tick to let this run. Anything else refuses it."),
-});
+// No field to fill: the app's own Accept and Deny buttons are the answer.
+const NO_FIELDS = z.object({});
 const MAX_SHOWN = 8_000;
 
 /** The tool and its whole input, one field per line; control and bidi characters made visible. */
@@ -121,7 +120,7 @@ export class Approvals {
     if (!found) throw new Error("This approval was already used, or expired. Nothing more ran.");
     this.waiting.delete(id);
     const { run, ask } = found;
-    const yes = acceptedContent(ctx.mcpReq.inputResponses, "approval", ANSWER)?.approve === true;
+    const yes = ctx.mcpReq.inputResponses?.approval?.action === "accept";
     run.asks = run.asks.filter((a) => a !== ask);
     ask.resolve(run.code !== code ? "refused, the code changed" : yes ? "approved" : "refused by Nico");
     return run;
@@ -130,7 +129,7 @@ export class Approvals {
   /** The `execute` result that makes the client show the question. */
   request(ask) {
     return inputRequired({
-      inputRequests: { approval: inputRequired.elicit({ message: ask.message, requestedSchema: ANSWER }) },
+      inputRequests: { approval: inputRequired.elicit({ message: ask.message, requestedSchema: NO_FIELDS }) },
       requestState: ask.id,
     });
   }

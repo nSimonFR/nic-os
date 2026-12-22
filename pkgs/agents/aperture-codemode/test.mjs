@@ -910,6 +910,7 @@ const T3 = [
 async function guarded(t, answer, { options, mode = { pin: "2026-07-28" } } = {}) {
   const ran = [];
   const asked = [];
+  const forms = [];
   const logged = [];
   const up = new Upstream("http://unused");
   stubClient(up, {
@@ -930,6 +931,7 @@ async function guarded(t, answer, { options, mode = { pin: "2026-07-28" } } = {}
   if (answer)
     client.setRequestHandler("elicitation/create", async (req) => {
       asked.push(req.params.message);
+      forms.push(req.params.requestedSchema);
       return answer(req.params);
     });
   const bodies = [];
@@ -949,9 +951,9 @@ async function guarded(t, answer, { options, mode = { pin: "2026-07-28" } } = {}
     const r = await client.callTool({ name: "execute", arguments: { code } });
     return { isError: r.isError ?? false, text: r.content[0].text };
   };
-  return { ran, asked, logged, approvals, client, url, bodies, execute };
+  return { ran, asked, forms, logged, approvals, client, url, bodies, execute };
 }
-const approve = () => ({ action: "accept", content: { approve: true } });
+const approve = () => ({ action: "accept", content: {} });
 const LAUNCH = `codemode.t3_t3_thread_launch({ prompt: "fix it", runtimeMode: "full-access" })`;
 
 test("a guarded call waits for approval, then the run goes on without repeating earlier calls", async (t) => {
@@ -967,6 +969,7 @@ test("a guarded call waits for approval, then the run goes on without repeating 
   assert.equal(g.asked.length, 1);
   assert.match(g.asked[0], /Allow t3_t3_thread_launch\?[^]*prompt: fix it\nruntimeMode: full-access/);
   assert.equal(g.approvals.waiting.size, 0);
+  assert.deepEqual(g.forms[0].properties, {});
 });
 
 test("a listed tool asks whatever its own label says, and shows the whole mail", async (t) => {
@@ -987,6 +990,12 @@ test("the call log names the client as configured, not as it calls itself", asyn
   assert.deepEqual([...new Set(g.logged.map((e) => e.client))], ["chatgpt"]);
 });
 
+test("Accept alone approves, with or without an empty form", async (t) => {
+  const g = await guarded(t, () => ({ action: "accept" }));
+  await g.execute(`async () => ${LAUNCH}`);
+  assert.deepEqual(g.ran, ["t3_t3_thread_launch"]);
+});
+
 test("still exactly two tools, and execute is not labelled read-only", async (t) => {
   const g = await guarded(t, approve);
   const { tools } = await g.client.listTools();
@@ -997,7 +1006,6 @@ test("still exactly two tools, and execute is not labelled read-only", async (t)
 for (const [name, answer] of [
   ["declined", () => ({ action: "decline" })],
   ["cancelled", () => ({ action: "cancel" })],
-  ["sent unticked", () => ({ action: "accept", content: { approve: false } })],
 ])
   test(`a question ${name} ends the run, and the code cannot catch it`, async (t) => {
     const g = await guarded(t, answer);

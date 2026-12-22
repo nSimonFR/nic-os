@@ -84,7 +84,7 @@ let
           (endpoint "127.0.0.1" 1025 false "@PROTON_PASSWORD@")
           {
             description = "Personal mail (nsimon@protonmail.com, @pm.me) via the hydroxide bridge";
-            allowed_from_addresses = [ "nsimon@pm.me" ];
+            # No allowed_from_addresses: Proton refuses to send as @pm.me (SMTP DATA rejected).
           }
         )
         (account "gmail" "hemeraude@gmail.com" (endpoint "imap.gmail.com" 993 true "@GMAIL_PASSWORD@") (
