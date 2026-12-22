@@ -34,7 +34,7 @@ Endpoints (one per homepage tile, three stats each):
   /blocky    — Blocky DNS (queries, share blocked, failed answers) — Prometheus /metrics,
                read on every request (LIVE_KEYS)
   /hermes    — Hermes cron jobs, every profile (active, paused, failing) — its jobs.json
-  /agentvault — Agent Vault (keys swapped in, errors, both in the last hour; credentials)
+  /onecli — OneCLI (keys set, errors, both in the last hour; credentials)
                — direct read-only SQLite, read on every request (LIVE_KEYS)
   /yesterday — the last journal entry: summary, key facts, streaks — journal-daily's state
   /agenda    — next events of the coming 7 days — Nextcloud CalDAV and the ics-mirror
@@ -253,7 +253,6 @@ class Config:
     blocky_metrics_url: str = "http://127.0.0.1:4000/metrics"
     hermes_home: str = "/home/nsimon/.hermes"
     # Agent Vault's request log and credentials (hosts/rpi5/security/agent-vault.nix).
-    agent_vault_db: str = "/var/lib/agent-vault/.agent-vault/agent-vault.db"
     # ics-mirror's windowed copies of the webcal feeds Nextcloud cannot serve over
     # CalDAV (hosts/rpi5/knowledge/calino.nix): read as files, never fetched.
     agenda_feeds: tuple = ()
@@ -299,7 +298,6 @@ class Config:
             bridge_dbs=tuple(d for d in s("BRIDGE_DBS", "").split(",") if d),
             blocky_metrics_url=s("BLOCKY_METRICS_URL", cls.blocky_metrics_url),
             hermes_home=s("HERMES_HOME", cls.hermes_home),
-            agent_vault_db=s("AGENT_VAULT_DB", cls.agent_vault_db),
             agenda_feeds=tuple(f for f in s("AGENDA_FEEDS", "").split(",") if f),
             # STATE_DIRECTORY is set by systemd StateDirectory=.
             state_dir=s("STATE_DIRECTORY", DEFAULT_STATE_DIR),
@@ -362,7 +360,7 @@ class Stats:
         "agenda",
         "listening",
         "week",
-        "agentvault",
+        "onecli",
     )
 
     def __init__(self):
@@ -2480,31 +2478,23 @@ def fetch_hermes(cfg, run):
 # and day. Music minutes are the track's length; a game's are the session's
 # `timeSpent`. Sessions logged without hours (steam-to-ryot's UNTIMED_ON,
 # `startedOn` set) keep their day but not their time, as in journal-daily.
-def fetch_agentvault(cfg, run):
-    # The request log keeps a few hours only (a row cap, not the 72 h the docs
-    # promise), so every figure is the last hour. `brokered` is a request that
-    # matched a broker rule, i.e. had a real key swapped in or attached; `errors`
-    # is an upstream 4xx/5xx or a broker refusal over ALL proxied traffic, which
-    # is what an expired key or a rate limit looks like from here.
-    db = cfg.agent_vault_db
-    hour = "created_at > datetime('now', '-1 hour')"
+def fetch_onecli(cfg, run):
+    # The router sends only brokered hosts to the gateway, so `errors` is what an
+    # expired key or a rate limit looks like from here. Same last hour for both.
+    used, errors, services = pg_superuser(
+        cfg,
+        run,
+        "onecli",
+        "SELECT (SELECT count(*) FROM request_logs WHERE injection_count > 0 AND recent),"
+        " (SELECT count(*) FROM request_logs WHERE status >= 400 AND recent),"
+        " (SELECT count(*) FROM secrets WHERE deleted_at IS NULL);".replace(
+            "recent", "created_at > now() at time zone 'utc' - interval '1 hour'"
+        ),
+    ).split("|")
     return {
-        "brokered": "%d/h"
-        % sqlite_count(
-            cfg,
-            run,
-            db,
-            f"SELECT COUNT(*) FROM request_logs WHERE {hour} AND matched_service <> '';",
-        ),
-        "errors": "%d/h"
-        % sqlite_count(
-            cfg,
-            run,
-            db,
-            f"SELECT COUNT(*) FROM request_logs WHERE {hour}"
-            " AND (status >= 400 OR error_code <> '');",
-        ),
-        "credentials": sqlite_count(cfg, run, db, "SELECT COUNT(*) FROM credentials;"),
+        "brokered": f"{int(used)}/h",
+        "errors": f"{int(errors)}/h",
+        "credentials": int(services),
     }
 
 
@@ -2694,7 +2684,7 @@ def fetch_week(cfg, run, now=None, days=7, top=5):
 LIVE_KEYS = {
     "memos",
     "blocky",
-    "agentvault",
+    "onecli",
     "yesterday",
     "agenda",
     "listening",
@@ -2709,7 +2699,7 @@ LIVE_TTL = {
     "week": 120,
     "listening": 60,
     "yesterday": 300,
-    "agentvault": 60,
+    "onecli": 60,
 }
 _live_at = {}
 
@@ -2741,7 +2731,7 @@ FETCHERS = {
     "matrix": fetch_matrix,
     "blocky": fetch_blocky,
     "hermes": fetch_hermes,
-    "agentvault": fetch_agentvault,
+    "onecli": fetch_onecli,
     "yesterday": fetch_yesterday,
     "agenda": fetch_agenda,
     "listening": fetch_listening,

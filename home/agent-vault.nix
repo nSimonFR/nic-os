@@ -1,7 +1,7 @@
-# Agent Vault (hosts/rpi5/security/agent-vault.nix) for Claude sessions off the Pi
+# OneCLI (hosts/rpi5/security/onecli.nix) for Claude sessions off the Pi
 # (the Mac, beast): opt-in, never a global proxy.
 #
-# The vault MITMs everything it proxies and the Pi reaches less than the Mac does
+# The Pi's proxy reaches less than the Mac does
 # (not the work tailnet), so a session-wide HTTPS_PROXY broke every host the Pi
 # can't see, with a misleading x509 (2026-11-03). A session only gets
 # AGENT_VAULT_ENV; a skill that needs a brokered key sources it in the same

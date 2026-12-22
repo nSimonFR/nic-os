@@ -313,6 +313,19 @@ in
     };
   };
 
+  # Hermes reads proxy.env only at start; bootstrap rewrites it only on change.
+  systemd.paths.onecli-hermes-restart = {
+    wantedBy = [ "paths.target" ];
+    pathConfig.PathChanged = "${agentDir}/proxy.env";
+  };
+  systemd.services.onecli-hermes-restart = {
+    description = "Restart Hermes onto a new OneCLI proxy env";
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart = "${pkgs.systemd}/bin/systemctl --user -M nsimon@ restart hermes.service";
+    };
+  };
+
   # Upstream never prunes its request log.
   systemd.services.onecli-prune = {
     description = "OneCLI: drop request logs older than 3 days";
@@ -324,6 +337,40 @@ in
       ExecStart = ''${psql} -c "DELETE FROM request_logs WHERE created_at < now() - interval '3 days'"'';
     };
   };
+
+  nic.externalTiles = [
+    {
+      order = 345;
+      tile = {
+        name = "OneCLI";
+        icon = "mdi-shield-key";
+        group = "Home & system";
+        description = "Agents' API keys";
+        widget = {
+          type = "customapi";
+          url = "http://127.0.0.1:8087/onecli";
+          refreshInterval = 300000;
+          mappings = [
+            {
+              field = "brokered";
+              label = "Keys used";
+              format = "text";
+            }
+            {
+              field = "errors";
+              label = "Errors";
+              format = "text";
+            }
+            {
+              field = "credentials";
+              label = "Credentials";
+              format = "number";
+            }
+          ];
+        };
+      };
+    }
+  ];
 
   nic.services.onecli = {
     backup = [ "none" ];

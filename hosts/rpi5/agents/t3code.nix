@@ -34,7 +34,10 @@ let
         "localhost"
         "127.0.0.1"
         "::1"
-        config.systemd.services.agent-vault-bootstrap.environment.AGENT_VAULT_NO_PROXY
+        "api.telegram.org"
+        ".ts.net"
+        ".entire.io"
+        ".entire.com"
         "api.github.com"
         "uploads.github.com"
       ];
@@ -81,7 +84,7 @@ in
       ]);
   };
 
-  # T3 hands Chrome the server env, Agent Vault proxy included; Chrome drops
+  # T3 hands Chrome the server env, OneCLI's proxy included; Chrome drops
   # the proxy's credentials and the proxy refuses it. Under KDE, Chrome reads
   # kioslaverc instead of *_PROXY. Both KDE vars are required (tested).
   systemd.tmpfiles.rules = [
@@ -110,12 +113,12 @@ in
       WorkingDirectory = homeDir;
 
       ExecStart = "${t3code}/bin/t3 serve --no-browser";
-      # Agent Vault's proxy env (hosts/rpi5/security/agent-vault.nix), for the server and
+      # OneCLI's proxy env (hosts/rpi5/security/onecli.nix), for the server and
       # every session: T3's own GitHub client and the skills hold placeholders
       # only. `-`: absent until the first bootstrap.
       # Overriding NO_PROXY takes a later EnvironmentFile: one wins over Environment=.
       EnvironmentFile = [
-        "-/var/lib/agent-vault-hermes/proxy.env"
+        "-/var/lib/onecli-agent/proxy.env"
         "${githubDirect}"
       ];
 

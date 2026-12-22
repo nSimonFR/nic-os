@@ -8,7 +8,7 @@ metadata:
 # Reactive Resume (v6)
 
 Self-hosted Reactive Resume **v6.1** on rpi5 (UI: `https://rpi5.gate-mintaka.ts.net/rxresume`, tailnet only).
-Two accounts, two keys, both brokered by Agent Vault (agents only hold placeholders):
+Two accounts, two keys, both brokered by OneCLI (the address picks the account, agents only hold placeholders):
 
 | Whose | Key variable | What lives there |
 |---|---|---|
@@ -19,9 +19,9 @@ Pick the account from who the request is about. Never cross them.
 
 ```bash
 rxr() {  # rxr <nico|alfie> <METHOD> <path under /api/openapi> [json body] [extra curl args]
-  ( set -a; . "${AGENT_VAULT_ENV:-/var/lib/agent-vault-hermes/proxy.env}"; set +a
+  ( set -a; . "${AGENT_VAULT_ENV:-/var/lib/onecli-agent/proxy.env}"; set +a
     k=$RXRESUME_API_KEY; [ "$1" = alfie ] && k=$RXRESUME_ALFIE_API_KEY
-    curl -sS --fail-with-body -m 300 -X "$2" "http://rxresume.home.arpa:13336/api/openapi$3" \
+    curl -sS --fail-with-body -m 300 -X "$2" "http://rxresume-$1.home.arpa:13336/api/openapi$3" \
       -H "x-api-key: $k" ${4:+-H 'Content-Type: application/json' -d "$4"} "${@:5}" )
 }
 rxr alfie GET /resumes | jq -r '.[] | "\(.updatedAt[:10])  \(.name)  \(.tags)"'   # sanity check
@@ -56,7 +56,7 @@ rxr alfie GET  "/cover-letters/<letterId>/exports/pdf" -o lettre.pdf
 Aperture's `rxresume_api_search` / `rxresume_api_execute` act as **Nico only**; anything about
 Alfie goes through `rxr alfie` above.
 
-Endpoint `http://rxresume.home.arpa:13336/mcp` (streamable HTTP, header `x-api-key`, same keys/vault).
+Endpoint `http://rxresume-<nico|alfie>.home.arpa:13336/mcp` (streamable HTTP, header `x-api-key`, same keys/vault).
 ~150 tools, e.g. `list_applications`, `update_application`, `add_application_note`,
 `attach_application_document`, `read_resume`, `download_resume_pdf`, `list_cover_letters`,
 `export_cover_letter`. Its AI tools (`tailor_resume_for_application`, `score_application_match`,

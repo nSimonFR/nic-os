@@ -6,18 +6,18 @@
   ...
 }:
 let
-  # gh through Agent Vault (hosts/rpi5/security/agent-vault.nix), which attaches
+  # gh through OneCLI (hosts/rpi5/security/onecli.nix), which attaches
   # nSimonFR-ai's token; gh only needs some token to think it is logged in.
   ghBrokered = pkgs.writeShellApplication {
     name = "gh";
     text = ''
-      proxy=/var/lib/agent-vault-hermes/proxy.env
+      proxy=/var/lib/onecli-agent/proxy.env
       if [ -r "$proxy" ]; then
         set -a
         # shellcheck source=/dev/null
         . "$proxy"
         set +a
-        export GH_TOKEN=agent-vault
+        export GH_TOKEN=onecli
         unset GITHUB_TOKEN
       fi
       exec ${pkgs.gh}/bin/gh "$@"
@@ -31,7 +31,7 @@ in
   ];
 
   # No ~/.ssh/age here: that master key decrypts every secret in the repo,
-  # Agent Vault's included. secrets-zsh (real Linear and Trusk tokens) is not
+  # OneCLI's keys included. secrets-zsh (real Linear and Trusk tokens) is not
   # declared on this host at all.
   nic.userSecretsFromSystem = true;
 

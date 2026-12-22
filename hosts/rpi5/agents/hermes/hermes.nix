@@ -313,7 +313,7 @@ let
       enabled = true;
       transport = "edit";
     };
-    # Messaging ignores the Agent Vault proxy env (execWrapper): Telegram is the
+    # Messaging ignores OneCLI's proxy env (execWrapper): Telegram is the
     # only way to reach Hermes, so it must not depend on the broker being up.
     gateway.trust_env = false;
     # No "gateway shutting down" ping to the home DM on every restart: ~12/day
@@ -499,10 +499,10 @@ let
   execWrapper = pkgs.writeShellScript "hermes-exec" ''
     set -a
     . /run/agenix/agent-env
-    # Agent Vault (hosts/rpi5/security/agent-vault.nix): proxy env + __placeholder__ values
+    # OneCLI (hosts/rpi5/security/onecli.nix): proxy env + __placeholder__ values
     # for the API keys, which are not in agent-env. Absent until the first bootstrap.
-    if [ -r /var/lib/agent-vault-hermes/proxy.env ]; then
-      . /var/lib/agent-vault-hermes/proxy.env
+    if [ -r /var/lib/onecli-agent/proxy.env ]; then
+      . /var/lib/onecli-agent/proxy.env
     fi
     set +a
     export HOME="/home/nsimon"

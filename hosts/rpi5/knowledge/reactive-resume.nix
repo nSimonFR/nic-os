@@ -21,7 +21,7 @@
 # The v6 migrations drop columns v5 reads: a v5 binary cannot run against a migrated
 # DB, so rolling back means restoring the pre-upgrade dump (PR runbook).
 # MCP: v6 serves a stateless streamable-HTTP MCP at /mcp (x-api-key or OAuth), so it
-# is https://<tailnet>/rxresume/mcp publicly and http://rxresume.home.arpa:13336/mcp
+# is https://<tailnet>/rxresume/mcp publicly and http://rxresume-<account>.home.arpa:13336/mcp
 # through Agent Vault (agent-vault.nix already injects x-api-key for that host).
 # OAuth sign-in for MCP clients is NOT supported under the /rxresume sub-path (its
 # well-known metadata lives at the domain root): use an API key.
