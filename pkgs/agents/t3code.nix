@@ -49,7 +49,7 @@ let
   sources = {
     linux-arm64 = {
       url = "https://github.com/nSimonFR-ai/t3code/releases/download/${forkTag}/t3-${version}-issues-linux-arm64.tar.gz";
-      hash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+      hash = "sha256-0YA/U5ruXT4ihsIw1In/IWoEhfOXUPGKvMm9T9Fwqp4=";
     };
     linux-x64 = {
       url = "https://github.com/pingdotgg/t3code/releases/download/v${version}/t3-${version}-linux-x64.tar.gz";
