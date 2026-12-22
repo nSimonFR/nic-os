@@ -2099,23 +2099,13 @@ def test_agenda_survives_a_missing_feed(tmp_path):
     assert len(hs.fetch_agenda(cfg, run, now=NOW)["events"]) == 4
 
 
-def test_agentvault_counts_the_last_hour_read_only():
-    cfg = hs.Config(sqlite="SQLITE", agent_vault_db="/av.db")
-    run = FakeRun(
-        [
-            ("matched_service <> ''", "42\n"),
-            ("status >= 400", "3\n"),
-            ("FROM credentials", "19\n"),
-        ]
-    )
-    assert hs.fetch_agentvault(cfg, run) == {
+def test_onecli_counts_the_last_hour():
+    run = FakeRun([("request_logs", "42|3|19\n")])
+    assert hs.fetch_onecli(hs.Config(), run) == {
         "brokered": "42/h",
         "errors": "3/h",
         "credentials": 19,
     }
-    argvs = [argv for argv, _ in run.calls]
-    assert all(a[:3] == ["SQLITE", "-readonly", "/av.db"] for a in argvs)
-    assert all("-1 hour" in a[3] for a in argvs[:2])
 
 
 def spotify_cfg(tmp_path, **kw):

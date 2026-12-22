@@ -120,7 +120,7 @@ let
   liveKeys = [
     "memos"
     "blocky"
-    "agentvault"
+    "onecli"
   ];
   refreshOf =
     keys:

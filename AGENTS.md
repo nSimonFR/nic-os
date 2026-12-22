@@ -18,8 +18,8 @@ the required CI checks and its `review-gate` status (`.github/workflows/review-g
 are green: Nico approved its head (a push voids it). Only Renovate's App bypasses it; nSimonFR-ai
 can't merge without it.
 
-On rpi5, git and gh reach GitHub through Agent Vault, which attaches nSimonFR-ai's
-token (`hosts/rpi5/security/agent-vault.nix`): plain `git push` / `gh pr create` already act as
+On rpi5, git and gh reach GitHub through OneCLI, which attaches nSimonFR-ai's
+token (`hosts/rpi5/security/onecli.nix`): plain `git push` / `gh pr create` already act as
 nSimonFR-ai, and `gh auth token` prints a placeholder. Elsewhere:
 
 - commit — `git -c user.name="nSimonFR-ai" commit …`

@@ -25,9 +25,9 @@
 # then Confirm in the app. Revoking one of the app's sessions (`t3 auth session
 # revoke`) revokes all of them: pair again after.
 #
-# Like the rpi5's server, it runs behind the Pi's Agent Vault: keys saved in T3
-# (Linear: `__linear_key__`) and the ones sessions use are placeholders, swapped
-# for the real value on the Pi. The env is fetched over ssh at each start
+# Like the rpi5's server, it runs behind the Pi's OneCLI: keys saved in T3
+# (Linear: `__linear_key__`) and the ones sessions use are placeholders, replaced
+# by the real value on the Pi. The env is fetched over ssh at each start
 # (shared/agent-vault-fetch.nix); the last copy is reused if the Pi is down.
 {
   config,

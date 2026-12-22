@@ -60,6 +60,8 @@ in
       # Agent Vault's proxy, for the Mac's and beast's agents (home/agent-vault.nix, hosts/beast/t3code.nix).
       # Plain HTTP proxy, so TCP; its agent token is the only gate.
       ${ts} serve   --bg --tcp=14322 tcp://127.0.0.1:14322
+      # OneCLI's router (security/onecli.nix). Its gateway already listens on the tailnet.
+      ${ts} serve   --bg --tcp=14254 tcp://127.0.0.1:10254
       # /mnt/data/cloud is a bind-mount of Nextcloud's user-files dir
       # (see hosts/rpi5/knowledge/nextcloud.nix systemd.mounts) — share that so clients see
       # a clean view of the user's files, not Nextcloud's config/, data/,
@@ -74,6 +76,7 @@ in
       ${serveDown}
       ${funnelDown}
       ${ts} serve  --tcp=14322 off || true
+      ${ts} serve  --tcp=14254 off || true
       ${ts} drive unshare cloud || true
     '';
   };

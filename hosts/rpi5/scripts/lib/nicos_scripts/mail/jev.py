@@ -50,7 +50,7 @@ from ..secrets import env_str
 
 DEFAULT_ENDPOINT = "https://api.typesafe.ai/v1/systemone"
 DEFAULT_MODEL = "jev-1.13.0"
-DEFAULT_ENV_FILE = "/var/lib/agent-vault-hermes/proxy.env"
+DEFAULT_ENV_FILE = "/var/lib/onecli-agent/proxy.env"
 
 # $0.042 per million input tokens, output free (docs.typesafe.ai/models).
 USD_PER_INPUT_TOKEN = 0.042 / 1_000_000

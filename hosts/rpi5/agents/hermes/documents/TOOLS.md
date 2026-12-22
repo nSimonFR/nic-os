@@ -5,7 +5,7 @@
 - OS: NixOS | Shell: zsh | Package Manager: Nix (flakes)
 - Config source: `~/nic-os/` → deploy by merging a PR to `main` (CI + Cachix agent). You have no sudo
 - **Rule:** Never edit /nix/store symlinks or /etc/ directly. Change the .nix files and ship them by PR.
-- Secrets, Agent Vault and web search rules are in SOUL.md.
+- Secrets, OneCLI and web search rules are in SOUL.md.
 
 ## Hermes Architecture
 
@@ -46,7 +46,7 @@ no HTTP gateway to curl.
 | Persona / these docs | `~/nic-os/hosts/rpi5/agents/hermes/documents/` | PR → merge (CI + Cachix deploy) |
 | Cron job bodies (`no_agent`) | `~/nic-os/hosts/rpi5/agents/hermes/cron-scripts/<name>.sh` | PR → merge (CI + Cachix deploy) |
 | Helpers and state seeds they call | `~/nic-os/hosts/rpi5/agents/hermes/workspace/` | PR → merge (CI + Cachix deploy) |
-| API keys, tokens | Re-encrypt `hosts/rpi5/secrets/agent-brokered-env.age` + a service in `agent-vault.nix` | PR → merge (CI + Cachix deploy) |
+| API keys, tokens | Re-encrypt `hosts/rpi5/secrets/agent-brokered-env.age` + a service in `onecli.nix` | PR → merge (CI + Cachix deploy) |
 | Cron jobs themselves | `~/.hermes/cron/jobs.json` (runtime) | No rebuild |
 
 **Deploy caveat:** the rsyncs in `hermes.nix` omit `--delete`, so a file removed

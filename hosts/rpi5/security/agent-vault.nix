@@ -301,19 +301,6 @@ in
     };
   };
 
-  # Hermes reads proxy.env only at start; bootstrap rewrites it only on change.
-  systemd.paths.agent-vault-hermes-restart = {
-    wantedBy = [ "paths.target" ];
-    pathConfig.PathChanged = "${hermesDir}/proxy.env";
-  };
-  systemd.services.agent-vault-hermes-restart = {
-    description = "Restart Hermes onto a new Agent Vault proxy env";
-    serviceConfig = {
-      Type = "oneshot";
-      ExecStart = "${pkgs.systemd}/bin/systemctl --user -M nsimon@ restart hermes.service";
-    };
-  };
-
   nic.services.agent-vault = {
     backup = [ "none" ];
     backupNote =
@@ -328,32 +315,7 @@ in
         name = "Agent Vault";
         icon = "mdi-shield-key";
         group = "Home & system";
-        description = "Hermes' API keys";
-        # Read straight from its SQLite request log (fetch_agentvault). The log
-        # holds a few hours, so the window is the last hour ("12/h": the
-        # page shows the "/h" beside the label, like Aperture's "/day").
-        widget = {
-          type = "customapi";
-          url = "http://127.0.0.1:8087/agentvault";
-          refreshInterval = 300000;
-          mappings = [
-            {
-              field = "brokered";
-              label = "Keys used";
-              format = "text";
-            }
-            {
-              field = "errors";
-              label = "Errors";
-              format = "text";
-            }
-            {
-              field = "credentials";
-              label = "Credentials";
-              format = "number";
-            }
-          ];
-        };
+        description = "Replaced by OneCLI";
       };
     };
   };
