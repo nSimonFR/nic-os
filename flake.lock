@@ -1468,6 +1468,23 @@
         "type": "github"
       }
     },
+    "onecli-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797882098,
+        "narHash": "sha256-wg3+vR9D8YhHl5kNKDXXeJKJp5BtqCgwC2M46uS5gBs=",
+        "owner": "onecli",
+        "repo": "onecli",
+        "rev": "9c16422cea8de595f934814487e907cdad656f45",
+        "type": "github"
+      },
+      "original": {
+        "owner": "onecli",
+        "ref": "v3.5.0",
+        "repo": "onecli",
+        "type": "github"
+      }
+    },
     "paperless-mcp-src": {
       "flake": false,
       "locked": {
@@ -1674,6 +1691,7 @@
         "nixpkgs-hass": "nixpkgs-hass",
         "nixpkgs-ollama": "nixpkgs-ollama",
         "nixpkgs-unstable": "nixpkgs-unstable",
+        "onecli-src": "onecli-src",
         "paperless-mcp-src": "paperless-mcp-src",
         "pyproject-build-systems": "pyproject-build-systems_2",
         "pyproject-nix": "pyproject-nix_2",

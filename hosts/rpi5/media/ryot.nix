@@ -376,7 +376,7 @@ in
     description = "Reload Ryot key consumers after a new key";
     serviceConfig = {
       Type = "oneshot";
-      ExecStart = "${config.systemd.package}/bin/systemctl try-restart agent-vault-bootstrap.service";
+      ExecStart = "${config.systemd.package}/bin/systemctl try-restart agent-vault-bootstrap.service onecli-bootstrap.service";
     };
   };
 
