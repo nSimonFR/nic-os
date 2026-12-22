@@ -29,7 +29,7 @@ let
     name = "linear-t3-relay";
     text = ''
       # process.loadEnvFile preserves inherited environment values.
-      export T3CODE_MODEL="claudeAgent/claude-sonnet-5-5"
+      export T3CODE_MODEL="claudeAgent/claude-sonnet-5-6"
       exec ${lib.getExe inputs.linear-t3-relay.packages.${pkgs.system}.default} "$@"
     '';
   };

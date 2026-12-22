@@ -80,7 +80,7 @@ let
     }
   ];
 
-  # T3 defaults Sonnet 5.5 to High effort; Opus 5.5 already defaults to Medium.
+  # Effort Medium: T3 opens some Claude models on High.
   medium = instanceId: model: {
     inherit instanceId model;
     options = [
@@ -201,27 +201,27 @@ in
     pullRequestMergeMethod = locked "rebase";
 
     # Defaults: pickers stay editable in the UI.
-    defaultModelSelection = default (medium "claudeAgent" "claude-sonnet-5-5");
-    fallbackModelSelection = default (medium "claudeAgent" "claude-opus-5-5");
+    defaultModelSelection = default (medium "claudeAgent" "claude-sonnet-5-6");
+    fallbackModelSelection = default (medium "claudeAgent" "claude-opus-5-6");
     textGenerationModelSelection = default haikuLow;
     reviewGuideModelSelection = default haikuLow;
     # A favorite holds no effort: it opens on the model's default (see `medium`).
     favorites = default [
       {
         provider = "claudeAgent";
-        model = "claude-sonnet-5-5";
+        model = "claude-sonnet-5-6";
       }
       {
         provider = "claudeAgent";
-        model = "claude-opus-5-5";
+        model = "claude-opus-5-6";
       }
       {
         provider = "claudeAgent_trusk";
-        model = "claude-sonnet-5-5";
+        model = "claude-sonnet-5-6";
       }
       {
         provider = "claudeAgent_trusk";
-        model = "claude-opus-5-5";
+        model = "claude-opus-5-6";
       }
       {
         provider = "codex";
