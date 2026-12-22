@@ -80,6 +80,22 @@ let
     }) claudeSlashCommandSkills
   );
 
+  # mcp.json without the URL servers that give no HTTP answer: a tailnet that is
+  # switched off would otherwise show as a failed server in every session.
+  truskMcpConfig = pkgs.writeShellScript "trusk-mcp-config" ''
+    set -u
+    jq=${lib.getExe pkgs.jq}
+    config=$(< "$1")
+    for url in $("$jq" -r '.mcpServers[].url // empty' "$1"); do
+      origin=$(printf '%s' "$url" | ${lib.getExe pkgs.gnused} -E 's#^(https?://[^/]+).*#\1/#')
+      code=$(${lib.getExe pkgs.curl} -s -o /dev/null -w '%{http_code}' --connect-timeout 2 --max-time 3 "$origin")
+      if [ "$code" = 000 ]; then
+        config=$(printf '%s' "$config" | "$jq" -c --arg url "$url" 'del(.mcpServers[] | select(.url == $url))')
+      fi
+    done
+    printf '%s' "$config"
+  '';
+
   # Batching seam (→ the :8088 aggregator). `source` is null because
   # claude-notify.sh distinguishes "Claude Code" from "Claude PushNotification"
   # per invocation and passes its own.
@@ -243,7 +259,7 @@ let
     ]
     # The Trusk MCP servers come from the private checkout's mcp.json.
     ++ lib.optionals pkgs.stdenv.isDarwin [
-      ''--run 'p=${truskDir}/mcp.json; if [ -r "$p" ]; then set -- "--mcp-config=$p" "$@"; fi' ''
+      ''--run 'p=${truskDir}/mcp.json; if [ -r "$p" ]; then c=$(${truskMcpConfig} "$p") || c=$p; set -- "--mcp-config=$c" "$@"; fi' ''
     ]
     ++ [ "--run '. ${claudeAccountEnv}'" ]
     ++ [
