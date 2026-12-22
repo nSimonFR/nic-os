@@ -104,8 +104,6 @@ in
       # nginx (front-proxy.nix) forwards the public Host.
       CODEMODE_HTTP_ALLOWED_HOSTS = tailnetFqdn;
       CODEMODE_HTTP_CLIENT = "chatgpt";
-      # ChatGPT asks before each `execute`; scheduled checks use these instead.
-      CODEMODE_READ_TOOLS = "1";
       CODEMODE_OAUTH_ISSUER = config.nic.sso.issuer;
       # Without RFC 8707 `resource` the token is for the client; with it, for the URL.
       CODEMODE_OAUTH_AUDIENCE = "chatgpt,${chatgptResource}";

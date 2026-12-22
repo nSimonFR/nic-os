@@ -3,7 +3,6 @@
 // Env: APERTURE_MCP_URL (required), CODEMODE_EXCLUDE (comma-separated tool names to hide),
 // CODEMODE_INCLUDE (comma-separated: expose only these),
 // CODEMODE_SEND_MESSAGE=1 (add the messaging_send_message tool; over HTTP, `?send=1` per client),
-// CODEMODE_READ_TOOLS=1 (HTTP only: add the typed read-only tools of read-tools.mjs),
 // CODEMODE_LOG (JSONL call log; default $XDG_STATE_HOME/aperture-codemode/calls.jsonl, "off" disables),
 // CODEMODE_HTTP_PORT (serve stateless Streamable HTTP on CODEMODE_HTTP_HOST:port/mcp instead of
 // stdio, so every client shares one process, one upstream connection and one tool cache),
@@ -40,7 +39,6 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
-import { readTools } from "./read-tools.mjs";
 import { runSandbox } from "./sandbox.mjs";
 
 // @cloudflare/codemode's main entry imports `cloudflare:workers` for its Durable Object
@@ -550,7 +548,7 @@ export async function buildServer(
   log = () => {},
   client = "unknown",
   listWaitMs = Infinity,
-  { sendMessage = false, reads = false } = {},
+  { sendMessage = false } = {},
 ) {
   let known = "";
   try {
@@ -643,34 +641,6 @@ export async function buildServer(
     },
   );
 
-  // A tool outside `execute`: `call` makes its own upstream calls, logged as one entry.
-  const direct = (run, tool, call) => async (input) => {
-    const t = Date.now();
-    const done = (outcome) =>
-      log({ event: "call", run, client: clientName(), tool, input: clip(input, 500), ms: Date.now() - t, ...outcome });
-    try {
-      const result = await call(input, (name, args) => upstream.invoke(name, args));
-      done({ ok: true });
-      return text(JSON.stringify(result, null, 2));
-    } catch (e) {
-      done({ ok: false, error: clip(e.message, 300) });
-      return text(`${run} failed: ${e.message}`, true);
-    }
-  };
-
-  for (const [name, { description, input, run }] of Object.entries(reads ? readTools : {})) {
-    server.registerTool(
-      name,
-      {
-        description: `${description} Read-only: prefer it over \`execute\`.`,
-        // Strict: an argument outside the list is refused, not dropped.
-        inputSchema: z.strictObject(input),
-        annotations: { readOnlyHint: true, openWorldHint: false },
-      },
-      direct("read", name, run),
-    );
-  }
-
   // The one send tool, outside `execute` (which cannot reach it): the client's
   // confirmation hook matches this tool name and shows room and text verbatim.
   if (sendMessage) {
@@ -683,7 +653,18 @@ export async function buildServer(
         inputSchema: { room_id: z.string(), text: z.string() },
         annotations: { destructiveHint: true, openWorldHint: true },
       },
-      direct("send", "messaging_send_message", (input, invoke) => invoke("messaging_send_message", input)),
+      async (input) => {
+        const entry = { event: "call", run: "send", client: clientName(), tool: "messaging_send_message" };
+        const t = Date.now();
+        try {
+          const result = await upstream.invoke("messaging_send_message", input);
+          log({ ...entry, input: clip(input, 500), ms: Date.now() - t, ok: true });
+          return text(JSON.stringify(result, null, 2));
+        } catch (e) {
+          log({ ...entry, input: clip(input, 500), ms: Date.now() - t, ok: false, error: clip(e.message, 300) });
+          return text(`send failed: ${e.message}`, true);
+        }
+      },
     );
   }
   return server;
@@ -826,12 +807,7 @@ export function makeAuth({
  * With `auth` (makeAuth), /mcp instead needs a valid bearer token (a browser page has none,
  * so Origin no longer matters) and the protected-resource metadata is served for discovery.
  */
-export function serveHttp(
-  upstream,
-  log = () => {},
-  allowedHosts = [],
-  { auth = null, defaultClient = "unknown", reads = false } = {},
-) {
+export function serveHttp(upstream, log = () => {}, allowedHosts = [], { auth = null, defaultClient = "unknown" } = {}) {
   const hosts = new Set(allowedHosts);
   return createServer(async (req, res) => {
     // One request per connection. A kept-alive socket that Node closes after 5 s idle stays
@@ -868,7 +844,6 @@ export function serveHttp(
       const param = (name) => (auth ? null : url.searchParams.get(name));
       const server = await buildServer(upstream, log, param("client") ?? defaultClient, 10_000, {
         sendMessage: param("send") === "1",
-        reads,
       });
       const transport = new StreamableHTTPServerTransport({
         sessionIdGenerator: undefined,
@@ -933,8 +908,7 @@ if (import.meta.main && process.env.CODEMODE_SERVE === "direct") {
         })
       : null;
     const defaultClient = process.env.CODEMODE_HTTP_CLIENT || "unknown";
-    const reads = process.env.CODEMODE_READ_TOOLS === "1";
-    serveHttp(upstream, log, allowed, { auth, defaultClient, reads }).listen(Number(port), host, () =>
+    serveHttp(upstream, log, allowed, { auth, defaultClient }).listen(Number(port), host, () =>
       console.error(`aperture-codemode: serving http://${host}:${port}/mcp`),
     );
     // Warm the tool cache so the first client doesn't wait on the upstream listing.
