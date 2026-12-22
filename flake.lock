@@ -1769,16 +1769,16 @@
     "rtk-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1796025666,
-        "narHash": "sha256-xLHs8+kw9hSGbenKBryCSpkLsYB5LseqBpLV/XCyAd0=",
+        "lastModified": 1797409574,
+        "narHash": "sha256-4YEhT+ATTsIAxdHz6RWZL+KvAVxETXJEjMa5MNLJ1NM=",
         "owner": "rtk-ai",
         "repo": "rtk",
-        "rev": "b3693b49c56ce2bf8d6529600a8a586345a6f226",
+        "rev": "53db0fe8254ac6589b4c7f8ff8e4d00b880a3a56",
         "type": "github"
       },
       "original": {
         "owner": "rtk-ai",
-        "ref": "v1.3.0",
+        "ref": "v1.4.0",
         "repo": "rtk",
         "type": "github"
       }
