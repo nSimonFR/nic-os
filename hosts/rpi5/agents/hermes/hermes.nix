@@ -249,6 +249,10 @@ let
     mcp_servers.aperture = {
       url = "http://${lib.head osConfig.services.socketActivate.aperture-codemode.listen}/mcp?client=hermes";
       connect_timeout = 120;
+      # Hermes pings remote MCP servers every 180 s to keep their sessions alive. Code
+      # Mode is stateless (no session to keep), and that ping kept its socket-activated
+      # unit from ever idling out (30 min). A daily ping keeps the reconnect check.
+      keepalive_interval = 86400;
     };
     # The same gateway, holding only apertureSendTools (they act as Nico). Trusted at
     # the server level: plugins/send-guard asks him on Telegram per call (and lets a
