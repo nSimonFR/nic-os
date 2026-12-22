@@ -54,8 +54,12 @@ let
       sleep 5
       # "- steamdeck: <id> on 192.168.1.25 via LAN (paired and reachable)"; names match the
       # host names here once lowercased (BeAsT, nPhone).
-      lan=" $(cli -a | sed -nE 's/^- ([^:]+): [^ ]+ on ([0-9.]+) via.*/\1 \2/p' |
-        awk '$2 !~ /^(127|100)\./ { printf "%s ", tolower($1) }')"
+      # A link survives a peer that left (sleep, other network) until TCP gives up: probe it.
+      lan=" "
+      while read -r name addr; do
+        /usr/bin/nc -z -G 2 "$addr" 1716 2>/dev/null && lan="$lan$name "
+      done < <(cli -a | sed -nE 's/^- ([^:]+): [^ ]+ on ([0-9.]+) via.*/\1 \2/p' |
+        awk '$2 !~ /^(127|100)\./ { print tolower($1), $2 }')
       far=""
       for p in ${peerPairs}; do
         case $lan in *" ''${p%%=*} "*) ;; *) far="$far''${far:+, }\"''${p#*=}\"" ;; esac
