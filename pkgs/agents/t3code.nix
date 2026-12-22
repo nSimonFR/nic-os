@@ -35,7 +35,7 @@ let
   # upstream releases ships as -issues.2, .3… Its PR triggers the fork release
   # workflow, which reads this line. A Renovate bump keeps the number; it only
   # names the release.
-  forkRelease = 2;
+  forkRelease = 3;
   forkTag = "v${version}-issues.${toString forkRelease}";
   platform =
     if stdenv.hostPlatform.isDarwin then
@@ -49,7 +49,7 @@ let
   sources = {
     linux-arm64 = {
       url = "https://github.com/nSimonFR-ai/t3code/releases/download/${forkTag}/t3-${version}-issues-linux-arm64.tar.gz";
-      hash = "sha256-i36lbKkjLXwhhe4+HC38zz+TzTYEE9f+7c3zIjOHLiI=";
+      hash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
     };
     linux-x64 = {
       url = "https://github.com/pingdotgg/t3code/releases/download/v${version}/t3-${version}-linux-x64.tar.gz";

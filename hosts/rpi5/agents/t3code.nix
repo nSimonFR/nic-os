@@ -160,6 +160,9 @@ in
   # refresh, so a connector on those would need a click every month). Issued once; again
   # only when the session is gone (revoked, or the T3 data reset). `t3 auth session list`
   # shows it as `aperture`.
+  # `--runtime-mode` (fork, spec.md §8) is the broadest mode its threads may start in.
+  # Without it T3 caps them at approval-required, and a running Claude turn refuses a
+  # mode change. A changed mode issues a new token.
   systemd.services.t3-mcp-token = {
     description = "Issue Aperture's T3 MCP token";
     after = [ "t3code.service" ];
@@ -187,20 +190,25 @@ in
       # The CLI needs the server's auth store up; t3code may still be starting.
       Restart = "on-failure";
       RestartSec = 10;
+      # Hand a new token to Aperture now, not at its next 10-minute sync. `+`: as root.
+      ExecStartPost = "+-${pkgs.systemd}/bin/systemctl start --no-block aperture-config-sync.service";
     };
     script = ''
       dir=${t3McpTokenDir}
+      mode=full-access
       if [ -s "$dir/token" ] && [ -s "$dir/session-id" ] &&
+        [ "$(cat "$dir/runtime-mode" 2>/dev/null)" = "$mode" ] &&
         t3 auth session list --json | jq -e --arg id "$(< "$dir/session-id")" 'any(.[]; .sessionId == $id)' >/dev/null; then
         exit 0
       fi
       new=$(t3 auth session issue --subject mcp-client \
         --scope orchestration:read --scope orchestration:operate \
-        --ttl 3650d --label aperture --json)
+        --runtime-mode "$mode" --ttl 3650d --label aperture --json)
       id=$(jq -r .sessionId <<<"$new")
       jq -r .token <<<"$new" > "$dir/token.tmp"
       mv "$dir/token.tmp" "$dir/token"
       echo "$id" > "$dir/session-id"
+      echo "$mode" > "$dir/runtime-mode"
       t3 auth session list --json \
         | jq -r --arg id "$id" '.[] | select(.client.label == "aperture" and .sessionId != $id) | .sessionId' \
         | while read -r old; do t3 auth session revoke "$old" >/dev/null; done
