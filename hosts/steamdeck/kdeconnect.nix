@@ -3,8 +3,13 @@
 # There gamescope owns the X clipboard (:0) and drops anything set from outside, so the daemon
 # gets a private Xvfb display instead. steam-screenshot-clipboard puts each new Steam
 # screenshot (Steam + R1) on that clipboard; KDE Connect sends it to the peers as an image.
+# It also sends the file to the Mac by Taildrop, which works off the home LAN too:
+# hosts/nbookpro/taildrop-receive.nix puts it on the Mac's clipboard.
 { lib, pkgs, ... }:
 let
+  mac = (import ../../shared/nbookpro-tailnet.nix).hostname;
+  # Installed by bootstrap.sh, outside the PATH. Operator is `deck`, so no root needed.
+  tailscale = "/opt/tailscale/tailscale";
   display = ":42";
   xclip = "${pkgs.xclip}/bin/xclip";
   # Steam saves to userdata/<account>/760/remote/<appid>/screenshots/<date>.jpg (thumbnails/
@@ -12,11 +17,13 @@ let
   watcher = pkgs.writeShellApplication {
     name = "steam-screenshot-clipboard";
     runtimeInputs = [
+      pkgs.coreutils
       pkgs.findutils
       pkgs.inotify-tools
     ];
     text = ''
       root=$HOME/.local/share/Steam/userdata
+      sent=
       copy() {
         case $1 in
           */760/remote/*/screenshots/*/*) return ;;
@@ -26,6 +33,11 @@ let
         esac
         # xclip forks and serves the selection until the next copy takes it.
         DISPLAY=${display} ${xclip} -selection clipboard -t "$type" -i "$1" && echo "copied $1"
+        # Once per file: Steam can close a screenshot more than once.
+        [ "$1" = "$sent" ] && return
+        sent=$1
+        # In the background, so a Mac asleep or offline doesn't hold up the next screenshot.
+        (timeout 120 ${tailscale} file cp "$1" ${mac}: && echo "sent $1 to ${mac}") &
       }
       inotifywait -m -r -q -e close_write -e moved_to -e create --format '%e %w%f' "$root" |
         while read -r event path; do
