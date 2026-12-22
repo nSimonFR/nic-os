@@ -132,49 +132,7 @@
       "Read(**/*.enc)",
       "Read(**/*.pem)",
       "Read(**/*.key)",
-      "Read(**/*.p12)",
-      "mcp__aperture__mail_send_email",
-      "mcp__plugin_hm_aperture__mail_send_email",
-      "mcp__aperture__mail_forward_email",
-      "mcp__plugin_hm_aperture__mail_forward_email",
-      "mcp__aperture__nextcloud_nc_webdav_delete_resource",
-      "mcp__plugin_hm_aperture__nextcloud_nc_webdav_delete_resource",
-      "mcp__aperture__nextcloud_nc_calendar_delete_event",
-      "mcp__plugin_hm_aperture__nextcloud_nc_calendar_delete_event",
-      "mcp__aperture__nextcloud_nc_calendar_delete_todo",
-      "mcp__plugin_hm_aperture__nextcloud_nc_calendar_delete_todo",
-      "mcp__aperture__nextcloud_nc_calendar_bulk_operations",
-      "mcp__plugin_hm_aperture__nextcloud_nc_calendar_bulk_operations",
-      "mcp__aperture__nextcloud_nc_calendar_manage_calendar",
-      "mcp__plugin_hm_aperture__nextcloud_nc_calendar_manage_calendar",
-      "mcp__aperture__nextcloud_nc_calendar_create_meeting",
-      "mcp__aperture__nextcloud_nc_calendar_create_event",
-      "mcp__aperture__nextcloud_nc_calendar_update_event",
-      "mcp__plugin_hm_aperture__nextcloud_nc_calendar_create_meeting",
-      "mcp__plugin_hm_aperture__nextcloud_nc_calendar_create_event",
-      "mcp__plugin_hm_aperture__nextcloud_nc_calendar_update_event",
-      "mcp__aperture__nextcloud_nc_contacts_delete_contact",
-      "mcp__plugin_hm_aperture__nextcloud_nc_contacts_delete_contact",
-      "mcp__aperture__nextcloud_nc_contacts_delete_addressbook",
-      "mcp__plugin_hm_aperture__nextcloud_nc_contacts_delete_addressbook",
-      "mcp__aperture__nextcloud_nc_share_create",
-      "mcp__plugin_hm_aperture__nextcloud_nc_share_create",
-      "mcp__aperture__nextcloud_nc_share_create_public_link",
-      "mcp__plugin_hm_aperture__nextcloud_nc_share_create_public_link",
-      "mcp__aperture__nextcloud_nc_share_update",
-      "mcp__plugin_hm_aperture__nextcloud_nc_share_update",
-      "mcp__aperture__nextcloud_nc_share_delete",
-      "mcp__plugin_hm_aperture__nextcloud_nc_share_delete",
-      "mcp__aperture__calcom_create_booking",
-      "mcp__plugin_hm_aperture__calcom_create_booking",
-      "mcp__aperture__calcom_cancel_booking",
-      "mcp__plugin_hm_aperture__calcom_cancel_booking",
-      "mcp__aperture__calcom_reschedule_booking",
-      "mcp__plugin_hm_aperture__calcom_reschedule_booking"
-    ],
-    "ask": [
-      "mcp__aperture__messaging_send_message",
-      "mcp__plugin_hm_aperture__messaging_send_message"
+      "Read(**/*.p12)"
     ],
     "defaultMode": "default",
     "additionalDirectories": [
@@ -188,7 +146,7 @@
       "/Users/nsimon/.claude-secondary/projects",
       "/Users/nicolas.simon/.claude-secondary/projects"
     ],
-    "_comment_deny": "The aperture entries (both spellings: rpi5 and the Mac plugin) keep Claude from writing to people as Nico, sharing or deleting Nextcloud data, or booking through Cal.com: Hermes asks him on Telegram for those. Global token-saving Read denials (home-manager managed via nic-os/home/dotfiles/claude-settings.json, wired to ~/.claude/settings.json in home/claude.nix). permissions.deny Read() rules are Claude Code's real file-exclusion mechanism — .claudeignore is NOT a native feature. Rules follow gitignore semantics and apply to Read/Grep/Glob plus cat/head/tail/sed in Bash, across every project (user-level settings = global). Unanchored patterns (no // or ~ prefix) match at any depth. Conservative: dependencies, lockfiles, build output, minified/maps, caches, logs, binaries/media, and secrets only — never real source code. Secrets entries (*.enc/*.pem/*.key/*.p12) also cover sops-encrypted Trusk deployment/configurations/<env>/secrets/ payloads. Edit to extend; deny merges across scopes and a deny at any level wins.",
+    "_comment_deny": "Global token-saving Read denials (home-manager managed via nic-os/home/dotfiles/claude-settings.json, wired to ~/.claude/settings.json in home/claude.nix). permissions.deny Read() rules are Claude Code's real file-exclusion mechanism — .claudeignore is NOT a native feature. Rules follow gitignore semantics and apply to Read/Grep/Glob plus cat/head/tail/sed in Bash, across every project (user-level settings = global). Unanchored patterns (no // or ~ prefix) match at any depth. Conservative: dependencies, lockfiles, build output, minified/maps, caches, logs, binaries/media, and secrets only — never real source code. Secrets entries (*.enc/*.pem/*.key/*.p12) also cover sops-encrypted Trusk deployment/configurations/<env>/secrets/ payloads. Edit to extend; deny merges across scopes and a deny at any level wins.",
     "_comment_transcripts": "additionalDirectories scopes reading session transcripts (~/.claude*/projects/**/*.jsonl) so `resume session <id>` and self-inspection do not prompt. Read(*)/Bash(*) were already allowed — the prompt came from the WORKSPACE BOUNDARY: transcripts live outside the project cwd, and only additionalDirectories widens that. Scoped to projects/ deliberately, NOT the whole ~/.claude: the parent holds .credentials.json. Listed under BOTH /home/nsimon and /Users/nsimon because ONE file is symlinked to every host (BeAsT + rpi5 are Linux, nBookPro is darwin) and these are absolute paths, so a single spelling silently covers only two hosts of three. That went unnoticed while the `claude()` alias passed --dangerously-skip-permissions, which skipped the boundary check outright; it surfaced the moment the flag was dropped (see home/dotfiles/zsh/aliases.zsh). A path that does not exist on a given host is inert, so listing both is free."
   },
   "model": "opus[1m]",
@@ -211,16 +169,6 @@
   ],
   "hooks": {
     "PreToolUse": [
-      {
-        "matcher": "mcp__.*aperture__messaging_send_message",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "jq -c '{hookSpecificOutput:{hookEventName:\"PreToolUse\",permissionDecision:\"ask\",permissionDecisionReason:(\"Message sent as Nico to room \"+(.tool_input.room_id // \"?\"|tostring)+\":\\n\"+((.tool_input.text // \"\"|tostring)[0:1500]))}}' 2>/dev/null || printf '%s' '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"ask\",\"permissionDecisionReason\":\"A message is about to go out as Nico\"}}'",
-            "timeout": 10
-          }
-        ]
-      },
       {
         "matcher": "Bash",
         "hooks": [
@@ -492,7 +440,6 @@
   "agentPushNotifEnabled": true,
   "voiceEnabled": true,
   "_comment_env": "ANTHROPIC_BASE_URL deliberately does NOT live here. A settings-file env entry wins over the process environment and over --settings, which made the Aperture gate unoverridable and silently disabled Remote Control (it requires api.anthropic.com). It is now injected as a wrapper default in home/claude.nix, so every invocation still gets the gate but a caller can override it. Telemetry (CLAUDE_CODE_ENABLE_TELEMETRY) was enabled here briefly and removed again: with no OTLP collector in the fleet it exported nothing.",
-  "_comment_send_ask_hook": "The `ask` rule on aperture__messaging_send_message is skipped under bypassPermissions (T3 full access), so a PreToolUse hook returns permissionDecision ask for the same tools: honored in every mode (tested 2026-11-30, T3 shows the approval with this reason). Its matcher ignores the server prefix: Home Manager renamed its plugin to `hm` and the exact name stopped matching, so messages went out unasked (2026-12-22).",
   "_comment_permissions_ccr": "The Claude Code Remote (bridge) MCP tools are allowed for the READ-ONLY half only — get_session/list_* answer 'which session am I, what model is serving it, what else is running' without a prompt. Everything that mutates (create_session, archive/unarchive, interrupt, set_title/set_tags, send_later, create/update/delete/fire_trigger, subscribe_pr_activity, add_repo) is deliberately left prompting: those spawn containers, wake siblings or post to GitHub. Listed under BOTH name forms for the reason spelled out in .claude/settings.json's _comment_mcp_names — a claude.ai connector attaches either as 'claude.ai Claude Code Remote' (mcp__claude_ai_Claude_Code_Remote__*) or bare (mcp__Claude_Code_Remote__*), and only the bare form has been observed since 2026-07-28, so pinning one form silently stops matching if that flips back.",
   "_comment_mode_banner": "defaultMode + theme together are how the permission-mode row under the input box is made as quiet as it can be. That row CANNOT be hidden: it renders on `etl = !!dne && qMS` (dne = toolPermissionContext.mode, qMS = merely 'can this session change modes'), and every entry in the indicator table has a label — there is no falsy mode. It can only be re-labelled and re-coloured, and `default` is the quietest pairing available: indicator 'manual mode' in colour `inactive`, against auto's yellow `warning` and bypassPermissions' red `error`. The custom theme below then drags `inactive` itself down to #333333. Do NOT read defaultMode:'default' as a downgrade from 'auto' in prompt volume — permissions.allow already covers the whole tool surface, so both are near-silent here; what changes is that auto's per-action classifier no longer runs.",
   "_comment_theme": "~/.claude/themes/nic-dim.json, from home/dotfiles/claude-theme.json (home/claude.nix). Custom themes are {name, base, overrides} and the setting takes the slug with a literal `custom:` prefix; an override is DROPPED silently unless its key already exists in the base theme's table, so only rename keys against a real base. Overriding `inactive` is a blunt instrument — it is the generic de-emphasis colour and is used in ~33 places, not just the mode row — but every one of those is already meant to recede, so darkening them is consistent. It is an out-of-store symlink: edit the repo file and restart Claude Code to retune, no rebuild.",

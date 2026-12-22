@@ -1,7 +1,7 @@
 # Aperture tools that send as Nico (mcp-bridges.nix, messaging-mcp.nix): write as
-# Nico to other people, publish, or delete (Nextcloud). Kept out of Code Mode
-# (pkgs/agents/aperture-codemode); Hermes reaches them via `aperture-send`, and ChatGPT
-# in `execute`, where Nico approves each call (CODEMODE_ASK_TOOLS).
+# Nico to other people, publish, or delete (Nextcloud). Hidden in Code Mode
+# (pkgs/agents/aperture-codemode) except from ChatGPT and Claude Code, where Nico approves
+# each call in the app; Hermes reaches them via `aperture-send` and asks on Telegram.
 [
   "mail_send_email"
   "mail_forward_email"
