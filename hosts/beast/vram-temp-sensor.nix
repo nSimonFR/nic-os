@@ -3,8 +3,8 @@
 # no PCI driver claimed; same registers as the gddr6 tool) that only attaches to GPUs
 # already bound to the nvidia driver. Values show up in `sensors` and in Beszel's
 # temperature chart: temp1 core, temp2 hotspot, temp3 memory junction.
-# Why: the Xid 175 hangs tracked VRAM heat at full memory clock; after the 2026-12-20
-# FE repad (-12 C) the stock-clock hang recipe passes. Keep watching it here.
+# Why: the Xid 175 hangs depend on the memory clock (gpu-vram-clock.nix) and on VRAM
+# heat; the 2026-12-20 FE repad cut it by ~12 C but stock clock still hangs.
 { config, pkgs, ... }:
 let
   inherit (config.boot.kernelPackages) kernel;
