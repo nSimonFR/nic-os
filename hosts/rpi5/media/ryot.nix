@@ -338,7 +338,7 @@ in
 
   # V2 mints API keys only for a signed-in user and V1 keys don't migrate, so
   # this gives the account a password and writes a key for the local services
-  # (connectors, Agent Vault). The password lands in
+  # (connectors, OneCLI). The password lands in
   # ${stateDir}/secrets/password for the user's own sign-in.
   users.groups.ryot-api = { };
   systemd.tmpfiles.rules = [ "d ${stateDir}/secrets 0750 root ryot-api -" ];
@@ -376,7 +376,7 @@ in
     description = "Reload Ryot key consumers after a new key";
     serviceConfig = {
       Type = "oneshot";
-      ExecStart = "${config.systemd.package}/bin/systemctl try-restart agent-vault-bootstrap.service onecli-bootstrap.service";
+      ExecStart = "${config.systemd.package}/bin/systemctl try-restart onecli-bootstrap.service";
     };
   };
 

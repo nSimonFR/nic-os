@@ -3,7 +3,7 @@
 hermes-burgie-photo: one random image from the Burgiiiiiiie Immich album, sent as a
 Telegram photo to the chat the cron job was created from.
 
-Immich goes through Agent Vault (`immich.home.arpa`, placeholder key): the real
+Immich goes through OneCLI (`immich.home.arpa`, placeholder key): the real
 key is root-only, so reading /run/agenix/immich-api-key is EACCES. The chat is the
 job's `origin` in jobs.json. Prints nothing on success; a non-zero exit is the
 scheduler's alert.

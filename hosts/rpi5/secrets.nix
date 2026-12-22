@@ -13,7 +13,7 @@
       file = ./secrets/agent-env.age;
       owner = "nsimon";
     };
-    # The API keys agents use, root-only: Agent Vault swaps them in for the
+    # The API keys agents use, root-only: OneCLI swaps them in for the
     # placeholders in proxy.env. Homepage also reads HA_TOKEN and SURE_API_KEY.
     agent-brokered-env = {
       file = ./secrets/agent-brokered-env.age;
@@ -54,7 +54,7 @@
     linky-prm = {
       file = ./secrets/linky-prm.age;
     };
-    # root-only: agents get a placeholder, Agent Vault swaps in the key.
+    # root-only: agents get a placeholder, OneCLI swaps in the key.
     # Reactive Resume API key (x-api-key) used by the career repo's job-board sync.
     rxresume-api-key = {
       file = ./secrets/rxresume-api-key.age;
@@ -118,7 +118,7 @@
     serpapi-api-key = {
       file = ./secrets/serpapi-api-key.age;
       # SerpApi free plan (250 searches/month), for Hermes' populartimes skill.
-      # Brokered by Agent Vault: root-only, Hermes holds a placeholder.
+      # Brokered by OneCLI: root-only, Hermes holds a placeholder.
       mode = "0400";
     };
     etherscan-api-key = {
@@ -170,16 +170,7 @@
       file = ../../shared/mautrix-imessage-tokens.env.age;
       mode = "0400";
     };
-    # AGENT_VAULT_MASTER_PASSWORD — wraps the key that encrypts the vault DB.
-    # Changing it needs `agent-vault master-password change` with the server stopped.
-    agent-vault-env = {
-      file = ./secrets/agent-vault-env.age;
-    };
-    # Owner login of the Agent Vault UI (admin@agent-vault.local).
-    agent-vault-admin-password = {
-      file = ./secrets/agent-vault-admin-password.age;
-    };
-    # nSimonFR-ai's GitHub token: Agent Vault attaches it, agents never see it.
+    # nSimonFR-ai's GitHub token: OneCLI attaches it, agents never see it.
     github-ai-token = {
       file = ./secrets/github-ai-token.age;
     };
@@ -245,7 +236,7 @@
       owner = "gramps-web";
     };
     cachix-agent-token.file = ./secrets/cachix-agent-token.age; # CACHIX_AGENT_TOKEN=…
-    # nsimon-nicos Deploy activate token (bare), attached by Agent Vault. It can
+    # nsimon-nicos Deploy activate token (bare), attached by OneCLI. It can
     # read deployments and logs by UUID, and can also start deploys.
     cachix-activate-token.file = ./secrets/cachix-activate-token.age;
     asale-api-key = {
@@ -270,7 +261,7 @@
       mode = "0400";
     };
     sure-journal-api-key = {
-      # Sure API key, read-write: journal-daily (reads only) and Agent Vault.
+      # Sure API key, read-write: journal-daily (reads only) and OneCLI.
       file = ./secrets/sure-journal-api-key.age;
       mode = "0400";
     };

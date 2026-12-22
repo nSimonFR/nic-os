@@ -35,4 +35,4 @@ Traps:
   usual value for the current hour and say so.
 - Free plan: 250 searches/month, each call spends one. Don't poll or batch; one
   call per question. If `--quota` is low, tell Nico.
-- Never ask for the key in chat: `SERPAPI_API_KEY` is Agent Vault's placeholder.
+- Never ask for the key in chat: `SERPAPI_API_KEY` is OneCLI's placeholder.

@@ -164,7 +164,7 @@ let
   ];
 
   googleMapsMcp = pkgs.callPackage ../../../pkgs/agents/google-maps-mcp.nix { };
-  # Google's key is brokered by Agent Vault for the agents; this unit gets it by
+  # Google's key is brokered by OneCLI for the agents; this unit gets it by
   # itself: a root pre-start copies just that line out of the brokered env file.
   placesKeyPrep = pkgs.writeShellScript "places-mcp-key" ''
     umask 077

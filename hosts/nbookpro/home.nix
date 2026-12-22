@@ -15,7 +15,7 @@
     ./desktop.nix
     ./entire-brain.nix
     ./sudo-agent-forward.nix
-    ../../home/agent-vault.nix
+    ../../home/onecli.nix
     ./rex.nix
     ./beszel-agent.nix
     ./wifivault.nix

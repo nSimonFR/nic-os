@@ -19,13 +19,13 @@ decline the noise.
 ## Setup
 
 On this host (rpi5) call the Dawarich API at **`http://dawarich.home.arpa:13900`**, a
-loopback alias routed through Agent Vault (your `HTTP_PROXY`), which swaps the
+loopback alias routed through OneCLI (your `HTTP_PROXY`), which swaps the
 placeholder `__dawarich_api_key__` for the real key. You never hold the key.
 Dawarich sleeps after 10 min idle: the first call wakes it and can take 30 s to a few
 minutes, so don't give it a short `--max-time` or retry it as a failure.
 
 ```bash
-export DAWARICH_BASE_URL="${DAWARICH_BASE_URL:-http://dawarich.home.arpa:13900}"   # API (via Agent Vault)
+export DAWARICH_BASE_URL="${DAWARICH_BASE_URL:-http://dawarich.home.arpa:13900}"   # API (via OneCLI)
 export DAWARICH_WEB_URL="${DAWARICH_WEB_URL:-https://rpi5.gate-mintaka.ts.net:3900}"  # UI (for user-facing links)
 AUTH=(-H "Authorization: Bearer __dawarich_api_key__")
 ```

@@ -117,7 +117,7 @@ let
       router_conf = routerConf;
       out_dir = agentDir;
       creds_file = config.age.secrets.agent-brokered-env.path;
-      cred_files = lib.concatStringsSep "," (lib.mapAttrsToList (k: v: "${k}=${v}") credFiles);
+      cred_files = credFiles;
       system_ca_bundle = "/etc/ssl/certs/ca-certificates.crt";
       services = brokered;
       # Telegram is Hermes' lifeline; .ts.net covers Aperture (the LLM path).

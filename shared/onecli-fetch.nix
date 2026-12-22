@@ -1,7 +1,7 @@
 # Copies the rpi5's OneCLI proxy env (hosts/rpi5/security/onecli.nix)
 # into `dir`, pointed at the Pi's tailnet listeners (tailscale-serve.nix)
 # and at a local copy of the gateway's CA. Keeps the last copy when the Pi is
-# unreachable. Shared by the Mac's and beast's session hook (home/agent-vault.nix)
+# unreachable. Shared by the Mac's and beast's session hook (home/onecli.nix)
 # and beast's T3 server (hosts/beast/t3code.nix).
 {
   pkgs,
@@ -11,11 +11,11 @@
 let
   ssh = if pkgs.stdenv.isDarwin then "/usr/bin/ssh" else "${pkgs.openssh}/bin/ssh";
 in
-pkgs.writeShellScript "agent-vault-fetch" ''
+pkgs.writeShellScript "onecli-fetch" ''
   d=${dir}
   umask 077
   mkdir -p "$d"
-  ssh=(${ssh} -o IdentityAgent=none -o BatchMode=yes -o ConnectTimeout=5 nsimon@rpi5)
+  ssh=(${ssh} -C -o IdentityAgent=none -o BatchMode=yes -o ConnectTimeout=5 nsimon@rpi5)
   if "''${ssh[@]}" cat /var/lib/onecli-agent/ca-bundle.pem > "$d/ca.pem.tmp" \
     && "''${ssh[@]}" cat /var/lib/onecli-agent/proxy.env > "$d/proxy.env.tmp" \
     && [ -s "$d/ca.pem.tmp" ] && [ -s "$d/proxy.env.tmp" ]; then

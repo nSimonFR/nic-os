@@ -402,7 +402,7 @@ let
     wealthfolio-mcp-token.path
     sure-mcp-env.path
     airtrail-mcp-token.path
-    # HA_TOKEN and DAWARICH_API_KEY, shared with Agent Vault and homepage.
+    # HA_TOKEN and DAWARICH_API_KEY, shared with OneCLI and homepage.
     agent-brokered-env.path
   ];
   # Raw single-value secrets, read by name from $CREDENTIALS_DIRECTORY.

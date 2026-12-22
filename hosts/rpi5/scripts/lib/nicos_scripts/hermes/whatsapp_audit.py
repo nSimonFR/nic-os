@@ -10,7 +10,7 @@ WhatsApp (bare-UUID-named) uploads.
     but in a curated album or shot on a real camera / someone's iPhone 16.
   * volume — this week >= max(20, 3x the trailing 8-week median).
 
-Immich goes through Agent Vault (`immich.home.arpa`, placeholder key). Output is
+Immich goes through OneCLI (`immich.home.arpa`, placeholder key). Output is
 the message; empty means all is well.
 
 Env: IMMICH_{URL,API_KEY}, AUDIT_WINDOW_DAYS.
