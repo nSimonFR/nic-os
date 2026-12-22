@@ -900,6 +900,7 @@ const T3 = [
   { name: "t3_t3_thread_read", annotations: { readOnlyHint: false, destructiveHint: false } },
   { name: "t3_unlabelled" },
   { name: "mail_send", annotations: { destructiveHint: true } },
+  { name: "mail_send_email", annotations: { readOnlyHint: false, destructiveHint: false } },
 ].map((t) => ({ description: t.name, inputSchema: { type: "object" }, ...t }));
 
 /**
@@ -966,6 +967,24 @@ test("a guarded call waits for approval, then the run goes on without repeating 
   assert.equal(g.asked.length, 1);
   assert.match(g.asked[0], /Allow t3_t3_thread_launch\?[^]*prompt: fix it\nruntimeMode: full-access/);
   assert.equal(g.approvals.waiting.size, 0);
+});
+
+test("a listed tool asks whatever its own label says, and shows the whole mail", async (t) => {
+  const mail = { recipients: ["a@example.org"], subject: "Hi", body: "One\nTwo" };
+  const code = `async () => codemode.mail_send_email(${JSON.stringify(mail)})`;
+  const yes = await guarded(t, approve, { options: { tools: ["mail_send_email"] } });
+  await yes.execute(code);
+  assert.deepEqual(yes.ran, ["mail_send_email"]);
+  assert.match(yes.asked[0], /Allow mail_send_email\?[^]*recipients: \["a@example.org"\]\nsubject: Hi\nbody: One\n    Two/);
+  const no = await guarded(t, () => ({ action: "decline" }), { options: { tools: ["mail_send_email"] } });
+  assert.ok((await no.execute(code)).isError);
+  assert.deepEqual(no.ran, []);
+});
+
+test("the call log names the client as configured, not as it calls itself", async (t) => {
+  const g = await guarded(t, approve);
+  await g.execute(`async () => ${LAUNCH}`);
+  assert.deepEqual([...new Set(g.logged.map((e) => e.client))], ["chatgpt"]);
 });
 
 test("still exactly two tools, and execute is not labelled read-only", async (t) => {

@@ -15,6 +15,7 @@
 // CODEMODE_DIRECT (JSON: connectors served here, not by Aperture; see Direct),
 // CODEMODE_ASK (comma-separated connectors: `execute` asks Nico before a tool of theirs that is
 // neither read-only nor marked harmless, see approval.mjs),
+// CODEMODE_ASK_TOOLS (comma-separated tool names: `execute` always asks Nico before these),
 // CODEMODE_LOG_MODE (octal mode of the call log; default 600),
 // CODEMODE_SERVE=direct (serve only the CODEMODE_DIRECT connectors, each as a plain MCP server
 // at /direct/<id> for Aperture, behind the bearer CODEMODE_DIRECT_TOKEN; see serveDirect).
@@ -42,7 +43,6 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprot
 // upstream side (Aperture, direct connectors) stays on v1, nothing there needs the new one.
 import { toNodeHandler } from "@modelcontextprotocol/node";
 import {
-  CLIENT_INFO_META_KEY,
   createMcpHandler,
   isLegacyRequest,
   McpServer,
@@ -586,9 +586,8 @@ export async function buildServer(
   }
 
   const server = new McpServer({ name: "aperture-codemode", version: "0.1.0" });
-  // A 2025 client over stateless HTTP sends clientInfo only when it initializes: the URL names it.
-  const clientName = (ctx) =>
-    (ctx.mcpReq.envelope?.[CLIENT_INFO_META_KEY] ?? server.server.getClientVersion())?.name ?? client;
+  // Over HTTP the URL (or CODEMODE_HTTP_CLIENT) names the client; on stdio it names itself.
+  const clientName = () => (client === "unknown" ? server.server.getClientVersion()?.name : null) ?? client;
   server.registerTool(
     "search",
     {
@@ -602,8 +601,8 @@ export async function buildServer(
       }),
       annotations: { readOnlyHint: true },
     },
-    async ({ query, limit }, ctx) => {
-      log({ event: "search", client: clientName(ctx), query });
+    async ({ query, limit }) => {
+      log({ event: "search", client: clientName(), query });
       try {
         return text(search(await upstream.tools(), query, limit ?? 10));
       } catch (e) {
@@ -622,17 +621,18 @@ export async function buildServer(
         "Each `codemode.<tool>(input)` returns parsed JSON (or text) and throws on tool errors. " +
         "QuickJS sandbox: no fetch, fs, require or timers; console.log output is returned. 120 s limit." +
         (approvals
-          ? ` Tools of ${[...approvals.connectors].join(", ")} that start or change something wait for Nico's ` +
-            "approval: his app shows him the question, and a refusal ends the run."
+          ? ` Some calls wait for Nico's approval (${[...approvals.connectors].join(", ")} tools that start or change ` +
+            "something; sending, sharing and deleting elsewhere): his app shows him the exact input, so call the " +
+            "tool directly instead of asking in chat first. A refusal ends the run."
           : ""),
       inputSchema: z.object({ code: z.string().describe("An async arrow function") }),
     },
     async ({ code }, ctx) => {
-      if (!approvals) return executed(await sandboxed(code, clientName(ctx)));
+      if (!approvals) return executed(await sandboxed(code, clientName()));
       try {
         const run =
           approvals.resume(ctx, code) ??
-          approvals.start(code, (run) => sandboxed(code, clientName(ctx), { run, able: canAsk(ctx) }));
+          approvals.start(code, (run) => sandboxed(code, clientName(), { run, able: canAsk(ctx) }));
         const ask = await run.next();
         return ask ? approvals.request(ask) : executed(run.out);
       } catch (e) {
@@ -697,8 +697,8 @@ export async function buildServer(
         inputSchema: z.object({ room_id: z.string(), text: z.string() }),
         annotations: { destructiveHint: true, openWorldHint: true },
       },
-      async (input, ctx) => {
-        const entry = { event: "call", run: "send", client: clientName(ctx), tool: "messaging_send_message" };
+      async (input) => {
+        const entry = { event: "call", run: "send", client: clientName(), tool: "messaging_send_message" };
         const t = Date.now();
         try {
           const result = await upstream.invoke("messaging_send_message", input);
@@ -988,8 +988,9 @@ if (import.meta.main && process.env.CODEMODE_SERVE === "direct") {
         })
       : null;
     const defaultClient = process.env.CODEMODE_HTTP_CLIENT || "unknown";
-    const ask = (process.env.CODEMODE_ASK ?? "").split(",").map((s) => s.trim()).filter(Boolean);
-    const approvals = ask.length ? new Approvals(ask) : null;
+    const listed = (name) => (process.env[name] ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+    const [ask, tools] = [listed("CODEMODE_ASK"), listed("CODEMODE_ASK_TOOLS")];
+    const approvals = ask.length || tools.length ? new Approvals(ask, { tools }) : null;
     serveHttp(upstream, log, allowed, { auth, defaultClient, approvals }).listen(Number(port), host, () =>
       console.error(`aperture-codemode: serving http://${host}:${port}/mcp`),
     );
