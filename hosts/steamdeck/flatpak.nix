@@ -25,6 +25,9 @@
       # Media.
       "com.spotify.Client"
       "tv.plex.PlexHTPC"
+      # Browser, opened from the Steam menu by decky-browser-menu/; Firefox is its fallback.
+      "com.brave.Browser"
+      "org.mozilla.firefox"
       # Voice chat.
       "dev.vencord.Vesktop"
       # Moonlight client for beast's Sunshine (hosts/beast/sunshine.nix): streams games
