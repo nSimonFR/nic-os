@@ -65,7 +65,7 @@ class Api:
 def connect(cfg, opener, sleep):
     """Sign in as the owner, creating the account on a fresh database."""
     api = Api(cfg.addr, opener)
-    for _ in range(60):  # the API unit is Type=simple
+    for _ in range(300):  # over a minute on a busy Pi, e.g. mid-deploy
         try:
             if api.status("GET", "/v1/health")[0] == 200:
                 break
