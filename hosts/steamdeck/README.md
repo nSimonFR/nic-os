@@ -38,7 +38,7 @@ asks Decky's own root backend (`localhost:1337`) to update and restart itself, s
 needs no sudo. Check whether the menu is loaded with `typeof window.DeckyPluginLoader` in
 Steam's `SharedJSContext` (CEF debugger on `localhost:8080`).
 
-### Browser in the Steam menu
+### Browser and T3 Code in the Steam menu
 
 `decky-browser-menu/` is a small Decky plugin (plain JS, no build) that adds "Browser" to the
 Steam menu, under Store. It starts the Brave flatpak full screen, or returns to it when it is
@@ -57,6 +57,22 @@ Chromium.
   plugin selects it once per account for the built-in controls; Steam has no such template for
   PlayStation pads.
 - `launch-firefox.sh` and `firefox/` are the earlier Firefox version, kept as a fallback.
+
+**T3 Code** is a second entry, off until turned on in the plugin's Quick Access panel, per Steam
+account, since it drives coding agents. It opens
+[t3code-Game](https://github.com/ItsLimitlezz/t3code-Game), an unofficial controller version of T3
+Code, as a web app in its own Brave profile (`<Steam ID>-t3`):
+
+- `t3/build.sh` builds it from one pinned commit whose changes to upstream were read in full. There
+  is no auto-update: when our T3 servers move to a new version, read the new diff, move the commit,
+  rebuild. The build lives in `~/.local/share/t3-handheld` on the Deck, not in this repo.
+- `t3/serve.py` serves it on `localhost:3790` while the app is open. Brave needs `/run/udev` to see
+  the controller, and the entry uses Steam's "Gamepad with Mouse Trackpad" layout.
+- Sign-in through T3 Connect does not work on this address. Pair each server instead: on it, run
+  `t3 auth pairing create --label "Steam Deck"`, then on the Deck open
+  `http://localhost:3790/pair?host=<server's tailnet address>#token=<code>`.
+- `t3/ext/` handles links, which open in a second window: B goes back or returns to T3, the right
+  stick scrolls.
 
 Decky's plugin folder is root-owned: zip the folder as `Browser Menu/` and install it through
 Decky (developer mode → install from ZIP).

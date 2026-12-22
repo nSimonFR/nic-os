@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "Deck T3 links",
+  "version": "1.0",
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "exclude_matches": ["http://localhost/*"],
+      "js": ["pad.js"],
+      "run_at": "document_start"
+    }
+  ],
+  "background": { "service_worker": "bg.js" }
+}
