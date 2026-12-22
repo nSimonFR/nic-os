@@ -23,21 +23,27 @@ const QJS = await newQuickJSWASMModuleFromVariant(releaseSync);
 const SLICE_MS = 5_000;
 const MAX_LOG_CHARS = 20_000;
 
+/** Thrown by `call`, ends the whole run: the model's code gets no chance to catch it. */
+export class StopRun extends Error {}
+
 /**
  * @param {string} fn  an async arrow function's source (normalizeCode output)
- * @param {(name: string, input: unknown) => Promise<unknown>} call
+ * @param {(name: string, input: unknown, hold: (p: Promise) => Promise) => Promise<unknown>} call
+ *   `hold(promise)` awaits it with the time limit stopped (a person is answering).
  * @returns {Promise<{ result?: unknown, error?: string, logs: string[] }>}
  */
 export async function runSandbox(fn, call, { timeoutMs = 120_000, memoryBytes = 64 << 20 } = {}) {
   const logs = [];
-  const deadline = Date.now() + timeoutMs;
+  let deadline = Date.now() + timeoutMs;
   const rt = QJS.newRuntime();
   rt.setMemoryLimit(memoryBytes);
   // QuickJS recurses in C on V8's native stack: above ~360 KB, deep JS recursion overflows
   // V8 first and the runtime can't be freed. 256 KB is ~1300 JS frames.
   rt.setMaxStackSize(256 << 10);
   let sliceEnd = Infinity;
-  rt.setInterruptHandler(() => Date.now() > Math.min(deadline, sliceEnd));
+  let holds = 0;
+  let heldSince = 0;
+  rt.setInterruptHandler(() => Date.now() > Math.min(holds ? Infinity : deadline, sliceEnd));
   const vm = rt.newContext();
   const deferreds = new Set();
   const pump = () => {
@@ -47,6 +53,28 @@ export async function runSandbox(fn, call, { timeoutMs = 120_000, memoryBytes = 
     if (r.error) r.error.dispose();
   };
   let timer;
+  let over = false;
+  const cut = Promise.withResolvers();
+  const startTimer = () => {
+    timer = setTimeout(
+      () => cut.resolve({ cut: `Timed out after ${timeoutMs / 1000} s` }),
+      Math.max(0, deadline - Date.now()),
+    );
+  };
+  const hold = async (promise) => {
+    if (holds++ === 0) {
+      heldSince = Date.now();
+      clearTimeout(timer);
+    }
+    try {
+      return await promise;
+    } finally {
+      if (--holds === 0) {
+        deadline += Date.now() - heldSince;
+        if (!over) startTimer();
+      }
+    }
+  };
 
   try {
     const callFn = vm.newFunction("__call", (nameH, inputH) => {
@@ -55,7 +83,7 @@ export async function runSandbox(fn, call, { timeoutMs = 120_000, memoryBytes = 
       const d = vm.newPromise();
       deferreds.add(d);
       Promise.resolve()
-        .then(() => call(name, input))
+        .then(() => call(name, input, hold))
         .then(
           (r) => {
             if (!d.alive) return;
@@ -64,6 +92,7 @@ export async function runSandbox(fn, call, { timeoutMs = 120_000, memoryBytes = 
             h.dispose();
           },
           (e) => {
+            if (e instanceof StopRun) return cut.resolve({ cut: e.message });
             if (!d.alive) return;
             const h = vm.newError(String(e?.message ?? e));
             d.reject(h);
@@ -104,11 +133,9 @@ export async function runSandbox(fn, call, { timeoutMs = 120_000, memoryBytes = 
     evaluated.value.dispose();
     pump();
 
-    const timeout = new Promise((resolve) => {
-      timer = setTimeout(() => resolve("timeout"), Math.max(0, deadline - Date.now()));
-    });
-    const outcome = await Promise.race([settled, timeout]);
-    if (outcome === "timeout") return { error: `Timed out after ${timeoutMs / 1000} s`, logs };
+    if (holds === 0) startTimer();
+    const outcome = await Promise.race([settled, cut.promise]);
+    if (outcome.cut) return { error: outcome.cut, logs };
     if (outcome.error) {
       const error = vm.dump(outcome.error);
       outcome.error.dispose();
@@ -118,6 +145,7 @@ export async function runSandbox(fn, call, { timeoutMs = 120_000, memoryBytes = 
     outcome.value.dispose();
     return { result: JSON.parse(json), logs };
   } finally {
+    over = true;
     clearTimeout(timer);
     for (const d of deferreds) if (d.alive) d.dispose();
     // A run cut short can leave handles QuickJS refuses to free; the next run gets a new runtime.

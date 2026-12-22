@@ -8,10 +8,12 @@ import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { Client as ModernClient, StreamableHTTPClientTransport as ModernTransport } from "@modelcontextprotocol/client";
 import { generateKeyPairSync, sign } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { z } from "zod";
+import { Approvals, question } from "./approval.mjs";
 import {
   buildServer,
   Direct,
@@ -891,4 +893,190 @@ test("http mode closes each connection after its response (no half-open keep-ali
   } finally {
     http.close();
   }
+});
+
+const T3 = [
+  { name: "t3_t3_thread_launch", annotations: { readOnlyHint: false, destructiveHint: true } },
+  { name: "t3_t3_thread_read", annotations: { readOnlyHint: false, destructiveHint: false } },
+  { name: "t3_unlabelled" },
+  { name: "mail_send", annotations: { destructiveHint: true } },
+].map((t) => ({ description: t.name, inputSchema: { type: "object" }, ...t }));
+
+/**
+ * A guarded HTTP server and a 2026 client. `answer(params)` plays Nico; null: a client that
+ * cannot ask. `ran` lists the upstream calls, `asked` the questions shown.
+ */
+async function guarded(t, answer, { options, mode = { pin: "2026-07-28" } } = {}) {
+  const ran = [];
+  const asked = [];
+  const logged = [];
+  const up = new Upstream("http://unused");
+  stubClient(up, {
+    listTools: async () => ({ tools: T3 }),
+    callTool: async ({ name, arguments: input }) => {
+      ran.push(name);
+      return { content: [{ type: "text", text: JSON.stringify({ name, input }) }] };
+    },
+  });
+  const approvals = new Approvals(["t3"], options);
+  const http = serveHttp(up, (e) => logged.push(e), [], { approvals, defaultClient: "chatgpt" });
+  await new Promise((r) => http.listen(0, "127.0.0.1", r));
+  const url = `http://127.0.0.1:${http.address().port}/mcp`;
+  const client = new ModernClient(
+    { name: "app", version: "1" },
+    { versionNegotiation: { mode }, capabilities: answer ? { elicitation: { form: {} } } : {} },
+  );
+  if (answer)
+    client.setRequestHandler("elicitation/create", async (req) => {
+      asked.push(req.params.message);
+      return answer(req.params);
+    });
+  const bodies = [];
+  await client.connect(
+    new ModernTransport(new URL(url), {
+      fetch: (u, init) => {
+        if (init?.body) bodies.push({ body: init.body, headers: init.headers });
+        return fetch(u, init);
+      },
+    }),
+  );
+  t.after(async () => {
+    await client.close();
+    http.close();
+  });
+  const execute = async (code) => {
+    const r = await client.callTool({ name: "execute", arguments: { code } });
+    return { isError: r.isError ?? false, text: r.content[0].text };
+  };
+  return { ran, asked, logged, approvals, client, url, bodies, execute };
+}
+const approve = () => ({ action: "accept", content: { approve: true } });
+const LAUNCH = `codemode.t3_t3_thread_launch({ prompt: "fix it", runtimeMode: "full-access" })`;
+
+test("a guarded call waits for approval, then the run goes on without repeating earlier calls", async (t) => {
+  const g = await guarded(t, approve);
+  const r = await g.execute(`async () => {
+    const read = await codemode.t3_t3_thread_read({ id: 1 });
+    const a = await ${LAUNCH};
+    const mail = await codemode.mail_send({});
+    return [read.name, a.input.prompt, mail.name];
+  }`);
+  assert.deepEqual(JSON.parse(r.text), ["t3_t3_thread_read", "fix it", "mail_send"]);
+  assert.deepEqual(g.ran, ["t3_t3_thread_read", "t3_t3_thread_launch", "mail_send"]);
+  assert.equal(g.asked.length, 1);
+  assert.match(g.asked[0], /Allow t3_t3_thread_launch\?[^]*prompt: fix it\nruntimeMode: full-access/);
+  assert.equal(g.approvals.waiting.size, 0);
+});
+
+test("still exactly two tools, and execute is not labelled read-only", async (t) => {
+  const g = await guarded(t, approve);
+  const { tools } = await g.client.listTools();
+  assert.deepEqual(tools.map((x) => x.name).sort(), ["execute", "search"]);
+  assert.notEqual(tools.find((x) => x.name === "execute").annotations?.readOnlyHint, true);
+});
+
+for (const [name, answer] of [
+  ["declined", () => ({ action: "decline" })],
+  ["cancelled", () => ({ action: "cancel" })],
+  ["sent unticked", () => ({ action: "accept", content: { approve: false } })],
+])
+  test(`a question ${name} ends the run, and the code cannot catch it`, async (t) => {
+    const g = await guarded(t, answer);
+    const r = await g.execute(
+      `async () => { try { await ${LAUNCH}; } catch {} await codemode.mail_send({}); return "went on"; }`,
+    );
+    assert.ok(r.isError);
+    assert.match(r.text, /did not run: approval refused by Nico/);
+    assert.deepEqual(g.ran, []);
+    assert.equal(g.asked.length, 1);
+  });
+
+test("an app that cannot ask never runs a guarded call, other calls still work", async (t) => {
+  const g = await guarded(t, null);
+  const r = await g.execute(`async () => { try { await ${LAUNCH}; } catch {} return "went on"; }`);
+  assert.ok(r.isError);
+  assert.match(r.text, /needs Nico's approval/);
+  assert.match((await g.execute(`async () => codemode.t3_t3_thread_read({})`)).text, /thread_read/);
+  assert.deepEqual(g.ran, ["t3_t3_thread_read"]);
+});
+
+test("a 2025 client is refused too, even one that says it can ask", async (t) => {
+  const g = await guarded(t, approve, { mode: "legacy" });
+  assert.match((await g.execute(`async () => ${LAUNCH}`)).text, /needs Nico's approval/);
+  assert.deepEqual(g.ran, []);
+  const seen = g.logged.find((e) => e.event === "client");
+  assert.equal(seen.method, "initialize");
+  assert.match(seen.capabilities, /elicitation/);
+});
+
+test("a tool with no label is guarded; each guarded call asks on its own", async (t) => {
+  const g = await guarded(t, approve);
+  await g.execute(`async () => Promise.all([codemode.t3_unlabelled({ n: 1 }), codemode.t3_unlabelled({ n: 2 })])`);
+  assert.equal(g.asked.length, 2);
+  assert.deepEqual(g.ran, ["t3_unlabelled", "t3_unlabelled"]);
+});
+
+test("an approval works once, and only for the code it was asked about", async (t) => {
+  const g = await guarded(t, approve);
+  const code = `async () => ${LAUNCH}`;
+  await g.execute(code);
+  const { body, headers } = g.bodies.findLast((b) => b.body.includes("requestState"));
+  const send = async (b) => (await fetch(g.url, { method: "POST", headers, body: b })).text();
+  assert.match(await send(body), /already used, or expired/);
+
+  const first = JSON.parse(body);
+  delete first.params.requestState;
+  delete first.params.inputResponses;
+  const ask = JSON.parse(await send(JSON.stringify(first))).result;
+  assert.ok(ask.requestState);
+  const swapped = JSON.parse(body);
+  swapped.params.requestState = ask.requestState;
+  swapped.params.arguments.code = `async () => codemode.t3_unlabelled({})`;
+  assert.match(await send(JSON.stringify(swapped)), /the code changed/);
+  assert.deepEqual(g.ran, ["t3_t3_thread_launch"]);
+});
+
+test("answers sent up front, without a question, approve nothing", async (t) => {
+  const g = await guarded(t, approve);
+  await g.execute(`async () => ${LAUNCH}`);
+  const { body, headers } = g.bodies.findLast((b) => b.body.includes("requestState"));
+  const forged = JSON.parse(body);
+  delete forged.params.requestState;
+  const r = await (await fetch(g.url, { method: "POST", headers, body: JSON.stringify(forged) })).json();
+  assert.equal(r.result.resultType, "input_required");
+  assert.equal(g.ran.length, 1);
+});
+
+test("an unanswered question expires and the tool does not run", async (t) => {
+  const g = await guarded(t, () => new Promise((r) => setTimeout(() => r(approve()), 300)), { options: { ttlMs: 50 } });
+  assert.match((await g.execute(`async () => ${LAUNCH}`)).text, /already used, or expired/);
+  assert.deepEqual(g.ran, []);
+});
+
+test("code that ends without waiting for its guarded call does not run it", async (t) => {
+  const g = await guarded(t, approve);
+  await g.execute(`async () => { ${LAUNCH}; return "done"; }`);
+  await new Promise((r) => setTimeout(r, 50));
+  assert.deepEqual(g.ran, []);
+  assert.equal(g.approvals.waiting.size, 0);
+});
+
+test("waiting for Nico does not use up the run's time limit", async () => {
+  const slow = (_n, _i, hold) => hold(new Promise((r) => setTimeout(() => r("ok"), 400)));
+  assert.equal((await runSandbox(`async () => codemode.x({})`, slow, { timeoutMs: 200 })).result, "ok");
+  const after = await runSandbox(`async () => { await codemode.x({}); await codemode.y({}); }`, (n, i, hold) =>
+    n === "x" ? slow(n, i, hold) : new Promise(() => {}), { timeoutMs: 200 });
+  assert.match(after.error, /Timed out/);
+});
+
+test("a guarded connector's tool missing from the listing is guarded", () => {
+  const approvals = new Approvals(["t3"]);
+  assert.equal(approvals.needed("t3_new", undefined), true);
+  assert.equal(approvals.needed("mail_new", undefined), false);
+});
+
+test("the question hides nothing silently", () => {
+  assert.match(question("t", { prompt: "a\nmode: safe" }), /prompt: a\n    mode: safe/);
+  assert.match(question("t", { prompt: "x\u202ey" }), /x\uFFFDy/);
+  assert.match(question("t", { prompt: "x".repeat(9000) }), /1008 more characters NOT shown/);
 });
