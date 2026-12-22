@@ -17,7 +17,7 @@
   # The Linux T3 servers (rpi5, beast) also run the Labs MCP gateway and simlock hosts.
   server ? false,
   # The host's `aperture-codemode` (home/mcp.nix): Aperture's MCP behind Code Mode, for
-  # every agent T3 runs (Claude also gets it from its own config, with the send tool).
+  # every agent T3 runs (Claude also gets it from its own config).
   apertureCodemode ? null,
 }:
 let

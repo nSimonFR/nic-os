@@ -120,9 +120,11 @@ export class Approvals {
     if (!found) throw new Error("This approval was already used, or expired. Nothing more ran.");
     this.waiting.delete(id);
     const { run, ask } = found;
-    const yes = ctx.mcpReq.inputResponses?.approval?.action === "accept";
+    const action = ctx.mcpReq.inputResponses?.approval?.action;
+    // Apps answer "cancel" by themselves when they could not show the question.
+    const verdict = action === "accept" ? "approved" : action === "decline" ? "refused by Nico" : "not given (closed, or never shown)";
     run.asks = run.asks.filter((a) => a !== ask);
-    ask.resolve(run.code !== code ? "refused, the code changed" : yes ? "approved" : "refused by Nico");
+    ask.resolve(run.code !== code ? "refused, the code changed" : verdict);
     return run;
   }
 

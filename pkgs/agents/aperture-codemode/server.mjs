@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Code Mode over Aperture's MCP gateway: two tools (search, execute) instead of ~400.
 // Env: APERTURE_MCP_URL (required), CODEMODE_EXCLUDE (comma-separated tool names to hide),
+// CODEMODE_ASK_CLIENTS (comma-separated client names: these see the CODEMODE_EXCLUDE tools when
+// they can show Nico a question, and each call to one asks him, see approval.mjs),
 // CODEMODE_INCLUDE (comma-separated: expose only these),
-// CODEMODE_SEND_MESSAGE=1 (add the messaging_send_message tool; over HTTP, `?send=1` per client),
 // CODEMODE_LOG (JSONL call log; default $XDG_STATE_HOME/aperture-codemode/calls.jsonl, "off" disables),
 // CODEMODE_HTTP_PORT (serve stateless Streamable HTTP on CODEMODE_HTTP_HOST:port/mcp instead of
 // stdio, so every client shares one process, one upstream connection and one tool cache),
@@ -43,12 +44,13 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprot
 // upstream side (Aperture, direct connectors) stays on v1, nothing there needs the new one.
 import { toNodeHandler } from "@modelcontextprotocol/node";
 import {
+  CLIENT_INFO_META_KEY,
   createMcpHandler,
   isLegacyRequest,
   McpServer,
   WebStandardStreamableHTTPServerTransport,
 } from "@modelcontextprotocol/server";
-import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
+import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { z } from "zod";
 import { Approvals, canAsk } from "./approval.mjs";
 import { runSandbox } from "./sandbox.mjs";
@@ -180,13 +182,20 @@ export class Upstream {
   async list() {
     return this.withClient(async (client, connection) => {
       const tools = new Map();
+      const restricted = new Map();
       for (const t of await listAll(client)) {
-        if (this.exclude.has(t.name) || (this.include.size && !this.include.has(t.name))) continue;
-        tools.set(sanitizeToolName(t.name), t);
+        if (this.include.size && !this.include.has(t.name)) continue;
+        (this.exclude.has(t.name) ? restricted : tools).set(sanitizeToolName(t.name), t);
       }
-      if (this.connection === connection) this.cache = { at: Date.now(), tools };
+      if (this.connection === connection) this.cache = { at: Date.now(), tools, restricted };
       return tools;
     });
+  }
+
+  /** The excluded tools, like `tools()`: `call` refuses them, only an approved call `invoke`s one. */
+  async restricted() {
+    await this.tools();
+    return this.cache?.restricted ?? new Map();
   }
 
   async call(name, input) {
@@ -408,7 +417,11 @@ export class Hub {
     return (this.directs.find((d) => name.startsWith(`${d.id}_`)) ?? this.upstream).call(name, input);
   }
 
-  /** Real upstream names (the send tool) are Aperture's. */
+  /** Excluded tools are Aperture's, and so are the real upstream names passed to `invoke`. */
+  restricted() {
+    return this.upstream.restricted();
+  }
+
   invoke(name, input) {
     return this.upstream.invoke(name, input);
   }
@@ -560,7 +573,7 @@ export async function buildServer(
   log = () => {},
   client = "unknown",
   listWaitMs = Infinity,
-  { sendMessage = false, approvals = null } = {},
+  { approvals = null, askClients = null } = {},
 ) {
   let known = "";
   try {
@@ -587,7 +600,13 @@ export async function buildServer(
 
   const server = new McpServer({ name: "aperture-codemode", version: "0.1.0" });
   // Over HTTP the URL (or CODEMODE_HTTP_CLIENT) names the client; on stdio it names itself.
-  const clientName = () => (client === "unknown" ? server.server.getClientVersion()?.name : null) ?? client;
+  const clientName = (ctx) =>
+    client !== "unknown"
+      ? client
+      : (ctx.mcpReq.envelope?.[CLIENT_INFO_META_KEY]?.name ?? server.server.getClientVersion()?.name ?? client);
+  // Whether this caller's guarded calls ask Nico. With `askClients`, only for those apps and only
+  // when they can show the question; the others never see the excluded tools.
+  const asks = (ctx) => Boolean(approvals && (!askClients || (askClients.has(clientName(ctx)) && canAsk(ctx))));
   server.registerTool(
     "search",
     {
@@ -601,10 +620,12 @@ export async function buildServer(
       }),
       annotations: { readOnlyHint: true },
     },
-    async ({ query, limit }) => {
-      log({ event: "search", client: clientName(), query });
+    async ({ query, limit }, ctx) => {
+      log({ event: "search", client: clientName(ctx), query });
       try {
-        return text(search(await upstream.tools(), query, limit ?? 10));
+        const tools = await upstream.tools();
+        const all = asks(ctx) ? new Map([...tools, ...(await upstream.restricted())]) : tools;
+        return text(search(all, query, limit ?? 10));
       } catch (e) {
         return text(`search failed: ${e.message}`, true);
       }
@@ -620,19 +641,20 @@ export async function buildServer(
         "the result: `async () => { const a = await codemode.sure_get_accounts({}); return a; }`. " +
         "Each `codemode.<tool>(input)` returns parsed JSON (or text) and throws on tool errors. " +
         "QuickJS sandbox: no fetch, fs, require or timers; console.log output is returned. 120 s limit." +
-        (approvals
-          ? ` Some calls wait for Nico's approval (${[...approvals.connectors].join(", ")} tools that start or change ` +
-            "something; sending, sharing and deleting elsewhere): his app shows him the exact input, so call the " +
+        (approvals && (!askClients || client === "unknown" || askClients.has(client))
+          ? " Some calls wait for Nico's approval (sending, sharing, booking, deleting" +
+            [...approvals.connectors].map((c) => `, ${c} tools that start or change something`).join("") +
+            "): his app shows him the exact input, so call the " +
             "tool directly instead of asking in chat first. A refusal ends the run."
           : ""),
       inputSchema: z.object({ code: z.string().describe("An async arrow function") }),
     },
     async ({ code }, ctx) => {
-      if (!approvals) return executed(await sandboxed(code, clientName()));
+      if (!asks(ctx)) return executed(await sandboxed(code, clientName(ctx)));
       try {
         const run =
           approvals.resume(ctx, code) ??
-          approvals.start(code, (run) => sandboxed(code, clientName(), { run, able: canAsk(ctx) }));
+          approvals.start(code, (run) => sandboxed(code, clientName(ctx), { run, able: canAsk(ctx) }));
         const ask = await run.next();
         return ask ? approvals.request(ask) : executed(run.out);
       } catch (e) {
@@ -646,7 +668,8 @@ export async function buildServer(
     const run = randomUUID().slice(0, 8);
     const started = Date.now();
     const out = await runSandbox(normalizeCode(code), async (tool, input, hold) => {
-      if (gate && approvals.needed(tool, (await upstream.tools()).get(tool))) {
+      const restricted = gate && (await upstream.restricted()).get(tool);
+      if (gate && (restricted || approvals.needed(tool, (await upstream.tools()).get(tool)))) {
         const entry = { event: "approval", run, client, tool, input: clip(input, 500) };
         try {
           await hold(approvals.ask(gate.run, tool, input, gate.able));
@@ -659,7 +682,7 @@ export async function buildServer(
       const t = Date.now();
       const entry = { event: "call", run, client, tool, input: clip(input, 500) };
       try {
-        const result = await upstream.call(tool, input);
+        const result = await (restricted ? upstream.invoke(restricted.name, input) : upstream.call(tool, input));
         log({ ...entry, ms: Date.now() - t, ok: true, bytes: JSON.stringify(result ?? null).length });
         return result;
       } catch (e) {
@@ -685,32 +708,6 @@ export async function buildServer(
     return text(JSON.stringify(out.result, null, 2) + logs);
   }
 
-  // The one send tool, outside `execute` (which cannot reach it): the client's
-  // confirmation hook matches this tool name and shows room and text verbatim.
-  if (sendMessage) {
-    server.registerTool(
-      "messaging_send_message",
-      {
-        description:
-          "Send a text message as Nico in one conversation (room_id from codemode.messaging_list_chats). " +
-          "It goes out on the real network: the recipient sees it from Nico. Nico confirms each call.",
-        inputSchema: z.object({ room_id: z.string(), text: z.string() }),
-        annotations: { destructiveHint: true, openWorldHint: true },
-      },
-      async (input) => {
-        const entry = { event: "call", run: "send", client: clientName(), tool: "messaging_send_message" };
-        const t = Date.now();
-        try {
-          const result = await upstream.invoke("messaging_send_message", input);
-          log({ ...entry, input: clip(input, 500), ms: Date.now() - t, ok: true });
-          return text(JSON.stringify(result, null, 2));
-        } catch (e) {
-          log({ ...entry, input: clip(input, 500), ms: Date.now() - t, ok: false, error: clip(e.message, 300) });
-          return text(`send failed: ${e.message}`, true);
-        }
-      },
-    );
-  }
   return server;
 }
 
@@ -874,7 +871,7 @@ export function serveHttp(
   upstream,
   log = () => {},
   allowedHosts = [],
-  { auth = null, defaultClient = "unknown", approvals = null } = {},
+  { auth = null, defaultClient = "unknown", approvals = null, askClients = null } = {},
 ) {
   const hosts = new Set(allowedHosts);
   const failed = (e) => console.error(`aperture-codemode: request failed: ${e.message}`);
@@ -909,14 +906,13 @@ export function serveHttp(
     }
     if (req.method !== "POST") return res.writeHead(405, { Allow: "POST" }).end();
     try {
-      // A public caller picks neither its log label nor the send tool.
-      const param = (name) => (auth ? null : url.searchParams.get(name));
-      const client = param("client") ?? defaultClient;
-      const build = () => buildServer(upstream, log, client, 10_000, { sendMessage: param("send") === "1", approvals });
+      // A public caller does not pick its name.
+      const client = (auth ? null : url.searchParams.get("client")) ?? defaultClient;
+      const build = () => buildServer(upstream, log, client, 10_000, { approvals, askClients });
       await toNodeHandler(
         {
           fetch: async (request) => {
-            if (approvals) logClient(log, client, request.clone());
+            if (approvals && !askClients) logClient(log, client, request.clone());
             // 2025 clients keep plain JSON answers; the SDK's own fallback would stream them.
             if (!(await isLegacyRequest(request)))
               return createMcpHandler(build, { legacy: "reject", onerror: failed }).fetch(request);
@@ -957,21 +953,23 @@ if (import.meta.main && process.env.CODEMODE_SERVE === "direct") {
     console.error("aperture-codemode: APERTURE_MCP_URL is required");
     process.exit(2);
   }
-  const exclude = (process.env.CODEMODE_EXCLUDE ?? "").split(",").map((s) => s.trim()).filter(Boolean);
-  const include = (process.env.CODEMODE_INCLUDE ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  const listed = (name) => (process.env[name] ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   const logFile =
     process.env.CODEMODE_LOG ??
     join(process.env.XDG_STATE_HOME || join(homedir(), ".local", "state"), "aperture-codemode", "calls.jsonl");
-  const aperture = new Upstream(url, exclude, include);
+  const aperture = new Upstream(url, listed("CODEMODE_EXCLUDE"), listed("CODEMODE_INCLUDE"));
   const directs = directConnectors(JSON.parse(process.env.CODEMODE_DIRECT || "{}"), {
     dir: process.env.STATE_DIRECTORY || null,
   });
   const upstream = directs.length ? new Hub(aperture, directs) : aperture;
   const log = makeLogger(logFile === "off" ? null : logFile, Number.parseInt(process.env.CODEMODE_LOG_MODE || "600", 8));
+  const [ask, tools, clients] = [listed("CODEMODE_ASK"), listed("CODEMODE_ASK_TOOLS"), listed("CODEMODE_ASK_CLIENTS")];
+  const approvals = ask.length || tools.length || clients.length ? new Approvals(ask, { tools }) : null;
+  const askClients = clients.length ? new Set(clients) : null;
   const port = process.env.CODEMODE_HTTP_PORT;
   if (port) {
     const host = process.env.CODEMODE_HTTP_HOST || "127.0.0.1";
-    const allowed = (process.env.CODEMODE_HTTP_ALLOWED_HOSTS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+    const allowed = listed("CODEMODE_HTTP_ALLOWED_HOSTS");
     const issuer = process.env.CODEMODE_OAUTH_ISSUER;
     if (issuer && !(process.env.CODEMODE_OAUTH_AUDIENCE && process.env.CODEMODE_OAUTH_RESOURCE)) {
       console.error("aperture-codemode: CODEMODE_OAUTH_ISSUER needs CODEMODE_OAUTH_AUDIENCE and CODEMODE_OAUTH_RESOURCE");
@@ -988,10 +986,7 @@ if (import.meta.main && process.env.CODEMODE_SERVE === "direct") {
         })
       : null;
     const defaultClient = process.env.CODEMODE_HTTP_CLIENT || "unknown";
-    const listed = (name) => (process.env[name] ?? "").split(",").map((s) => s.trim()).filter(Boolean);
-    const [ask, tools] = [listed("CODEMODE_ASK"), listed("CODEMODE_ASK_TOOLS")];
-    const approvals = ask.length || tools.length ? new Approvals(ask, { tools }) : null;
-    serveHttp(upstream, log, allowed, { auth, defaultClient, approvals }).listen(Number(port), host, () =>
+    serveHttp(upstream, log, allowed, { auth, defaultClient, approvals, askClients }).listen(Number(port), host, () =>
       console.error(`aperture-codemode: serving http://${host}:${port}/mcp`),
     );
     // Warm the tool cache so the first client doesn't wait on the upstream listing.
@@ -1001,9 +996,8 @@ if (import.meta.main && process.env.CODEMODE_SERVE === "direct") {
     // under PID 1 with the open upstream connection keeping the loop alive.
     process.stdin.on("end", () => process.exit(0));
     process.stdin.on("close", () => process.exit(0));
-    const server = await buildServer(upstream, log, "unknown", Infinity, {
-      sendMessage: process.env.CODEMODE_SEND_MESSAGE === "1",
+    serveStdio(() => buildServer(upstream, log, "unknown", Infinity, { approvals, askClients }), {
+      onerror: (e) => console.error(`aperture-codemode: ${e.message}`),
     });
-    await server.connect(new StdioServerTransport());
   }
 }

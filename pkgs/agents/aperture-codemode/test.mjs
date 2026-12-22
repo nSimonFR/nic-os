@@ -9,6 +9,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { Client as ModernClient, StreamableHTTPClientTransport as ModernTransport } from "@modelcontextprotocol/client";
+import { StdioClientTransport as ModernStdio } from "@modelcontextprotocol/client/stdio";
 import { generateKeyPairSync, sign } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
@@ -422,50 +423,18 @@ async function connectInMemory(server) {
   return c;
 }
 
-test("send_message is its own tool, only when asked, and execute still cannot send", async () => {
+test("excluded tools stay hidden without approvals, and there are only two tools", async () => {
   const { up, sent } = sendFixture();
-  const plain = await connectInMemory(await buildServer(up));
-  assert.deepEqual((await plain.listTools()).tools.map((t) => t.name).sort(), ["execute", "search"]);
-
-  const c = await connectInMemory(await buildServer(up, () => {}, "test", Infinity, { sendMessage: true }));
-  const tools = (await c.listTools()).tools;
-  assert.deepEqual(tools.map((t) => t.name).sort(), ["execute", "messaging_send_message", "search"]);
-  assert.deepEqual(tools.find((t) => t.name === "messaging_send_message").inputSchema.required.sort(), [
-    "room_id",
-    "text",
-  ]);
-
-  const viaCode = await c.callTool({
+  const c = await connectInMemory(await buildServer(up));
+  assert.deepEqual((await c.listTools()).tools.map((t) => t.name).sort(), ["execute", "search"]);
+  const r = await c.callTool({
     name: "execute",
     arguments: { code: `async () => codemode["messaging_" + "send_message"]({ room_id: "!r", text: "hi" })` },
   });
-  assert.equal(viaCode.isError, true);
-  assert.match(viaCode.content[0].text, /Unknown tool/);
+  assert.equal(r.isError, true);
+  assert.match(r.content[0].text, /Unknown tool/);
   assert.deepEqual(sent, []);
-
-  const r = await c.callTool({ name: "messaging_send_message", arguments: { room_id: "!r", text: "hi" } });
-  assert.equal(r.isError, false);
-  assert.deepEqual(sent, [{ name: "messaging_send_message", room_id: "!r", text: "hi" }]);
-  await Promise.all([plain.close(), c.close()]);
-});
-
-test("http mode adds send_message only for ?send=1", async () => {
-  const { up } = sendFixture();
-  const http = serveHttp(up);
-  await new Promise((r) => http.listen(0, "127.0.0.1", r));
-  const names = async (query) => {
-    const c = new Client({ name: "t", version: "0" });
-    await c.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${http.address().port}/mcp${query}`)));
-    const n = (await c.listTools()).tools.map((t) => t.name).sort();
-    await c.close();
-    return n;
-  };
-  try {
-    assert.deepEqual(await names("?client=hermes"), ["execute", "search"]);
-    assert.deepEqual(await names("?client=claude-code&send=1"), ["execute", "messaging_send_message", "search"]);
-  } finally {
-    http.close();
-  }
+  await c.close();
 });
 
 test("a stdio server exits when its client goes away", { timeout: 60_000 }, async (t) => {
@@ -907,12 +876,12 @@ const T3 = [
  * A guarded HTTP server and a 2026 client. `answer(params)` plays Nico; null: a client that
  * cannot ask. `ran` lists the upstream calls, `asked` the questions shown.
  */
-async function guarded(t, answer, { options, mode = { pin: "2026-07-28" } } = {}) {
+async function guarded(t, answer, { options, mode = { pin: "2026-07-28" }, name = "app", exclude, ask = ["t3"], server } = {}) {
   const ran = [];
   const asked = [];
   const forms = [];
   const logged = [];
-  const up = new Upstream("http://unused");
+  const up = new Upstream("http://unused", exclude);
   stubClient(up, {
     listTools: async () => ({ tools: T3 }),
     callTool: async ({ name, arguments: input }) => {
@@ -920,12 +889,12 @@ async function guarded(t, answer, { options, mode = { pin: "2026-07-28" } } = {}
       return { content: [{ type: "text", text: JSON.stringify({ name, input }) }] };
     },
   });
-  const approvals = new Approvals(["t3"], options);
-  const http = serveHttp(up, (e) => logged.push(e), [], { approvals, defaultClient: "chatgpt" });
+  const approvals = new Approvals(ask, options);
+  const http = serveHttp(up, (e) => logged.push(e), [], { approvals, defaultClient: "chatgpt", ...server });
   await new Promise((r) => http.listen(0, "127.0.0.1", r));
   const url = `http://127.0.0.1:${http.address().port}/mcp`;
   const client = new ModernClient(
-    { name: "app", version: "1" },
+    { name, version: "1" },
     { versionNegotiation: { mode }, capabilities: answer ? { elicitation: { form: {} } } : {} },
   );
   if (answer)
@@ -1013,7 +982,7 @@ for (const [name, answer] of [
       `async () => { try { await ${LAUNCH}; } catch {} await codemode.mail_send({}); return "went on"; }`,
     );
     assert.ok(r.isError);
-    assert.match(r.text, /did not run: approval refused by Nico/);
+    assert.match(r.text, /did not run: approval (refused by Nico|not given)/);
     assert.deepEqual(g.ran, []);
     assert.equal(g.asked.length, 1);
   });
@@ -1106,4 +1075,95 @@ test("the question hides nothing silently", () => {
   assert.match(question("t", { prompt: "a\nmode: safe" }), /prompt: a\n    mode: safe/);
   assert.match(question("t", { prompt: "x\u202ey" }), /x\uFFFDy/);
   assert.match(question("t", { prompt: "x".repeat(9000) }), /1008 more characters NOT shown/);
+});
+
+// The agents' server: excluded tools, shown only to the apps that ask Nico.
+const AGENTS = {
+  ask: [],
+  exclude: ["mail_send_email"],
+  server: { askClients: new Set(["claude-code"]), defaultClient: "unknown" },
+};
+const SEND = `async () => (await codemode.mail_send_email({ to: "a@example.org" })).name`;
+const find = async (g) =>
+  (await g.client.callTool({ name: "search", arguments: { query: "mail send" } })).content[0].text;
+
+test("Claude Code finds an excluded tool, and it runs only once Nico accepts", async (t) => {
+  const yes = await guarded(t, approve, { ...AGENTS, name: "claude-code" });
+  assert.match(await find(yes), /mail_send_email/);
+  assert.equal(JSON.parse((await yes.execute(SEND)).text), "mail_send_email");
+  assert.match(yes.asked[0], /Allow mail_send_email\?[^]*to: a@example.org/);
+  // Everything else runs unasked, T3 launches included.
+  await yes.execute(`async () => ${LAUNCH}`);
+  assert.equal(yes.asked.length, 1);
+  assert.deepEqual(yes.ran, ["mail_send_email", "t3_t3_thread_launch"]);
+  for (const action of ["decline", "cancel"]) {
+    const no = await guarded(t, () => ({ action }), { ...AGENTS, name: "claude-code" });
+    assert.ok((await no.execute(SEND)).isError);
+    assert.deepEqual(no.ran, []);
+  }
+});
+
+for (const [who, answer, opts] of [
+  ["another agent", approve, { name: "codex-mcp-client" }],
+  ["a Claude Code that cannot ask", null, { name: "claude-code" }],
+  ["a 2025 Claude Code", approve, { name: "claude-code", mode: "legacy" }],
+])
+  test(`${who} never sees nor runs an excluded tool`, async (t) => {
+    const g = await guarded(t, answer, { ...AGENTS, ...opts });
+    assert.doesNotMatch(await find(g), /mail_send_email/);
+    assert.match((await g.execute(SEND)).text, /Unknown tool/);
+    assert.deepEqual([g.ran, g.asked], [[], []]);
+  });
+
+test("stdio: Claude Code is asked under whatever name its config gives the server", { timeout: 60_000 }, async (t) => {
+  const sent = [];
+  const aperture = createServer(async (req, res) => {
+    if (req.method !== "POST") return res.writeHead(405).end();
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const { id, method, params } = JSON.parse(Buffer.concat(chunks));
+    if (id === undefined) return res.writeHead(202).end();
+    if (method === "tools/call") sent.push(params.arguments);
+    const result = {
+      initialize: { protocolVersion: params?.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "f", version: "0" } },
+      "tools/list": { tools: [{ name: "messaging_send_message", inputSchema: { type: "object" } }] },
+      "tools/call": { content: [{ type: "text", text: "{}" }] },
+    }[method];
+    res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ jsonrpc: "2.0", id, result }));
+  });
+  await new Promise((r) => aperture.listen(0, "127.0.0.1", r));
+  t.after(() => aperture.close());
+  const client = new ModernClient(
+    { name: "claude-code", version: "1" },
+    { versionNegotiation: { mode: "auto" }, capabilities: { elicitation: {} } },
+  );
+  const asked = [];
+  client.setRequestHandler("elicitation/create", async (req) => {
+    asked.push(req.params.message);
+    return { action: asked.length === 1 ? "decline" : "accept" };
+  });
+  await client.connect(
+    new ModernStdio({
+      command: process.execPath,
+      args: [new URL("./server.mjs", import.meta.url).pathname],
+      env: {
+        ...process.env,
+        APERTURE_MCP_URL: `http://127.0.0.1:${aperture.address().port}/mcp`,
+        CODEMODE_LOG: "off",
+        CODEMODE_EXCLUDE: "messaging_send_message",
+        CODEMODE_ASK_CLIENTS: "claude-code",
+      },
+    }),
+  );
+  t.after(() => client.close());
+  const send = () =>
+    client.callTool({
+      name: "execute",
+      arguments: { code: `async () => codemode.messaging_send_message({ room_id: "!r", text: "hi" })` },
+    });
+  assert.ok((await send()).isError);
+  assert.deepEqual(sent, []);
+  assert.ok(!(await send()).isError);
+  assert.equal(sent.length, 1);
+  assert.match(asked[1], /room_id: !r\ntext: hi/);
 });

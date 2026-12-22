@@ -72,7 +72,7 @@ let
     (pkgs.formats.toml { }).generate "mail-mcp.toml" {
       credential_storage = "plaintext";
       # Sending is granted here, gated in Hermes (mcp_servers.aperture-send) and for
-      # ChatGPT (CODEMODE_ASK_TOOLS), denied to Claude Code (claude-settings.json).
+      # ChatGPT and Claude Code (aperture-codemode's approvals), hidden from the others.
       allowed_recipients = [ "*" ];
       allowed_mutations = [
         "draft"

@@ -70,6 +70,8 @@ in
     after = [ "network-online.target" ];
     wants = [ "network-online.target" ];
     environment = baseEnv // {
+      # Claude Code sees the excluded tools and asks Nico before each call; Hermes does not.
+      CODEMODE_ASK_CLIENTS = "claude-code";
       CODEMODE_HTTP_PORT = toString internalPort;
       # The proxy forwards the stream unchanged, so clients' Host names the proxy port.
       CODEMODE_HTTP_ALLOWED_HOSTS = "127.0.0.1:${toString proxyPort}";
