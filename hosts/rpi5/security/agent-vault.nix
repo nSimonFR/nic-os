@@ -137,6 +137,19 @@ let
       ];
       "in" = [ "header" ];
     }
+    # One alias per account, as onecli.nix has them, so callers can move first.
+    {
+      name = "rxresume-nico";
+      host = "rxresume-nico.home.arpa:13336";
+      keys = [ "RXRESUME_API_KEY" ];
+      "in" = [ "header" ];
+    }
+    {
+      name = "rxresume-alfie";
+      host = "rxresume-alfie.home.arpa:13336";
+      keys = [ "RXRESUME_ALFIE_API_KEY" ];
+      "in" = [ "header" ];
+    }
     # Sure (sure.nix): REST under /sure/api/v1, read-write key sent as `X-Api-Key`.
     {
       name = "sure";

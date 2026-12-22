@@ -208,6 +208,16 @@
       "groupName": null
     },
     {
+      "description": "OneCLI's two images and its source tag (SQL migrations) are one release: one PR, read before merging, since every agent's keys go through it.",
+      "matchDepNames": [
+        "ghcr.io/onecli/onecli-gateway",
+        "ghcr.io/onecli/onecli-api",
+        "onecli/onecli"
+      ],
+      "automerge": false,
+      "groupName": "onecli"
+    },
+    {
       "description": "cachix (the rpi5's Cachix Deploy agent, flake.nix) gets its own PR and never merges itself: a bad agent stops every later deploy, and 1.11/1.12 re-ran deployments for hours (see the input's comment).",
       "matchPackageNames": [
         "cachix/cachix"

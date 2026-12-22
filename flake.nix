@@ -148,6 +148,11 @@
       url = "github:JoeRu/mcp4immich/v1.1.0";
       flake = false;
     };
+    # OneCLI's SQL migrations (pkgs/services/onecli/api.nix); same tag as its images.
+    onecli-src = {
+      url = "github:onecli/onecli/v3.5.0";
+      flake = false;
+    };
     # woob's site modules (orange, ameli, societegenerale…) for paperless-woob.
     # They are not in the nixpkgs woob package and track portal changes weekly,
     # so this follows master; the daily input bump keeps them fresh.
