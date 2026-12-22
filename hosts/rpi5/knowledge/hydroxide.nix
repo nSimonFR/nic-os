@@ -34,7 +34,11 @@ let
   imapPort = 1143;
   carddavPort = 8083; # default 8080 collides with nginx/firefly
 
-  inherit (unstablePkgs) hydroxide;
+  # 0.2.32 leaves the sender out of drafts saved over IMAP, and Proton refuses them ("The
+  # Sender is required"). Upstream commit 3810794cd; drop it with the first release after 0.2.32.
+  hydroxide = unstablePkgs.hydroxide.overrideAttrs (old: {
+    patches = (old.patches or [ ]) ++ [ ./hydroxide-draft-sender.patch ];
+  });
 in
 {
   users.users.hydroxide = {

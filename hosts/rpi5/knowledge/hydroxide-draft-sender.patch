@@ -1,0 +1,25 @@
+From 3810794cd0c63bd41bf6fba21e4272646664c872 Mon Sep 17 00:00:00 2001
+From: Daniel Barcelona <75101802+DanielBCNA@users.noreply.github.com>
+Date: Mon, 13 Jul 2026 18:50:32 +0100
+Subject: [PATCH] imap: set Sender when creating draft messages
+
+The Proton API rejects draft creation when the Sender field is missing, returning '[2000] The Sender is required'. The SMTP path already populates Sender in SendMail; do the same in the IMAP APPEND path.
+---
+ imap/message.go | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/imap/message.go b/imap/message.go
+index 50512598..52ce01d3 100644
+--- a/imap/message.go
++++ b/imap/message.go
+@@ -430,6 +430,10 @@ func createMessage(c *protonmail.Client, u *protonmail.User, privateKeys openpgp
+ 		Subject:   subject,
+ 		Header:    formatHeader(mr.Header),
+ 		AddressID: fromAddr.ID,
++		Sender: &protonmail.MessageAddress{
++			Address: fromAddrStr,
++			Name:    fromList[0].Name,
++		},
+ 	}
+ 
+ 	// Create an empty draft
