@@ -99,14 +99,16 @@ in
       "pocket-id.service"
     ];
     wants = [ "network-online.target" ];
-    environment = baseEnv // {
+    environment = removeAttrs baseEnv [ "CODEMODE_EXCLUDE" ] // {
       CODEMODE_HTTP_PORT = toString chatgptInternalPort;
       # nginx (front-proxy.nix) forwards the public Host.
       CODEMODE_HTTP_ALLOWED_HOSTS = tailnetFqdn;
       CODEMODE_HTTP_CLIENT = "chatgpt";
       # ChatGPT runs `execute` without asking, so the server asks: starting or changing
-      # anything in T3 Code waits for Nico's answer in the chat, and fails without it.
+      # anything in T3 Code, and the tools other agents don't see at all (sending, sharing,
+      # deleting), wait for Nico's answer in the chat and fail without it.
       CODEMODE_ASK = "t3";
+      CODEMODE_ASK_TOOLS = baseEnv.CODEMODE_EXCLUDE;
       CODEMODE_OAUTH_ISSUER = config.nic.sso.issuer;
       # Without RFC 8707 `resource` the token is for the client; with it, for the URL.
       CODEMODE_OAUTH_AUDIENCE = "chatgpt,${chatgptResource}";

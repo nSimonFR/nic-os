@@ -71,8 +71,8 @@ let
     in
     (pkgs.formats.toml { }).generate "mail-mcp.toml" {
       credential_storage = "plaintext";
-      # Sending is granted here, gated in Hermes (mcp_servers.aperture-send) and
-      # denied to Claude Code (claude-settings.json).
+      # Sending is granted here, gated in Hermes (mcp_servers.aperture-send) and for
+      # ChatGPT (CODEMODE_ASK_TOOLS), denied to Claude Code (claude-settings.json).
       allowed_recipients = [ "*" ];
       allowed_mutations = [
         "draft"
@@ -80,13 +80,13 @@ let
         "send"
       ];
       emails = [
-        (account "proton" "nsimon@protonmail.com" (endpoint "127.0.0.1" 1143 false "@PROTON_PASSWORD@") (
-          endpoint
-            "127.0.0.1"
-            1025
-            false
-            "@PROTON_PASSWORD@"
-        ) { description = "Personal mail (nsimon@protonmail.com, @pm.me) via the hydroxide bridge"; })
+        (account "proton" "nsimon@protonmail.com" (endpoint "127.0.0.1" 1143 false "@PROTON_PASSWORD@")
+          (endpoint "127.0.0.1" 1025 false "@PROTON_PASSWORD@")
+          {
+            description = "Personal mail (nsimon@protonmail.com, @pm.me) via the hydroxide bridge";
+            allowed_from_addresses = [ "nsimon@pm.me" ];
+          }
+        )
         (account "gmail" "hemeraude@gmail.com" (endpoint "imap.gmail.com" 993 true "@GMAIL_PASSWORD@") (
           endpoint
             "smtp.gmail.com"

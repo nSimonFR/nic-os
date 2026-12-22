@@ -52,9 +52,12 @@ class Run {
 }
 
 export class Approvals {
-  /** `connectors`: whose tools are guarded, by their own labels (see `needed`). */
-  constructor(connectors, { ttlMs = 10 * 60_000, maxWaiting = 5 } = {}) {
-    Object.assign(this, { connectors: new Set(connectors), ttlMs, maxWaiting });
+  /**
+   * `connectors`: whose tools are guarded, by their own labels (see `needed`).
+   * `tools`: guarded whatever they say about themselves (mail_send_email calls itself harmless).
+   */
+  constructor(connectors, { tools = [], ttlMs = 10 * 60_000, maxWaiting = 5 } = {}) {
+    Object.assign(this, { connectors: new Set(connectors), tools: new Set(tools), ttlMs, maxWaiting });
     this.waiting = new Map(); // question id → { run, ask }
   }
 
@@ -63,7 +66,9 @@ export class Approvals {
    * destructive. So may one missing from the listing (`tool` undefined): the call lists again.
    */
   needed(name, tool) {
-    if (![name, tool?.name ?? name].some((n) => this.connectors.has(n.split("_")[0]))) return false;
+    const names = [name, tool?.name ?? name];
+    if (names.some((n) => this.tools.has(n))) return true;
+    if (!names.some((n) => this.connectors.has(n.split("_")[0]))) return false;
     return tool?.annotations?.readOnlyHint !== true && tool?.annotations?.destructiveHint !== false;
   }
 
