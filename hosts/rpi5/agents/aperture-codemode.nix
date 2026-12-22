@@ -105,10 +105,13 @@ in
       CODEMODE_HTTP_ALLOWED_HOSTS = tailnetFqdn;
       CODEMODE_HTTP_CLIENT = "chatgpt";
       # ChatGPT runs `execute` without asking, so the server asks: starting or changing
-      # anything in T3 Code, and the tools other agents don't see at all (sending, sharing,
-      # deleting), wait for Nico's answer in the chat and fail without it.
+      # anything in T3 Code, the tools other agents don't see at all (sending, sharing,
+      # deleting) and those of aperture-ask-tools.nix wait for Nico's answer in the chat and
+      # fail without it.
       CODEMODE_ASK = "t3";
-      CODEMODE_ASK_TOOLS = baseEnv.CODEMODE_EXCLUDE;
+      CODEMODE_ASK_TOOLS = lib.concatStringsSep "," (
+        import ../../../shared/aperture-send-tools.nix ++ import ../../../shared/aperture-ask-tools.nix
+      );
       CODEMODE_OAUTH_ISSUER = config.nic.sso.issuer;
       # Without RFC 8707 `resource` the token is for the client; with it, for the URL.
       CODEMODE_OAUTH_AUDIENCE = "chatgpt,${chatgptResource}";
