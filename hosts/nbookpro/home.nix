@@ -23,6 +23,7 @@
     ./zen.nix
     ./meet-headset.nix
     ./tailmux-dns.nix
+    ./taildrop-receive.nix
     ../../shared/t3-keybindings.nix
   ];
 

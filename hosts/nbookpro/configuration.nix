@@ -202,8 +202,10 @@ in
     serviceConfig = {
       # A new config is a new path, so the plist changes and activation
       # reloads the daemon (it reads its config at start only).
+      # Taildrop build (pkgs/cli/tailmux-taildrop.nix) until a release has it;
+      # then back to "/opt/homebrew/opt/tailmux/bin/tailmux".
       ProgramArguments = [
-        "/opt/homebrew/opt/tailmux/bin/tailmux"
+        (lib.getExe (pkgs.callPackage ../../pkgs/cli/tailmux-taildrop.nix { }))
         "up"
         "-config"
         "${tailmuxConfig}"
