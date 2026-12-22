@@ -29,7 +29,9 @@ If the user said to ask first, show findings and wait before any push or reply.
 4. **Review.** Run the `code-review` skill on the PR at the given effort. Without it (Codex,
    pi), review the diff in a fresh subagent, correctness first. Fix findings that are real
    bugs and push; optional ones get a mention in the report, not a commit.
-5. **Watch.** In T3, `watch_pull_request` (`until: "merged"` when you'll see it through) and end
+5. **Watch**, except when the next step is the user's own review or approval: then hand back
+   with the URL and don't watch or monitor, unless they asked you to (`steward`, "babysit").
+   Otherwise, in T3, `watch_pull_request` (`until: "merged"` when you'll see it through) and end
    the turn; it wakes you on a red check, a new comment or review, a conflict. Elsewhere, a
    Monitor loop that exits when anything on the PR changes, re-armed after every pass until a
    hand-back condition applies (that is the watch; stopping it is the unwatch below):
