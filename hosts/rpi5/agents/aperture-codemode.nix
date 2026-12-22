@@ -104,6 +104,9 @@ in
       # nginx (front-proxy.nix) forwards the public Host.
       CODEMODE_HTTP_ALLOWED_HOSTS = tailnetFqdn;
       CODEMODE_HTTP_CLIENT = "chatgpt";
+      # ChatGPT runs `execute` without asking, so the server asks: starting or changing
+      # anything in T3 Code waits for Nico's answer in the chat, and fails without it.
+      CODEMODE_ASK = "t3";
       CODEMODE_OAUTH_ISSUER = config.nic.sso.issuer;
       # Without RFC 8707 `resource` the token is for the client; with it, for the URL.
       CODEMODE_OAUTH_AUDIENCE = "chatgpt,${chatgptResource}";

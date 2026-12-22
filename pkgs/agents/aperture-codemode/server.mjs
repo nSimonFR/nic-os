@@ -13,6 +13,8 @@
 // CODEMODE_OAUTH_JWKS_URL (where to fetch the issuer's keys; default from its discovery),
 // CODEMODE_OAUTH_ISSUER_URL (where to fetch the issuer's metadata; default the issuer),
 // CODEMODE_DIRECT (JSON: connectors served here, not by Aperture; see Direct),
+// CODEMODE_ASK (comma-separated connectors: `execute` asks Nico before a tool of theirs that is
+// neither read-only nor marked harmless, see approval.mjs),
 // CODEMODE_LOG_MODE (octal mode of the call log; default 600),
 // CODEMODE_SERVE=direct (serve only the CODEMODE_DIRECT connectors, each as a plain MCP server
 // at /direct/<id> for Aperture, behind the bearer CODEMODE_DIRECT_TOKEN; see serveDirect).
@@ -34,11 +36,21 @@ import { dirname, join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport, StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+// The agents' side is on SDK v2: only it can ask the user something (MCP 2026-07-28). The
+// upstream side (Aperture, direct connectors) stays on v1, nothing there needs the new one.
+import { toNodeHandler } from "@modelcontextprotocol/node";
+import {
+  CLIENT_INFO_META_KEY,
+  createMcpHandler,
+  isLegacyRequest,
+  McpServer,
+  WebStandardStreamableHTTPServerTransport,
+} from "@modelcontextprotocol/server";
+import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { z } from "zod";
+import { Approvals, canAsk } from "./approval.mjs";
 import { runSandbox } from "./sandbox.mjs";
 
 // @cloudflare/codemode's main entry imports `cloudflare:workers` for its Durable Object
@@ -548,7 +560,7 @@ export async function buildServer(
   log = () => {},
   client = "unknown",
   listWaitMs = Infinity,
-  { sendMessage = false } = {},
+  { sendMessage = false, approvals = null } = {},
 ) {
   let known = "";
   try {
@@ -574,8 +586,9 @@ export async function buildServer(
   }
 
   const server = new McpServer({ name: "aperture-codemode", version: "0.1.0" });
-  // Over stateless HTTP only the initialize request carries clientInfo; the URL names the client.
-  const clientName = () => server.server.getClientVersion()?.name ?? client;
+  // A 2025 client over stateless HTTP sends clientInfo only when it initializes: the URL names it.
+  const clientName = (ctx) =>
+    (ctx.mcpReq.envelope?.[CLIENT_INFO_META_KEY] ?? server.server.getClientVersion())?.name ?? client;
   server.registerTool(
     "search",
     {
@@ -583,14 +596,14 @@ export async function buildServer(
         "Find tools of Nico's self-hosted services (mail, calendar, finance, photos, notes, home…) " +
         "and get their TypeScript declarations for use in `execute`. Query with keywords, e.g. " +
         `"sure transactions" or "immich search".${known}`,
-      inputSchema: {
+      inputSchema: z.object({
         query: z.string().describe("Keywords; a connector name lists its tools first"),
         limit: z.number().int().min(1).max(30).optional().describe("Max tools returned (default 10)"),
-      },
+      }),
       annotations: { readOnlyHint: true },
     },
-    async ({ query, limit }) => {
-      log({ event: "search", client: clientName(), query });
+    async ({ query, limit }, ctx) => {
+      log({ event: "search", client: clientName(ctx), query });
       try {
         return text(search(await upstream.tools(), query, limit ?? 10));
       } catch (e) {
@@ -607,39 +620,70 @@ export async function buildServer(
         "in code so only what matters comes back. Write an async arrow function that returns " +
         "the result: `async () => { const a = await codemode.sure_get_accounts({}); return a; }`. " +
         "Each `codemode.<tool>(input)` returns parsed JSON (or text) and throws on tool errors. " +
-        "QuickJS sandbox: no fetch, fs, require or timers; console.log output is returned. 120 s limit.",
-      inputSchema: { code: z.string().describe("An async arrow function") },
+        "QuickJS sandbox: no fetch, fs, require or timers; console.log output is returned. 120 s limit." +
+        (approvals
+          ? ` Tools of ${[...approvals.connectors].join(", ")} that start or change something wait for Nico's ` +
+            "approval: his app shows him the question, and a refusal ends the run."
+          : ""),
+      inputSchema: z.object({ code: z.string().describe("An async arrow function") }),
     },
-    async ({ code }) => {
-      const run = randomUUID().slice(0, 8);
-      const client = clientName();
-      const started = Date.now();
-      const out = await runSandbox(normalizeCode(code), async (tool, input) => {
-        const t = Date.now();
-        const entry = { event: "call", run, client, tool, input: clip(input, 500) };
-        try {
-          const result = await upstream.call(tool, input);
-          log({ ...entry, ms: Date.now() - t, ok: true, bytes: JSON.stringify(result ?? null).length });
-          return result;
-        } catch (e) {
-          log({ ...entry, ms: Date.now() - t, ok: false, error: clip(e.message, 300) });
-          throw e;
-        }
-      });
-      log({
-        event: "execute",
-        run,
-        client,
-        ms: Date.now() - started,
-        ok: !out.error,
-        ...(out.error && { error: clip(out.error, 300) }),
-        code: clip(code, 4000),
-      });
-      const logs = out.logs.length ? `\n\nconsole:\n${out.logs.join("\n")}` : "";
-      if (out.error) return text(`Error: ${out.error}${logs}`, true);
-      return text(JSON.stringify(out.result, null, 2) + logs);
+    async ({ code }, ctx) => {
+      if (!approvals) return executed(await sandboxed(code, clientName(ctx)));
+      try {
+        const run =
+          approvals.resume(ctx, code) ??
+          approvals.start(code, (run) => sandboxed(code, clientName(ctx), { run, able: canAsk(ctx) }));
+        const ask = await run.next();
+        return ask ? approvals.request(ask) : executed(run.out);
+      } catch (e) {
+        return text(e.message, true);
+      }
     },
   );
+
+  /** Runs `code`, logging it and each upstream call. `gate`: the run whose guarded calls Nico approves. */
+  async function sandboxed(code, client, gate = null) {
+    const run = randomUUID().slice(0, 8);
+    const started = Date.now();
+    const out = await runSandbox(normalizeCode(code), async (tool, input, hold) => {
+      if (gate && approvals.needed(tool, (await upstream.tools()).get(tool))) {
+        const entry = { event: "approval", run, client, tool, input: clip(input, 500) };
+        try {
+          await hold(approvals.ask(gate.run, tool, input, gate.able));
+          log({ ...entry, ok: true });
+        } catch (e) {
+          log({ ...entry, ok: false, error: e.message });
+          throw e;
+        }
+      }
+      const t = Date.now();
+      const entry = { event: "call", run, client, tool, input: clip(input, 500) };
+      try {
+        const result = await upstream.call(tool, input);
+        log({ ...entry, ms: Date.now() - t, ok: true, bytes: JSON.stringify(result ?? null).length });
+        return result;
+      } catch (e) {
+        log({ ...entry, ms: Date.now() - t, ok: false, error: clip(e.message, 300) });
+        throw e;
+      }
+    });
+    log({
+      event: "execute",
+      run,
+      client,
+      ms: Date.now() - started,
+      ok: !out.error,
+      ...(out.error && { error: clip(out.error, 300) }),
+      code: clip(code, 4000),
+    });
+    return out;
+  }
+
+  function executed(out) {
+    const logs = out.logs.length ? `\n\nconsole:\n${out.logs.join("\n")}` : "";
+    if (out.error) return text(`Error: ${out.error}${logs}`, true);
+    return text(JSON.stringify(out.result, null, 2) + logs);
+  }
 
   // The one send tool, outside `execute` (which cannot reach it): the client's
   // confirmation hook matches this tool name and shows room and text verbatim.
@@ -650,11 +694,11 @@ export async function buildServer(
         description:
           "Send a text message as Nico in one conversation (room_id from codemode.messaging_list_chats). " +
           "It goes out on the real network: the recipient sees it from Nico. Nico confirms each call.",
-        inputSchema: { room_id: z.string(), text: z.string() },
+        inputSchema: z.object({ room_id: z.string(), text: z.string() }),
         annotations: { destructiveHint: true, openWorldHint: true },
       },
-      async (input) => {
-        const entry = { event: "call", run: "send", client: clientName(), tool: "messaging_send_message" };
+      async (input, ctx) => {
+        const entry = { event: "call", run: "send", client: clientName(ctx), tool: "messaging_send_message" };
         const t = Date.now();
         try {
           const result = await upstream.invoke("messaging_send_message", input);
@@ -798,6 +842,25 @@ export function makeAuth({
   };
 }
 
+/** Logs which protocol a client speaks and what it can show: whether it can ask Nico at all. */
+function logClient(log, client, request) {
+  request
+    .json()
+    .then(({ method, params }) => {
+      const meta = params?._meta ?? {};
+      const capabilities = params?.capabilities ?? meta["io.modelcontextprotocol/clientCapabilities"];
+      if (capabilities)
+        log({
+          event: "client",
+          client,
+          method,
+          protocol: params.protocolVersion ?? meta["io.modelcontextprotocol/protocolVersion"],
+          capabilities: clip(capabilities, 500),
+        });
+    })
+    .catch(() => {});
+}
+
 /**
  * Stateless Streamable HTTP: a fresh McpServer per POST /mcp, all sharing `upstream`.
  * Stateless, so a restart (socket-activated idle exit) never strands a client's session.
@@ -807,8 +870,14 @@ export function makeAuth({
  * With `auth` (makeAuth), /mcp instead needs a valid bearer token (a browser page has none,
  * so Origin no longer matters) and the protected-resource metadata is served for discovery.
  */
-export function serveHttp(upstream, log = () => {}, allowedHosts = [], { auth = null, defaultClient = "unknown" } = {}) {
+export function serveHttp(
+  upstream,
+  log = () => {},
+  allowedHosts = [],
+  { auth = null, defaultClient = "unknown", approvals = null } = {},
+) {
   const hosts = new Set(allowedHosts);
+  const failed = (e) => console.error(`aperture-codemode: request failed: ${e.message}`);
   return createServer(async (req, res) => {
     // One request per connection. A kept-alive socket that Node closes after 5 s idle stays
     // half-open in clients that only notice on next use (Hermes' httpx pool: CLOSE-WAIT), and
@@ -842,21 +911,32 @@ export function serveHttp(upstream, log = () => {}, allowedHosts = [], { auth = 
     try {
       // A public caller picks neither its log label nor the send tool.
       const param = (name) => (auth ? null : url.searchParams.get(name));
-      const server = await buildServer(upstream, log, param("client") ?? defaultClient, 10_000, {
-        sendMessage: param("send") === "1",
-      });
-      const transport = new StreamableHTTPServerTransport({
-        sessionIdGenerator: undefined,
-        enableJsonResponse: true,
-      });
-      res.on("close", () => {
-        transport.close();
-        server.close();
-      });
-      await server.connect(transport);
-      await transport.handleRequest(req, res);
+      const client = param("client") ?? defaultClient;
+      const build = () => buildServer(upstream, log, client, 10_000, { sendMessage: param("send") === "1", approvals });
+      await toNodeHandler(
+        {
+          fetch: async (request) => {
+            if (approvals) logClient(log, client, request.clone());
+            // 2025 clients keep plain JSON answers; the SDK's own fallback would stream them.
+            if (!(await isLegacyRequest(request)))
+              return createMcpHandler(build, { legacy: "reject", onerror: failed }).fetch(request);
+            const server = await build();
+            const transport = new WebStandardStreamableHTTPServerTransport({
+              sessionIdGenerator: undefined,
+              enableJsonResponse: true,
+            });
+            res.on("close", () => {
+              transport.close();
+              server.close();
+            });
+            await server.connect(transport);
+            return transport.handleRequest(request);
+          },
+        },
+        { onerror: failed },
+      )(req, res);
     } catch (e) {
-      console.error(`aperture-codemode: request failed: ${e.message}`);
+      failed(e);
       if (!res.headersSent) res.writeHead(500).end();
     }
   });
@@ -908,7 +988,9 @@ if (import.meta.main && process.env.CODEMODE_SERVE === "direct") {
         })
       : null;
     const defaultClient = process.env.CODEMODE_HTTP_CLIENT || "unknown";
-    serveHttp(upstream, log, allowed, { auth, defaultClient }).listen(Number(port), host, () =>
+    const ask = (process.env.CODEMODE_ASK ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+    const approvals = ask.length ? new Approvals(ask) : null;
+    serveHttp(upstream, log, allowed, { auth, defaultClient, approvals }).listen(Number(port), host, () =>
       console.error(`aperture-codemode: serving http://${host}:${port}/mcp`),
     );
     // Warm the tool cache so the first client doesn't wait on the upstream listing.
