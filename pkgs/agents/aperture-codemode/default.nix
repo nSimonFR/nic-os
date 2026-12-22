@@ -19,6 +19,7 @@ buildNpmPackage {
       ./package-lock.json
       ./server.mjs
       ./sandbox.mjs
+      ./read-tools.mjs
       ./test.mjs
     ];
   };
@@ -40,7 +41,7 @@ buildNpmPackage {
   installPhase = ''
     runHook preInstall
     mkdir -p $out/lib/aperture-codemode $out/bin
-    cp -r node_modules server.mjs sandbox.mjs package.json $out/lib/aperture-codemode/
+    cp -r node_modules server.mjs sandbox.mjs read-tools.mjs package.json $out/lib/aperture-codemode/
     makeWrapper ${lib.getExe nodejs_24} $out/bin/aperture-codemode \
       --add-flags $out/lib/aperture-codemode/server.mjs
     runHook postInstall
