@@ -10,7 +10,7 @@ curl -fsSL https://raw.githubusercontent.com/nSimonFR/nic-os/main/hosts/steamdec
 ```
 
 It asks for a `deck` password if none is set (sudo needs it), shows a Tailscale login
-QR code, blocks sleep while plugged in, installs Nix and applies `home.nix`.
+QR code, blocks sleep while plugged in or an SSH session is open, installs Nix and applies `home.nix`.
 Then, in the Tailscale console, disable key expiry on `steamdeck`.
 
 Re-run the same command if a SteamOS update drops Tailscale, sshd or Nix.

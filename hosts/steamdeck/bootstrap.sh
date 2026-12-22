@@ -52,6 +52,8 @@ grep -q '^Include /etc/ssh/sshd_config.d/' /etc/ssh/sshd_config ||
 # Keep these /etc files across SteamOS updates.
 printf '%s\n' /etc/ssh/sshd_config /etc/ssh/sshd_config.d/10-nic-os.conf \
   /etc/systemd/system/nic-ac-keepawake.service /etc/udev/rules.d/90-nic-ac-keepawake.rules \
+  /etc/systemd/system/nic-ssh-keepawake.service /etc/systemd/system/nic-ssh-keepawake.timer \
+  /etc/systemd/system/timers.target.wants/nic-ssh-keepawake.timer \
   /etc/systemd/system/nic-findmy-advertise.service \
   /etc/systemd/system/multi-user.target.wants/nic-findmy-advertise.service \
   /etc/polkit-1/rules.d/49-nic-wifivault.rules |
@@ -97,6 +99,27 @@ sudo tee /etc/udev/rules.d/90-nic-ac-keepawake.rules >/dev/null <<'EOF'
 SUBSYSTEM=="power_supply", KERNEL=="ACAD", ATTR{online}=="1", RUN+="/usr/bin/systemctl --no-block start nic-ac-keepawake.service"
 SUBSYSTEM=="power_supply", KERNEL=="ACAD", ATTR{online}=="0", RUN+="/usr/bin/systemctl --no-block stop nic-ac-keepawake.service"
 EOF
+# 4a. No sleep while an SSH session is open, on battery too. A timer starts the inhibitor
+#     when a connection reaches sshd; it ends 15 s after the last one closes.
+sudo tee /etc/systemd/system/nic-ssh-keepawake.service >/dev/null <<'EOF'
+[Unit]
+Description=Block sleep while an SSH session is open
+
+[Service]
+ExecCondition=/usr/bin/bash -c 'ss -Htn state established "( sport = :22 )" | grep -q .'
+ExecStart=/usr/bin/systemd-inhibit --what=sleep --who=nic-os --why="SSH session open" --mode=block /usr/bin/bash -c 'while ss -Htn state established "( sport = :22 )" | grep -q .; do sleep 15; done'
+EOF
+sudo tee /etc/systemd/system/nic-ssh-keepawake.timer >/dev/null <<'EOF'
+[Unit]
+Description=Look for open SSH sessions
+
+[Timer]
+OnBootSec=30s
+OnUnitInactiveSec=15s
+
+[Install]
+WantedBy=timers.target
+EOF
 # 4b. Find My tag: broadcasts the key in ~/.config/findmy/adv-key (home.nix ships the
 #     script; no key, no start). Runs as deck: raw HCI commands only need CAP_NET_RAW,
 #     and the script is deck-writable, so it must not run as root.
@@ -136,6 +159,7 @@ EOF
 sudo systemctl daemon-reload
 sudo udevadm control --reload
 sudo systemctl enable --now nic-ac-keepawake.service
+sudo systemctl enable --now nic-ssh-keepawake.timer
 sudo systemctl enable nic-findmy-advertise.service
 sudo systemctl try-restart nic-findmy-advertise.service
 
