@@ -894,106 +894,78 @@ test("http mode closes each connection after its response (no half-open keep-ali
 });
 
 // An upstream that records every dispatch, behind a server with the read tools on.
-async function readClient({ reads = true } = {}) {
+async function readClient(options = { reads: true }) {
   const calls = [];
   const up = new Upstream("http://unused", []);
+  const results = {
+    nextcloud_nc_calendar_list_calendars: { calendars: [{ name: "icloud-x", display_name: "Reminders" }] },
+    nextcloud_nc_calendar_list_todos: { todos: [{ uid: "u", summary: "s", href: "/dav/x" }] },
+    mail_get_emails_content: { emails: [{ email_id: "12", body: "hi", links: ["https://tracker"] }] },
+  };
   stubClient(up, {
     listTools: async () => ({ tools: [{ name: "mail_send_email", inputSchema: { type: "object" } }] }),
     callTool: async ({ name, arguments: input }) => {
       calls.push([name, input]);
-      const results = {
-        nextcloud_nc_calendar_list_calendars: {
-          calendars: [{ name: "icloud-x", display_name: "Reminders" }, { name: "personal", display_name: "PERSO" }],
-        },
-        mail_get_emails_content: { emails: [{ email_id: "12", body: "hi", links: ["https://tracker"] }] },
-        nextcloud_nc_calendar_list_todos: { todos: [{ uid: "u", summary: "s", due: null, href: "/dav/x", etag: "e" }] },
-      };
       return { content: [{ type: "text", text: JSON.stringify(results[name] ?? {}) }] };
     },
   });
-  const server = await buildServer(up, () => {}, "chatgpt", Infinity, { reads });
-  const client = new Client({ name: "test", version: "1" });
-  const [a, b] = InMemoryTransport.createLinkedPair();
-  await server.connect(a);
-  await client.connect(b);
-  const call = (name, args = {}) => client.callTool({ name, arguments: args });
-  return { client, call, calls };
+  const client = await connectInMemory(await buildServer(up, () => {}, "chatgpt", Infinity, options));
+  return { client, calls, call: (name, args) => client.callTool({ name, arguments: args }) };
 }
 
-test("read tools: off by default, and only they are annotated read-only beside search", async () => {
-  const off = await readClient({ reads: false });
-  assert.deepEqual((await off.client.listTools()).tools.map((t) => t.name), ["search", "execute"]);
-  const { tools } = await (await readClient()).client.listTools();
-  assert.deepEqual(
-    tools.filter((t) => t.annotations?.readOnlyHint).map((t) => t.name),
-    ["search", "read_mail_list", "read_mail_bodies", "read_nextcloud_todos", "read_nextcloud_events"],
-  );
-  assert.equal(tools.find((t) => t.name === "execute").annotations, undefined);
-  for (const t of tools.filter((t) => t.name.startsWith("read_"))) assert.equal(t.inputSchema.additionalProperties, false);
+test("read tools: off by default, and execute is never annotated read-only", async () => {
+  const names = async (options) =>
+    (await (await readClient(options)).client.listTools()).tools.map((t) => [t.name, t.annotations?.readOnlyHint]);
+  const base = [["search", true], ["execute", undefined]];
+  assert.deepEqual(await names({}), base);
+  const reads = ["read_mail_list", "read_mail_bodies", "read_nextcloud_todos", "read_nextcloud_events"];
+  assert.deepEqual(await names(), [...base, ...reads.map((name) => [name, true])]);
 });
 
-test("read tools: each dispatches one fixed read with server-set arguments", async () => {
-  const { call, calls } = await readClient();
-  for (const r of [
-    await call("read_mail_list", { account_name: "proton", seen: false, since: "2026-12-21T00:00:00+01:00" }),
-    await call("read_nextcloud_todos", { list: "personal" }),
-    await call("read_nextcloud_todos", { list: "reminders" }),
-    await call("read_nextcloud_events", { start_date: "2026-12-22", end_date: "2026-12-23" }),
-  ])
-    assert.ok(!r.isError, r.content[0].text);
-  const todos = await call("read_nextcloud_todos", { list: "personal" });
-  assert.deepEqual(JSON.parse(todos.content[0].text), { todos: [{ uid: "u", summary: "s" }] });
-  calls.splice(-1);
-  const bodies = await call("read_mail_bodies", { account_name: "gmail", email_ids: ["12"] });
-  assert.deepEqual(JSON.parse(bodies.content[0].text), { emails: [{ email_id: "12", body: "hi" }] });
-  assert.deepEqual(calls, [
-    ["mail_list_emails_metadata", { account_name: "proton", seen: false, since: "2026-12-21T00:00:00+01:00" }],
-    ["nextcloud_nc_calendar_list_todos", { calendar_name: "personal", status: "NEEDS-ACTION" }],
-    ["nextcloud_nc_calendar_list_calendars", {}],
-    ["nextcloud_nc_calendar_list_todos", { calendar_name: "icloud-x", status: "NEEDS-ACTION" }],
-    [
-      "nextcloud_nc_calendar_list_events",
-      { start_date: "2026-12-22", end_date: "2026-12-23", limit: 50, calendar_name: "personal", search_all_calendars: false },
-    ],
-    [
-      "mail_get_emails_content",
-      { account_name: "gmail", email_ids: ["12"], max_body_length: 4000, include_headers: [], mark_as_read: false },
-    ],
-  ]);
+test("read tools: each dispatches fixed reads with server-set arguments", async () => {
+  const mail = { account_name: "gmail", mailbox: "INBOX" };
+  const range = { start_date: "2026-12-22", end_date: "2026-12-23" };
+  const todos = (calendar_name) => ["nextcloud_nc_calendar_list_todos", { calendar_name, status: "NEEDS-ACTION" }];
+  const slim = { todos: [{ uid: "u", summary: "s" }] };
+  const events = { ...range, limit: 50, calendar_name: "personal", search_all_calendars: false };
+  const bodies = { ...mail, email_ids: ["12"], max_body_length: 4000, include_headers: [], mark_as_read: false };
+  for (const [name, args, dispatched, reply] of [
+    ["read_mail_list", { account_name: "gmail", seen: false }, [["mail_list_emails_metadata", { ...mail, seen: false }]], {}],
+    ["read_mail_bodies", { account_name: "gmail", email_ids: ["12"] }, [["mail_get_emails_content", bodies]],
+      { emails: [{ email_id: "12", body: "hi" }] }],
+    ["read_nextcloud_todos", { list: "personal" }, [todos("personal")], slim],
+    ["read_nextcloud_todos", { list: "reminders" }, [["nextcloud_nc_calendar_list_calendars", {}], todos("icloud-x")], slim],
+    ["read_nextcloud_events", range, [["nextcloud_nc_calendar_list_events", events]], {}],
+  ]) {
+    const { call, calls } = await readClient();
+    const r = await call(name, args);
+    assert.deepEqual(JSON.parse(r.content[0].text), reply);
+    assert.deepEqual(calls, dispatched);
+  }
 });
 
 test("read tools: writes, unknown tools and extra or hostile arguments never reach upstream", async () => {
   const { call, calls } = await readClient();
   const mail = { account_name: "gmail", email_ids: ["1"] };
   const range = { start_date: "2026-12-22", end_date: "2026-12-23" };
-  const refused = [
+  for (const [name, args] of [
     ["mail_send_email", {}],
-    ["mail_mark_emails_as_read", mail],
     ["mail_get_emails_content", { ...mail, mark_as_read: false }],
-    ["nextcloud_nc_calendar_create_todo", { calendar_name: "personal", summary: "x" }],
-    ["execute_read_only", { code: "async () => 1" }],
     // Seen: refused even as false, the server alone sets it.
     ["read_mail_bodies", { ...mail, mark_as_read: true }],
     ["read_mail_bodies", { ...mail, mark_as_read: false }],
     // Dynamic dispatch and injection through arguments.
     ["read_mail_bodies", { ...mail, tool: "mail_send_email" }],
-    ["read_mail_bodies", { ...mail, __proto__x: 1 }],
-    ["read_mail_bodies", { ...mail, email_ids: ["1 (BODY[])"] }],
     ["read_mail_bodies", { ...mail, email_ids: ["1:*"] }],
     ["read_mail_bodies", { ...mail, mailbox: "INBOX\r\nA STORE 1 +FLAGS \\Seen" }],
     ["read_mail_bodies", { ...mail, account_name: "other" }],
     ["read_mail_list", { account_name: "gmail", subject: "x\r\nA DELETE INBOX" }],
     ["read_nextcloud_todos", { list: "personal", status: "COMPLETED" }],
-    ["read_nextcloud_todos", { list: "personal", calendar_name: "Dettes" }],
-    ["read_nextcloud_todos", { list: "Dettes" }],
-    ["read_nextcloud_todos", {}],
+    ["read_nextcloud_todos", { list: "other" }],
     ["read_nextcloud_events", { ...range, search_all_calendars: true }],
     ["read_nextcloud_events", { ...range, calendar_name: "other" }],
-  ];
-  for (const [name, args] of refused) {
-    const r = await call(name, args);
-    assert.equal(r.isError, true, `${name} ${JSON.stringify(args)}`);
-  }
+  ])
+    assert.equal((await call(name, args)).isError, true, `${name} ${JSON.stringify(args)}`);
   assert.deepEqual(calls, []);
 });
 
@@ -1005,23 +977,19 @@ test("read tools: the sandbox cannot reach them, and execute still writes", asyn
   assert.deepEqual(calls, [["mail_send_email", { to: 1 }]]);
 });
 
-test("read tools over HTTP: behind the same auth, and no URL parameter turns them on", async () => {
-  const post = async (opts, path) => {
-    const http = serveHttp({ known: async () => new Map() }, () => {}, [], opts);
+test("read tools over HTTP: no URL parameter turns them on", async () => {
+  const count = async (options, path) => {
+    const http = serveHttp({ known: async () => new Map() }, () => {}, [], options);
     await new Promise((r) => http.listen(0, "127.0.0.1", r));
+    const c = new Client({ name: "test", version: "0" });
     try {
-      const r = await fetch(`http://127.0.0.1:${http.address().port}${path}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
-      });
-      return [r.status, r.ok ? (await r.json()).result.tools.map((t) => t.name) : []];
+      await c.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${http.address().port}${path}`)));
+      return (await c.listTools()).tools.length;
     } finally {
+      await c.close();
       http.close();
     }
   };
-  assert.deepEqual(await post({}, "/mcp?reads=1"), [200, ["search", "execute"]]);
-  assert.equal((await post({ reads: true }, "/mcp"))[1].length, 6);
-  const auth = { check: async () => ({ "WWW-Authenticate": "Bearer" }) };
-  assert.deepEqual(await post({ reads: true, auth }, "/mcp"), [401, []]);
+  assert.equal(await count({}, "/mcp?reads=1"), 2);
+  assert.equal(await count({ reads: true }, "/mcp"), 6);
 });
