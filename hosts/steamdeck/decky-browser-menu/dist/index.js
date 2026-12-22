@@ -1,11 +1,31 @@
-// Adds "Browser" to the Steam menu, under Store: starts Brave (launch.sh), or returns to it.
+// Adds "Browser" and "T3 Code" to the Steam menu, under Store: starts Brave, or returns to it.
 // Plain ES module on Decky's globals (DFL, SP_REACT), so there is no build step.
-// Game Mode only shows windows Steam launched, hence one hidden non-Steam shortcut per account.
-const NAME = "Web Browser";
+// Game Mode only shows windows Steam launched, hence hidden non-Steam shortcuts, one per entry and account.
 const EXE = "/bin/sh";
-const LAUNCHER = "/home/deck/homebrew/plugins/Browser Menu/launch.sh";
+const FOLDER = "/home/deck/homebrew/plugins/Browser Menu";
+const BROWSER = {
+  key: "browser-menu",
+  label: "Browser",
+  name: "Web Browser",
+  launcher: "launch.sh",
+  // D-pad = arrows, A = Enter, B = Back, View = Escape.
+  layout: "template://controller_neptune_webbrowser.vdf",
+  icon: ["M2 12h20M12 2c3 3 4 6.5 4 10s-1 7-4 10c-3-3-4-6.5-4-10s1-7 4-10z", "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z"],
+};
+const T3 = {
+  key: "t3-menu",
+  label: "T3 Code",
+  name: "T3 Code",
+  launcher: "t3/launch.sh",
+  // T3 reads the controller itself; the right trackpad stays a mouse.
+  layout: "template://controller_neptune_gamepad+mouse.vdf",
+  icon: ["M8 8l-5 4 5 4M16 8l5 4-5 4M13.5 5l-3 14"],
+};
+// Only for the accounts that turned it on in the plugin's panel: it drives coding agents.
+const t3Key = () => `browser-menu-t3-${App.m_CurrentUser?.strSteamID}`;
+const entries = () => (localStorage.getItem(t3Key()) === "1" ? [BROWSER, T3] : [BROWSER]);
 // Each Steam account gets its own browser profile, so logins are not shared.
-const options = () => `"${LAUNCHER}" ${App.m_CurrentUser.strSteamID}`;
+const options = (entry) => `"${FOLDER}/${entry.launcher}" ${App.m_CurrentUser.strSteamID}`;
 // Steam's ID for "nobody", on the login screen.
 const NO_ACCOUNT = "76561197960265728";
 const signedIn = () => !!App.m_CurrentUser?.strSteamID && App.m_CurrentUser.strSteamID !== NO_ACCOUNT;
@@ -13,24 +33,24 @@ const SHORTCUT_TYPE = 1073741824;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (...a) => console.log("[Browser Menu]", ...a);
 
-const findShortcut = () =>
-  appStore.allApps.find((a) => a.app_type === SHORTCUT_TYPE && a.display_name === NAME);
+const findShortcut = (entry) =>
+  appStore.allApps.find((a) => a.app_type === SHORTCUT_TYPE && a.display_name === entry.name);
 
 const isRunning = (app) => !!app && SteamUIStore.RunningApps.some((a) => a.appid === app.appid);
 
-async function ensureShortcut() {
-  const existing = findShortcut();
+async function ensureShortcut(entry) {
+  const existing = findShortcut(entry);
   if (existing) {
     // Always this account's profile, whatever the shortcut was created with.
-    SteamClient.Apps.SetShortcutLaunchOptions(existing.appid, options());
+    SteamClient.Apps.SetShortcutLaunchOptions(existing.appid, options(entry));
     return existing;
   }
   // The real executable from the start: Steam assigns Proton to an unknown path.
-  const id = await SteamClient.Apps.AddShortcut(NAME, EXE, "/bin", options());
+  const id = await SteamClient.Apps.AddShortcut(entry.name, EXE, "/bin", options(entry));
   for (let i = 0; i < 50 && !appStore.GetAppOverviewByAppID(id); i++) await sleep(100);
-  SteamClient.Apps.SetShortcutName(id, NAME);
+  SteamClient.Apps.SetShortcutName(id, entry.name);
   SteamClient.Apps.SetShortcutExe(id, `"${EXE}"`);
-  SteamClient.Apps.SetShortcutLaunchOptions(id, options());
+  SteamClient.Apps.SetShortcutLaunchOptions(id, options(entry));
   await sleep(500);
   const app = appStore.GetAppOverviewByAppID(id);
   if (!app) throw new Error("Steam did not create the shortcut");
@@ -38,10 +58,8 @@ async function ensureShortcut() {
   return app;
 }
 
-// Steam gives an unknown shortcut a gamepad layout, whose buttons a browser ignores. Select its own
-// web browser layout (D-pad = arrows, A = Enter, B = Back, View = Escape) on the Deck's controls.
+// Steam gives an unknown shortcut a shooter layout: select the entry's own on the Deck's controls.
 // Once per account and shortcut, so a layout chosen by hand later is kept.
-const LAYOUT = "template://controller_neptune_webbrowser.vdf";
 const DECK_CONTROLLER = 4;
 // Layouts live in Steam Cloud: sync before and upload after, as Steam's own screen does. A change
 // outside that sequence makes Steam ask "cloud or local layout?" at the next launch.
@@ -60,8 +78,8 @@ function syncLayouts() {
     SteamClient.Input.SyncCloudedControllerConfigs();
   });
 }
-async function ensureLayout(app) {
-  const key = `browser-menu-layout-${App.m_CurrentUser.strSteamID}`;
+async function ensureLayout(entry, app) {
+  const key = `${entry.key}-layout-${App.m_CurrentUser.strSteamID}`;
   if (localStorage.getItem(key) === String(app.appid)) return;
   const config = (i) =>
     Promise.race([SteamClient.Input.GetConfigForAppAndController(app.appid, i).catch(() => null), sleep(500)]);
@@ -72,18 +90,18 @@ async function ensureLayout(app) {
     SteamClient.Input.DecrementCloudedControllerConfigsCounter();
     return log("layouts not in sync with Steam Cloud, trying again next time");
   }
-  SteamClient.Input.SetSelectedConfigForApp(app.appid, index, LAYOUT, false, 1);
+  SteamClient.Input.SetSelectedConfigForApp(app.appid, index, entry.layout, false, 1);
   SteamClient.Input.UploadChangesForCloudedControllerConfigs();
   localStorage.setItem(key, String(app.appid));
 }
 
 let opening = false;
-async function openBrowser() {
+async function open(entry) {
   if (opening) return;
   opening = true;
   try {
-    const app = await ensureShortcut();
-    await ensureLayout(app).catch((e) => log("could not select the layout", e));
+    const app = await ensureShortcut(entry);
+    await ensureLayout(entry, app).catch((e) => log("could not select the layout", e));
     DFL.Navigation.CloseSideMenus();
     if (isRunning(app)) {
       SteamUIStore.SetRunningApp(app.appid);
@@ -93,18 +111,17 @@ async function openBrowser() {
     }
   } catch (e) {
     console.error("[Browser Menu]", e);
-    DeckyPluginLoader.toaster?.toast({ title: "Browser", body: `Could not open it: ${e.message}` });
+    DeckyPluginLoader.toaster?.toast({ title: entry.label, body: `Could not open it: ${e.message}` });
   } finally {
     opening = false;
   }
 }
 
-const icon = () =>
+const icon = (entry) =>
   SP_REACT.createElement(
     "svg",
     { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, width: "1em", height: "1em" },
-    SP_REACT.createElement("circle", { cx: 12, cy: 12, r: 10 }),
-    SP_REACT.createElement("path", { d: "M2 12h20M12 2c3 3 4 6.5 4 10s-1 7-4 10c-3-3-4-6.5-4-10s1-7 4-10z" }),
+    ...entry.icon.map((d) => SP_REACT.createElement("path", { d })),
   );
 
 const isItem = (e) => e?.props?.label && e.props.route && (e.props.onFocus || e.props.onGamepadFocus);
@@ -115,7 +132,9 @@ const isItem = (e) => e?.props?.label && e.props.route && (e.props.onFocus || e.
 const wrappers = new WeakMap();
 function wrap(Model) {
   if (!wrappers.has(Model))
-    wrappers.set(Model, (props) => SP_REACT.cloneElement(Model(props), { action: openBrowser }));
+    wrappers.set(Model, ({ entry, ...props }) =>
+      SP_REACT.cloneElement(Model(props), { action: () => open(entry) }),
+    );
   return wrappers.get(Model);
 }
 
@@ -140,23 +159,19 @@ export function addItem(tree) {
   const index = at >= 0 ? at : items.findIndex((e) => isItem(e) && typeof e.type === "function");
   if (index < 0) return log("no menu item to copy");
   const model = items[index];
-  const running = isRunning(findShortcut());
   const { onFocus, onGamepadFocus } = model.props;
-  const props = {
-    route: "/browser-menu",
-    label: "Browser",
-    onFocus,
-    onGamepadFocus,
-  };
-  if (running) {
-    props.onSecondaryActionDescription = "Close browser";
-    props.onSecondaryButton = () => SteamClient.Apps.TerminateApp(findShortcut().m_gameid, false);
-  }
-  if (model.props.icon) props.icon = icon();
-  else props.children = icon();
-  const item = SP_REACT.createElement(wrap(model.type), props);
+  const added = entries().map((entry) => {
+    const props = { entry, route: `/${entry.key}`, label: entry.label, onFocus, onGamepadFocus };
+    if (isRunning(findShortcut(entry))) {
+      props.onSecondaryActionDescription = `Close ${entry.label}`;
+      props.onSecondaryButton = () => SteamClient.Apps.TerminateApp(findShortcut(entry).m_gameid, false);
+    }
+    if (model.props.icon) props.icon = icon(entry);
+    else props.children = icon(entry);
+    return SP_REACT.createElement(Guard, { key: entry.key }, SP_REACT.createElement(wrap(model.type), props));
+  });
   const store = items.findIndex((e) => isItem(e) && e.props.route === "/steamweb");
-  items.splice((store >= 0 ? store : index) + 1, 0, SP_REACT.createElement(Guard, { key: "browser-menu" }, item));
+  items.splice((store >= 0 ? store : index) + 1, 0, ...added);
 }
 
 export function patchMenu(root) {
@@ -201,12 +216,25 @@ export function patchMenu(root) {
   };
 }
 
+function Panel() {
+  const [t3, setT3] = SP_REACT.useState(entries().includes(T3));
+  return SP_REACT.createElement(DFL.ToggleField, {
+    label: "T3 Code in the Steam menu",
+    description: "For this Steam account",
+    checked: t3,
+    onChange: (on) => {
+      localStorage.setItem(t3Key(), on ? "1" : "0");
+      setT3(on);
+    },
+  });
+}
+
 export default function plugin() {
   const unpatch = patchMenu(DFL.getReactRoot(document.getElementById("root")));
   return {
     title: SP_REACT.createElement("div", null, "Browser Menu"),
-    icon: icon(),
-    content: SP_REACT.createElement(DFL.ButtonItem, { onClick: openBrowser }, "Open the browser"),
+    icon: icon(BROWSER),
+    content: SP_REACT.createElement(Panel),
     onDismount: unpatch,
   };
 }

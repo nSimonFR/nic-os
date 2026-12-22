@@ -1,0 +1,26 @@
+{
+  "brave": {
+    "rewards": {
+      "show_brave_rewards_button_in_location_bar": false
+    },
+    "wallet": {
+      "show_wallet_icon_on_toolbar": false
+    }
+  },
+  "extensions": {
+    "ui": {
+      "developer_mode": true
+    }
+  },
+  "profile": {
+    "content_settings": {
+      "exceptions": {
+        "media_stream_mic": {
+          "http://localhost:3790,*": {
+            "setting": 1
+          }
+        }
+      }
+    }
+  }
+}
