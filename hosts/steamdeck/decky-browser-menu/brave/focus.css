@@ -1,0 +1,8 @@
+:focus { outline: 4px solid #fff !important; outline-offset: 2px !important; box-shadow: 0 0 0 9px #0b0e13 !important; border-radius: 6px; }
+#deck-panel { all: initial; position: fixed; inset: 0 0 0 auto; width: 390px; box-sizing: border-box; z-index: 2147483647; display: none; flex-direction: column; gap: 12px; padding: 28px 24px; background: #0f131a; border-left: 1px solid #2c3340; color: #f3f5f7; font: 500 18px "Motiva Sans","Noto Sans","DejaVu Sans",sans-serif; overflow: auto; }
+#deck-panel.open { display: flex; }
+#deck-panel strong { all: unset; font-size: 24px; font-weight: 700; } #deck-panel span { all: unset; color: #b3bac5; font-size: 16px; margin-bottom: 6px; }
+#deck-panel div { all: unset; display: flex; gap: 12px; } #deck-panel div button { flex: 1; text-align: center; }
+#deck-panel button, #deck-panel input { all: unset; box-sizing: border-box; min-height: 56px; padding: 0 20px; border-radius: 12px; background: #1e232d; color: #f3f5f7; font: inherit; }
+#deck-panel button:focus, #deck-panel input:focus { background: #f1f3f7 !important; color: #0b0e13 !important; outline: none !important; border-radius: 12px !important; box-shadow: 0 0 0 3px #0f131a, 0 0 0 6px #fff, 0 0 20px 4px #ffffff40 !important; }
+#deck-panel input::placeholder { color: #b3bac5 !important; opacity: 1; } #deck-panel input:focus::placeholder { color: #3b424e !important; }

@@ -1,0 +1,7 @@
+{
+  "name": "Browser Menu",
+  "author": "nSimonFR",
+  "flags": [],
+  "api_version": 1,
+  "publish": { "tags": ["browser"], "description": "Opens Brave, with a homepage made for the Deck, from the Steam menu.", "image": "" }
+}

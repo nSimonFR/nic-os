@@ -1,0 +1,11 @@
+{
+  "brave": {
+    "p3a": {
+      "enabled": false,
+      "notice_acknowledged": true
+    },
+    "stats": {
+      "reporting_enabled": false
+    }
+  }
+}

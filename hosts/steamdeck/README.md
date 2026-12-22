@@ -38,6 +38,29 @@ asks Decky's own root backend (`localhost:1337`) to update and restart itself, s
 needs no sudo. Check whether the menu is loaded with `typeof window.DeckyPluginLoader` in
 Steam's `SharedJSContext` (CEF debugger on `localhost:8080`).
 
+### Browser in the Steam menu
+
+`decky-browser-menu/` is a small Decky plugin (plain JS, no build) that adds "Browser" to the
+Steam menu, under Store. It starts the Brave flatpak full screen, or returns to it when it is
+already running. Game Mode only shows windows Steam launched, so it creates one hidden non-Steam
+shortcut, "Web Browser", per Steam account. It does not use Steam's own outdated, unsandboxed
+Chromium.
+
+- `launch.sh` gives each Steam account its own Brave profile
+  (`~/.var/app/com.brave.Browser/deck-browser/<Steam ID>`) and copies `brave/` next to it on every
+  start. `brave-*.json` seed a new profile only.
+- `brave/` is an unpacked extension: the homepage (`start.html`, edit the tiles there), the
+  highlight on the focused link, and the menu the View button (Escape) opens on a site.
+- To use another homepage for one account, put its address in `home-url` in that profile folder.
+  The tiles come back when it does not answer.
+- D-pad, A, B and X come from Steam's own web browser layout: arrows, Enter, Back, keyboard. The
+  plugin selects it once per account for the built-in controls; Steam has no such template for
+  PlayStation pads.
+- `launch-firefox.sh` and `firefox/` are the earlier Firefox version, kept as a fallback.
+
+Decky's plugin folder is root-owned: zip the folder as `Browser Menu/` and install it through
+Decky (developer mode → install from ZIP).
+
 ## Secrets
 
 `beszel-agent.nix` decrypts `shared/beszel-agent-steamdeck.env.age` with the deck

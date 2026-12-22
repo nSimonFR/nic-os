@@ -1,0 +1,29 @@
+/* Start page: a 4x2 grid of large cards (the address bar already searches), in the toolbar's colours. */
+@-moz-document url("about:home"), url("about:newtab") {
+  body { background: #0e141b !important; }
+  .logo-and-wordmark-wrapper, .search-wrapper, .personalize-button, .personalizeButtonWrapper, .icon-pin-small,
+  .context-menu-button, .sidebar-inline-start, .sidebar-inline-end { display: none !important; }
+
+  .container { display: block !important; padding: 32px 40px 0 !important; }
+  .content-main, .content, .top-sites, .top-sites-list-wrapper {
+    width: 100% !important; max-width: none !important; margin-inline: 0 !important; padding-inline: 0 !important;
+  }
+  .content-main, .content, .top-sites { margin-block: 0 !important; padding-block: 0 !important; }
+
+  .top-sites-list {
+    display: grid !important; grid-template-columns: repeat(4, 1fr) !important; gap: 14px !important;
+    width: 100% !important; margin: 0 !important; padding: 0 !important;
+  }
+  .top-site-outer { width: auto !important; margin: 0 !important; padding: 0 !important; background: none !important; }
+  .top-site-inner { width: 100% !important; }
+  .top-site-button {
+    display: flex !important; flex-direction: column; align-items: center; justify-content: center; gap: 22px;
+    box-sizing: border-box; width: 100% !important; height: 236px !important; padding: 12px !important;
+    background: #23262e !important; border-radius: 4px !important; outline-offset: 2px;
+  }
+  .top-site-button:hover, .top-site-button:active { background: #3d4450 !important; }
+  .top-site-button:focus-visible { outline: 3px solid #1a9fff !important; }
+  .top-site-button .tile { position: static !important; inset: auto !important; align-self: center !important; margin: 0 !important; border: 0 !important; transform: scale(1.4); background: none !important; box-shadow: none !important; }
+  .top-site-button .title { position: static !important; width: 100% !important; max-width: none !important; margin: 0 !important; padding: 0 !important; text-align: center !important; }
+  .top-site-button .title-label { width: 100% !important; max-width: none !important; white-space: nowrap !important; font-size: 16px !important; color: #dcdedf !important; }
+}
