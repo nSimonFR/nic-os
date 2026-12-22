@@ -20,7 +20,7 @@ sends the gallery itself via the Telegram Bot API — Hermes can't build albums
 
 ## Default invocation
 
-Run it plainly — the script reaches Immich through Agent Vault (which holds the
+Run it plainly — the script reaches Immich through OneCLI (which holds the
 key), reads the bot token from `/run/agenix/telegram-bot-token`, and the chat from
 `$TELEGRAM_CHAT_ID` (exported for the agent service), all by itself:
 
@@ -29,7 +29,7 @@ python3 {baseDir}/scripts/immich-on-this-day.py --send-album
 ```
 
 Do **not** prefix it with `IMMICH_API_KEY=...`: the default placeholder is what
-Agent Vault expects, and the exec guard blocks `$(...)` anyway.
+OneCLI expects, and the exec guard blocks `$(...)` anyway.
 
 **That single command delivers everything** — the photos as a gallery and the
 caption. After it succeeds (it prints e.g. `sent album of 4 photos to chat …`),

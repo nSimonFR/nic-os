@@ -19,7 +19,7 @@ regexTarget = "match"
 regexes = ['''pk_live_Y2xlcmsudDMuY29kZXMk''', '''hzxSgY2cH10sDU2r''']
 
 [[allowlists]]
-description = "Agent Vault placeholders (__name__): swapped for the real key by the broker"
+description = "OneCLI placeholders (__name__): swapped for the real key by the broker"
 regexTarget = "secret"
 regexes = ['''^__[a-z0-9_]+__$''']
 

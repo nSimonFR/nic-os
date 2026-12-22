@@ -21,7 +21,7 @@ Use when Nico asks for a random photo from an Immich album, to send it in Telegr
    `http://immich.home.arpa:2283/api/assets/<id>/thumbnail?size=preview` into a multipart
    `sendPhoto` in memory. The image never goes to disk, and the bot token stays in
    `/run/agenix/telegram-bot-token`. Immich requests carry the placeholder `x-api-key: __immich_api_key__`
-   (Agent Vault swaps it). Check `result.chat.id` equals the chat id.
+   (OneCLI swaps it). Check `result.chat.id` equals the chat id.
 5. Without direct delivery, ask before using a temporary file, and delete it after delivery.
 
 Never disclose keys, tokens or private paths.

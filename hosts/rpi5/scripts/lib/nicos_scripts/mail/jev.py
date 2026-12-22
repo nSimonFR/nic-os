@@ -20,7 +20,7 @@ Environment:
                          terminal path (code_execution_tool.py
                          `_scrub_child_env`) strips any env name containing
                          KEY/TOKEN/SECRET unless it is in `env_passthrough`.
-  TYPESAFE_ENV_FILE      default Agent Vault's proxy.env (a placeholder it swaps)
+  TYPESAFE_ENV_FILE      default OneCLI's proxy.env (a placeholder it swaps)
   TYPESAFE_ENDPOINT      default https://api.typesafe.ai/v1/systemone
   TYPESAFE_MODEL         default jev-1.13.0 — pin the snapshot, never an alias:
                          calibration drifts silently across versions.

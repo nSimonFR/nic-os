@@ -352,16 +352,6 @@ in
     nsimon-ed25519
     rpi5-host
   ];
-  "agent-vault-env.age".publicKeys = [
-    nsimon-age
-    nsimon-ed25519
-    rpi5-host
-  ];
-  "agent-vault-admin-password.age".publicKeys = [
-    nsimon-age
-    nsimon-ed25519
-    rpi5-host
-  ];
   "rpi5-healthcheck.age".publicKeys = [
     nsimon-age
     nsimon-ed25519

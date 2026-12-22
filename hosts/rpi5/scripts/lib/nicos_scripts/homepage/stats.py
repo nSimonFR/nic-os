@@ -252,7 +252,6 @@ class Config:
     bridge_dbs: tuple = ()
     blocky_metrics_url: str = "http://127.0.0.1:4000/metrics"
     hermes_home: str = "/home/nsimon/.hermes"
-    # Agent Vault's request log and credentials (hosts/rpi5/security/agent-vault.nix).
     # ics-mirror's windowed copies of the webcal feeds Nextcloud cannot serve over
     # CalDAV (hosts/rpi5/knowledge/calino.nix): read as files, never fetched.
     agenda_feeds: tuple = ()

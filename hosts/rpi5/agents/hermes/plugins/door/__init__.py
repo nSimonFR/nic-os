@@ -38,7 +38,7 @@ ALLOWED_CHATS = {
     "-1003356011841",  # group "nSimon, ServaTilis and Alfie"
 }
 SENSOR = "sensor.door_auto_open_until"
-# Agent Vault (HTTP_PROXY) swaps the placeholder for the real token.
+# OneCLI (HTTP_PROXY) swaps the placeholder for the real token.
 TOKEN = "__ha_token__"
 # Everything the window depends on, as a JSON list of problems. A rotated push
 # token leaves push_channel_connected "on": only the repair says rings stopped.

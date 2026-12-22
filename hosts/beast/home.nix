@@ -13,7 +13,7 @@
     inputs.nix-flatpak.homeManagerModules.nix-flatpak
     ./packages.nix
     ./audio.nix
-    ../../home/agent-vault.nix
+    ../../home/onecli.nix
   ];
 
   # Trusk MCP tokens (Datadog, Postgres) and the claude.ai-connector ones: no MCP

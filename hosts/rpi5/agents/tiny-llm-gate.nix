@@ -18,7 +18,7 @@ let
   beastApi = "${beastOllamaUrl}/v1";
   llmModels = import ../../../shared/llm-models.nix;
 
-  # The TypeSafe key lives in Agent Vault's root-only KEY=VAL file; the gate's
+  # The TypeSafe key lives in OneCLI's root-only KEY=VAL file; the gate's
   # DynamicUser gets just that one key, in its runtime dir.
   typesafeKeyFile = "/run/tiny-llm-gate/typesafe-api-key";
   logNamespace = "tinyllmgate";

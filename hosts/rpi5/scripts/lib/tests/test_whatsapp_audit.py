@@ -63,7 +63,7 @@ def _asset(id="a1", name=UUID_NAME, make=None, model=None):
     }
 
 
-def test_defaults_route_immich_through_agent_vault():
+def test_defaults_route_immich_through_onecli():
     cfg = wa.Config.from_env({})
     assert (cfg.immich_url, cfg.api_key) == (
         "http://immich.home.arpa:2283",

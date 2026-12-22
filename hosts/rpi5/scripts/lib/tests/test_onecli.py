@@ -95,7 +95,7 @@ def cfg(tmp_path):
         router_conf=str(tmp_path / "base.conf"),
         out_dir=str(tmp_path),
         creds_file=str(tmp_path / "creds"),
-        cred_files="",
+        cred_files={},
         services=SERVICES,
         no_proxy=".ts.net",
         system_ca_bundle=str(tmp_path / "base.conf"),
@@ -133,3 +133,10 @@ def test_missing_key_fails_before_any_call(cfg, tmp_path):
     with pytest.raises(RuntimeError, match="no value for HA, LIN"):
         mod.run(cfg, opener=server)
     assert server.n == 0
+
+
+def test_key_files_override_and_may_be_optional(cfg, tmp_path):
+    (tmp_path / "creds").write_text('# x\nHA="a=b"\nRYOT=old\n')
+    (tmp_path / "ryot").write_text("new\n")
+    cfg.cred_files = {"RYOT": f"-{tmp_path}/ryot", "HA": f"-{tmp_path}/nope"}
+    assert mod.load_creds(cfg) == {"HA": "a=b", "RYOT": "new"}

@@ -1,4 +1,4 @@
-"""hermes-burgie-photo: album scoping, origin chat, and the Agent Vault route."""
+"""hermes-burgie-photo: album scoping, origin chat, and the OneCLI route."""
 
 import json
 import urllib.error
@@ -33,7 +33,7 @@ def _replies(sent_chat="-100"):
     ]
 
 
-def test_defaults_route_immich_through_agent_vault():
+def test_defaults_route_immich_through_onecli():
     cfg = bp.Config.from_env({})
     assert cfg.immich_url == "http://immich.home.arpa:2283"
     assert cfg.api_key == "__immich_api_key__"

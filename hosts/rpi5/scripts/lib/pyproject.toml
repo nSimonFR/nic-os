@@ -141,8 +141,6 @@ pocket-id-clients = "nicos_scripts.security.pocket_id_clients:main"
 psi-oom = "nicos_scripts.monitoring.psi_oom:main"
 # Long-running: proactive memory.reclaim of idle units (TMO/Senpai), psi-oom's front line.
 mem-reclaim = "nicos_scripts.monitoring.mem_reclaim:main"
-# Started after agent-vault: credentials, services and Hermes' proxy env.
-agent-vault-bootstrap = "nicos_scripts.agent_vault.bootstrap:main"
 # Run by onecli-bootstrap.service: keys, sessions, router config, agents' proxy env.
 onecli-bootstrap = "nicos_scripts.onecli.bootstrap:main"
 

@@ -10,6 +10,7 @@ state_dir/tokens.json. Config: see hosts/rpi5/security/onecli.nix.
 import base64
 import http.cookiejar
 import json
+import os
 import secrets
 import subprocess
 import sys
@@ -19,18 +20,60 @@ import urllib.request
 from pathlib import Path
 from types import SimpleNamespace
 
-from ..agent_vault.bootstrap import (
-    CA_VARS,
-    load_creds,
-    parse_env_file,
-    placeholder,
-    write_owned,
-)
 from ..logs import logger
+from ..secrets import read_secret
 
 log = logger("onecli-bootstrap")
 
 MAIN = "agents"  # the vault, and the session behind the router
+CA_VARS = (
+    "SSL_CERT_FILE",
+    "REQUESTS_CA_BUNDLE",
+    "CURL_CA_BUNDLE",
+    "NODE_EXTRA_CA_CERTS",
+    "GIT_SSL_CAINFO",
+    "DENO_CERT",
+)
+
+
+def placeholder(key):
+    return f"__{key.lower()}__"
+
+
+def parse_env_file(text):
+    """As `. file` reads it: KEY="value" lines too."""
+    out = {}
+    for line in text.splitlines():
+        if "=" not in line or line.lstrip().startswith("#"):
+            continue
+        k, v = line.split("=", 1)
+        if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
+            v = v[1:-1]
+        out[k] = v
+    return out
+
+
+def load_creds(cfg):
+    """creds_file (KEY=VAL), plus cred_files {KEY: path of a file with just the value}.
+
+    A path starting with `-` may be missing: creds_file's value, if any, then stays.
+    """
+    creds = parse_env_file(Path(cfg.creds_file).read_text())
+    for key, path in cfg.cred_files.items():
+        if path.startswith("-") and not Path(path[1:]).exists():
+            continue
+        creds[key] = read_secret(path.removeprefix("-"))
+    return creds
+
+
+def write_owned(path, text, mode):
+    """Atomic write, owned like the directory (we run as root, agents read)."""
+    st = os.stat(path.parent)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text)
+    os.chown(tmp, st.st_uid, st.st_gid)
+    os.chmod(tmp, mode)
+    os.replace(tmp, path)
 
 
 class Api:

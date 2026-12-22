@@ -113,7 +113,7 @@ in
         && config.users.users.root.openssh.authorizedKeys.keyFiles == [ ];
       message = "security-policy: root must have no SSH authorized keys.";
     }
-    # Agents run as nsimon and Agent Vault's keys are root-only, so nsimon must
+    # Agents run as nsimon and OneCLI's keys are root-only, so nsimon must
     # have no path to root but the user's password or a Mac-approved signature.
     {
       # extraRules always holds NixOS's own %wheel rule, so look for nsimon by name.

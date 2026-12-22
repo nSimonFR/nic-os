@@ -8,8 +8,8 @@ script talks to Telegram directly. --download just fetches + prints a JSON manif
 (no send); text/--json modes are kept for ad-hoc "what's on this day?" queries.
 
 Config (env):
-  IMMICH_API_KEY        default Agent Vault's placeholder, swapped in on the way
-  IMMICH_INTERNAL_URL   default http://immich.home.arpa:2283 (through Agent Vault)
+  IMMICH_API_KEY        default OneCLI's placeholder, swapped in on the way
+  IMMICH_INTERNAL_URL   default http://immich.home.arpa:2283 (through OneCLI)
   IMMICH_PUBLIC_URL     default https://rpi5.gate-mintaka.ts.net:10000  (text/--json links only)
 
   --send-album only:
@@ -405,7 +405,7 @@ def main():
     args = ap.parse_args()
 
     # Hermes' terminal scrubs *KEY* env names, so default to the placeholder:
-    # Agent Vault (hosts/rpi5/security/agent-vault.nix) holds the real key.
+    # OneCLI (hosts/rpi5/security/onecli.nix) holds the real key.
     api_key = os.environ.get("IMMICH_API_KEY") or "__immich_api_key__"
 
     internal = os.environ.get(

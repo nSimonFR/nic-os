@@ -14,9 +14,10 @@
   ...
 }:
 let
+  # This path and AGENT_VAULT_ENV keep the old broker's name: scripts in other repos read them.
   dir = "${config.home.homeDirectory}/.config/agent-vault";
-  fetch = import ../shared/agent-vault-fetch.nix { inherit pkgs tailnetFqdn dir; };
-  hook = pkgs.writeShellScript "agent-vault-env" ''
+  fetch = import ../shared/onecli-fetch.nix { inherit pkgs tailnetFqdn dir; };
+  hook = pkgs.writeShellScript "onecli-env" ''
     [ -n "''${CLAUDE_ENV_FILE:-}" ] || exit 0
     ${fetch}
     [ -r "${dir}/proxy.env" ] && echo "export AGENT_VAULT_ENV=${dir}/proxy.env" >> "$CLAUDE_ENV_FILE"
@@ -25,5 +26,5 @@ let
 in
 {
   # SessionStart hook, wired in home/dotfiles/claude-settings.json.
-  home.file.".claude/hooks/agent-vault-env".source = hook;
+  home.file.".claude/hooks/onecli-env".source = hook;
 }

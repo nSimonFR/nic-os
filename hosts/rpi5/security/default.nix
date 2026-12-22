@@ -8,7 +8,6 @@
     ./pocket-id.nix
     ./death-plan-switch.nix
     ./vaultwarden.nix
-    ./agent-vault.nix
     ./onecli.nix
   ];
 }

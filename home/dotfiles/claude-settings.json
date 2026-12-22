@@ -354,7 +354,7 @@
           },
           {
             "type": "command",
-            "command": "[ ! -x \"$HOME/.claude/hooks/agent-vault-env\" ] || \"$HOME/.claude/hooks/agent-vault-env\"",
+            "command": "[ ! -x \"$HOME/.claude/hooks/onecli-env\" ] || \"$HOME/.claude/hooks/onecli-env\"",
             "timeout": 20
           },
           {
