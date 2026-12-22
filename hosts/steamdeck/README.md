@@ -141,6 +141,16 @@ as `.srm.bak-trade-<time>`; `emerald-trade push` retries a failed copy). RetroAr
 (1.22.2) and the gpSP build must match on both sides: update both from the buildbot
 together. The cores are not in Nix: the Deck's came from RetroArch's core updater.
 
+## Offline launches
+
+EmuDeck's launchers (`tools/launchers/*.sh`, overwritten from its backend repo at every
+launch) run `git pull` on `~/.config/EmuDeck/backend` twice per start. With the Wi-Fi gone
+but Tailscale's DNS still the default route, each pull stalled ~2 min (a launch took ~4 min,
+the Steam logo stayed up). `emudeck-backend.nix` points that repo's URL at a refused local
+port in `~/.config/git/config`, so the pulls fail at once, and `nic-emudeck-backend-update`
+(daily, 2 min cap) pulls it for real. Steam's PATH is `/usr/local/bin:/usr/bin`, on the
+read-only root, so a `git` wrapper was not an option.
+
 ## ROM hacks and RetroAchievements
 
 RetroAchievements identifies a game by the MD5 of the ROM RetroArch loads, and RetroArch
