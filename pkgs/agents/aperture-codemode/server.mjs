@@ -643,28 +643,31 @@ export async function buildServer(
     },
   );
 
-  for (const tool of reads ? readTools : []) {
+  // A tool outside `execute`: `call` makes its own upstream calls, logged as one entry.
+  const direct = (run, tool, call) => async (input) => {
+    const t = Date.now();
+    const done = (outcome) =>
+      log({ event: "call", run, client: clientName(), tool, input: clip(input, 500), ms: Date.now() - t, ...outcome });
+    try {
+      const result = await call(input, (name, args) => upstream.invoke(name, args));
+      done({ ok: true });
+      return text(JSON.stringify(result, null, 2));
+    } catch (e) {
+      done({ ok: false, error: clip(e.message, 300) });
+      return text(`${run} failed: ${e.message}`, true);
+    }
+  };
+
+  for (const [name, { description, input, run }] of Object.entries(reads ? readTools : {})) {
     server.registerTool(
-      tool.name,
+      name,
       {
-        description: `${tool.description} Read-only: prefer it over \`execute\`.`,
+        description: `${description} Read-only: prefer it over \`execute\`.`,
         // Strict: an argument outside the list is refused, not dropped.
-        inputSchema: z.strictObject(tool.input),
-        annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+        inputSchema: z.strictObject(input),
+        annotations: { readOnlyHint: true, openWorldHint: false },
       },
-      async (input) => {
-        const invoke = (name, args) => upstream.invoke(name, args);
-        const entry = { event: "call", run: "read", client: clientName(), tool: tool.upstream, input: clip(input, 500) };
-        const t = Date.now();
-        try {
-          const result = await invoke(tool.upstream, tool.args ? await tool.args(input, invoke) : input);
-          log({ ...entry, ms: Date.now() - t, ok: true });
-          return text(JSON.stringify(tool.result?.(result) ?? result, null, 2));
-        } catch (e) {
-          log({ ...entry, ms: Date.now() - t, ok: false, error: clip(e.message, 300) });
-          return text(`${tool.name} failed: ${e.message}`, true);
-        }
-      },
+      direct("read", name, run),
     );
   }
 
@@ -680,18 +683,7 @@ export async function buildServer(
         inputSchema: { room_id: z.string(), text: z.string() },
         annotations: { destructiveHint: true, openWorldHint: true },
       },
-      async (input) => {
-        const entry = { event: "call", run: "send", client: clientName(), tool: "messaging_send_message" };
-        const t = Date.now();
-        try {
-          const result = await upstream.invoke("messaging_send_message", input);
-          log({ ...entry, input: clip(input, 500), ms: Date.now() - t, ok: true });
-          return text(JSON.stringify(result, null, 2));
-        } catch (e) {
-          log({ ...entry, input: clip(input, 500), ms: Date.now() - t, ok: false, error: clip(e.message, 300) });
-          return text(`send failed: ${e.message}`, true);
-        }
-      },
+      direct("send", "messaging_send_message", (input, invoke) => invoke("messaging_send_message", input)),
     );
   }
   return server;
