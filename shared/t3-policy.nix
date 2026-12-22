@@ -30,6 +30,55 @@ let
     locked = false;
   };
 
+  # Models newer than T3's bundled catalog: without an entry the picker shows the bare id
+  # and offers no effort. Drop one once T3's catalog names it (a built-in slug wins).
+  claudeModels =
+    map
+      (m: {
+        inherit (m) slug name;
+        capabilities.optionDescriptors = [
+          {
+            id = "effort";
+            label = "Reasoning";
+            type = "select";
+            options = [
+              {
+                id = "low";
+                label = "Low";
+              }
+              {
+                id = "medium";
+                label = "Medium";
+                isDefault = true;
+              }
+              {
+                id = "high";
+                label = "High";
+              }
+              {
+                id = "xhigh";
+                label = "Extra High";
+              }
+              {
+                id = "max";
+                label = "Max";
+              }
+            ];
+            currentValue = "medium";
+          }
+        ];
+      })
+      [
+        {
+          slug = "claude-opus-5-6";
+          name = "Claude Opus 5.6";
+        }
+        {
+          slug = "claude-sonnet-5-6";
+          name = "Claude Sonnet 5.6";
+        }
+      ];
+
   # Separate account dirs (home/claude.nix): switching a thread's account uses T3's handoff.
   claude = displayName: accentColor: account: {
     driver = "claudeAgent";
@@ -45,7 +94,7 @@ let
     ];
     config = {
       homePath = "~/.claude-${account}";
-      customModels = [ ];
+      customModels = claudeModels;
       launchArgs = "";
       autoCompactWindow = "";
     }
