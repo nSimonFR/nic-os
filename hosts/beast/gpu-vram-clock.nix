@@ -2,12 +2,14 @@
 # "GPU memory subsystem timeout (type 1)" (the driver's own check: a TLB invalidate
 # never completes, the memory unit is stuck), then 154 PF FLR. No setting removes it
 # short of memory 5001 MHz or core <= 1200 MHz; these three lower the rate instead.
-# 2026-12-21 8 h soaks (Ollama + gpu_burn steps), per load resume:
+# 2026-12-21..23 8 h soaks (Ollama + gpu_burn steps), per load resume:
 #   stock 9251, fans auto ................ 5 hangs / 103
 #   8501, fans auto ...................... 1 / 216 (hung after 11 min)
 #   8501, fans 80 %, core <= 1700 MHz .... 1 / 1220 (hung after 4 h 35)
-# - Memory: NVML offset -1000 MHz (-2000 in half-MHz units, the floor): 8251 under CUDA
-#   (P2, stock 9251), 8501 in games (P0, stock 9501).
+#   8751, same fans and core cap ......... 0 / 1993 (full 8 h)
+#   9001, same fans and core cap ......... 1 / 49 (hung after 11 min)
+# - Memory: NVML offset -750 MHz (-1500 in half-MHz units): 8501 under CUDA (P2, stock
+#   9251), 8751 in games (P0, stock 9501). If it hangs again, go back to -2000 (the floor).
 # - Core: locked to 210-1700 MHz (no cost under heavy load, where it ran 1600-1700).
 # - Fans: 80 % while the GPU is busy, the driver's curve when idle (gpu-fan-floor).
 # Re-applied after resume: hibernate power-cycles the GPU and drops all three.
@@ -24,7 +26,7 @@ let
     n.nvmlInit_v2()
     h = ctypes.c_void_p()
     n.nvmlDeviceGetHandleByIndex_v2(0, ctypes.byref(h))
-    rc = n.nvmlDeviceSetMemClkVfOffset(h, -2000)
+    rc = n.nvmlDeviceSetMemClkVfOffset(h, -1500)
     if rc:
         sys.exit(f"nvmlDeviceSetMemClkVfOffset failed rc={rc}")
   '';
