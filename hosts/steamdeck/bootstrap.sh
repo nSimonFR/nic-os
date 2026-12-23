@@ -56,7 +56,8 @@ printf '%s\n' /etc/ssh/sshd_config /etc/ssh/sshd_config.d/10-nic-os.conf \
   /etc/systemd/system/timers.target.wants/nic-ssh-keepawake.timer \
   /etc/systemd/system/nic-findmy-advertise.service \
   /etc/systemd/system/multi-user.target.wants/nic-findmy-advertise.service \
-  /etc/polkit-1/rules.d/49-nic-wifivault.rules |
+  /etc/polkit-1/rules.d/49-nic-wifivault.rules \
+  /etc/systemd/system/steam-web-debug-portforward.socket |
   sudo tee /etc/atomic-update.conf.d/nic-os.conf >/dev/null
 # A new Deck has no host keys until sshd first starts; `sshd -t` needs them.
 sudo ssh-keygen -A
@@ -155,6 +156,10 @@ polkit.addRule(function (action, subject) {
   }
 });
 EOF
+
+# 4d. SteamOS forwards Steam's debugger (localhost:8080, full control of the client, no password)
+#     to the network on port 8081. Decky only needs localhost.
+sudo systemctl mask --now steam-web-debug-portforward.socket
 
 sudo systemctl daemon-reload
 sudo udevadm control --reload
