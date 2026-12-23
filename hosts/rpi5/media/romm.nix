@@ -60,12 +60,13 @@ let
   };
 
   # The module's headers drop the port from Host and announce http, which is
-  # wrong behind `tailscale serve` on :3720.
+  # wrong behind `tailscale serve` on :3720. A constant, not $http_host, which
+  # the client controls and gixy fails the build on.
   wakingProxy = {
     proxyPass = lib.mkForce "http://127.0.0.1:${toString proxyPort}";
     recommendedProxySettings = lib.mkForce false;
     extraConfig = ''
-      proxy_set_header Host $http_host;
+      proxy_set_header Host ${lib.removePrefix "https://" publicUrl};
       proxy_set_header X-Real-IP $remote_addr;
       proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
       proxy_set_header X-Forwarded-Proto https;
