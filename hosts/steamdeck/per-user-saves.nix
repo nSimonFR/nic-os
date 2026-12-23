@@ -109,6 +109,8 @@ in
     Path.PathChanged = [
       "%h/.local/share/Steam/config/loginusers.vdf"
       "%h/.steam/registry.vdf"
+      # RetroDECK set up, or reset: per-game settings have to be written again.
+      "%h/.var/app/net.retrodeck.retrodeck/config/retrodeck/.lock"
     ];
     Install.WantedBy = [ "paths.target" ];
   };
