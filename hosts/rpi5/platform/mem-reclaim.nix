@@ -81,7 +81,16 @@ in
         MEM_RECLAIM_HOLD_SEC = "60";
       };
       serviceConfig = {
-        ExecStart = "${pkgs.nicos-scripts}/bin/mem-reclaim";
+        ExecStart = lib.getExe (
+          pkgs.nicos-scripts.slim {
+            name = "mem-reclaim";
+            module = "monitoring.mem_reclaim";
+            files = [
+              "monitoring/__init__.py"
+              "monitoring/mem_reclaim.py"
+            ];
+          }
+        );
         Restart = "always";
         RestartSec = 10;
         OOMScoreAdjust = -900;

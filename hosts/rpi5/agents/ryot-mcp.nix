@@ -4,10 +4,20 @@
 # (nicos_scripts.ryot_mcp), for Aperture's `ryot` connector (aperture-sync.nix).
 # Socket-activated: 0 at rest. Bearer token from mcp-tokens.service; the Ryot API key
 # comes from ryot-bootstrap's api.env and calls go to Ryot's own socket proxy.
-{ pkgs, ... }:
+{ lib, pkgs, ... }:
 let
   internalPort = 13376;
   proxyPort = 8510;
+  server = pkgs.nicos-scripts.slim {
+    name = "ryot-mcp-http";
+    module = "ryot_mcp";
+    function = "main_http";
+    files = [
+      "mcpstdio.py"
+      "ryot.py"
+      "ryot_mcp.py"
+    ];
+  };
 in
 {
   systemd.services.ryot-mcp = {
@@ -25,7 +35,7 @@ in
       RYOT_URL = "http://127.0.0.1:13350";
     };
     serviceConfig = {
-      ExecStart = "${pkgs.nicos-scripts}/bin/ryot-mcp-http";
+      ExecStart = lib.getExe server;
       DynamicUser = true;
       SupplementaryGroups = [ "ryot-api" ];
       EnvironmentFile = "/var/lib/ryot-v2/secrets/api.env";

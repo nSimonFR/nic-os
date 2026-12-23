@@ -1,4 +1,9 @@
-{ lib, python3Packages }:
+{
+  lib,
+  python3Packages,
+  runCommandLocal,
+  runtimeShell,
+}:
 # nicos-scripts — the shared library + connector entry points for the rpi5
 # Python scripts (hosts/rpi5/scripts/lib/).
 #
@@ -16,13 +21,60 @@
 # The tests run in checkPhase, so building this derivation IS the test run:
 #   nix build .#checks.aarch64-linux.nicos-scripts   (or x86_64-linux on beast)
 # Pure Python, so it builds on either platform — the checks do not need the Pi.
+let
+  root = ../../hosts/rpi5/scripts/lib;
+
+  # One entry point with only the files it imports, for units whose restart is costly.
+  # Any edit to any script changes nicos-scripts' store path, so everything running from
+  # it restarts on deploy; and Aperture's MCP revision (agents/aperture-sync.nix) saw new
+  # MCP servers each time and woke every sleeping app (77 memory stalls on 2026-12-22).
+  # `files` are paths under nicos_scripts/; the build imports the module, so a missing
+  # one fails there (a lazy import does not: name its package in `deps`).
+  slim =
+    {
+      name,
+      module,
+      function ? "main",
+      files,
+      deps ? _: [ ],
+    }:
+    let
+      src = lib.fileset.toSource {
+        inherit root;
+        fileset = lib.fileset.unions (
+          map (f: root + "/nicos_scripts/${f}") (
+            [
+              "__init__.py"
+              "httpjson.py"
+              "logs.py"
+              "secrets.py"
+            ]
+            ++ files
+          )
+        );
+      };
+      python = python3Packages.python.withPackages deps;
+      run = "import sys; from nicos_scripts.${module} import ${function} as main; sys.exit(main())";
+    in
+    runCommandLocal name { meta.mainProgram = name; } ''
+      PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=${src} ${python.interpreter} -c \
+        'from nicos_scripts.${module} import ${function}'
+      mkdir -p $out/bin
+      cat > $out/bin/${name} <<'EOS'
+      #!${runtimeShell}
+      export PYTHONPATH=${src}
+      exec ${python.interpreter} -c '${run}' "$@"
+      EOS
+      chmod +x $out/bin/${name}
+    '';
+in
 python3Packages.buildPythonPackage {
   pname = "nicos-scripts";
   version = "0.1.0";
   pyproject = true;
 
   src = lib.cleanSourceWith {
-    src = ../../hosts/rpi5/scripts/lib;
+    src = root;
     # Keep the store path stable no matter what a local `pytest` run left behind.
     filter = path: _type: !(lib.hasInfix "__pycache__" path || lib.hasInfix ".pytest_cache" path);
   };
@@ -94,6 +146,8 @@ python3Packages.buildPythonPackage {
     "nicos_scripts.monitoring.psi_oom"
     "nicos_scripts.monitoring.mem_reclaim"
   ];
+
+  passthru = { inherit slim; };
 
   meta = {
     description = "Shared library + connector entry points for the nic-os rpi5 scripts";
