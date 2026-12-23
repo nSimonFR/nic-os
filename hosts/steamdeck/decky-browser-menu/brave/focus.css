@@ -6,3 +6,5 @@
 #deck-panel button, #deck-panel input { all: unset; box-sizing: border-box; min-height: 56px; padding: 0 20px; border-radius: 12px; background: #1e232d; color: #f3f5f7; font: inherit; }
 #deck-panel button:focus, #deck-panel input:focus { background: #f1f3f7 !important; color: #0b0e13 !important; outline: none !important; border-radius: 12px !important; box-shadow: 0 0 0 3px #0f131a, 0 0 0 6px #fff, 0 0 20px 4px #ffffff40 !important; }
 #deck-panel input::placeholder { color: #b3bac5 !important; opacity: 1; } #deck-panel input:focus::placeholder { color: #3b424e !important; }
+#deck-toast { all: initial; position: fixed; top: 16px; left: 50%; transform: translateX(-50%); max-width: 70vw; z-index: 2147483647; display: none; padding: 12px 22px; border-radius: 12px; background: #0f131a; border: 1px solid #2c3340; color: #f3f5f7; font: 600 18px "Motiva Sans","Noto Sans","DejaVu Sans",sans-serif; white-space: pre; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+#deck-toast.on { display: block; }

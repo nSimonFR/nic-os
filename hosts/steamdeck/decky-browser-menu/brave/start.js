@@ -9,3 +9,4 @@ document.querySelector("form").onsubmit = (e) => {
 };
 for (const b of document.querySelectorAll("button")) b.onclick = () => { location.href = b.dataset.url; };
 document.querySelector("button").focus();
+if (PAD) document.getElementById("view").innerHTML = "<b>Hold View</b>Close tab";
