@@ -1,4 +1,4 @@
-# Photos and media tracking: Immich and Ryot.
+# Photos, media tracking and games: Immich, Ryot and RomM.
 {
   imports = [
     ./immich.nix
@@ -6,5 +6,6 @@
     ./immich-adopt.nix
     ./ryot.nix
     ./ryot-connectors.nix
+    ./romm.nix
   ];
 }
