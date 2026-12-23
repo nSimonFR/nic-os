@@ -133,6 +133,12 @@
       "com.apple.trackpad.scaling" = 1.0;
       _HIHideMenuBar = false;
       AppleInterfaceStyle = "Dark";
+      # Units of 15 ms: 225 ms before repeating, then every 30 ms.
+      InitialKeyRepeat = 15;
+      KeyRepeat = 2;
+      NSAutomaticSpellingCorrectionEnabled = false;
+      NSAutomaticQuoteSubstitutionEnabled = false;
+      NSAutomaticDashSubstitutionEnabled = false;
     };
   };
 }

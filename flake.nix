@@ -71,6 +71,12 @@
 
     mac-app-util.url = "github:hraban/mac-app-util";
 
+    # Weekly prebuilt nix-index, for `comma` on nBookPro.
+    nix-index-database = {
+      url = "github:nix-community/nix-index-database";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     nix-flatpak.url = "github:gmodena/nix-flatpak";
 
     sure-nix = {

@@ -1,5 +1,8 @@
 [include]
   path = ~/.config/git/config-shared
+# Host extras (nBookPro: delta); git skips a missing include.
+[include]
+  path = ~/.config/git/config-host
 [user]
   email = nsimon@pm.me
   name = Nicolas Simon

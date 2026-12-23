@@ -5,7 +5,7 @@
     "minimize-to-application": true,
     "mru-spaces": false,
     "show-recents": false,
-    "tilesize": 60
+    "tilesize": 56
   },
   "apps": [
     "/System/Applications/Preview.app",
@@ -19,7 +19,6 @@
     "/Applications/Telegram.app",
     "/System/Applications/Messages.app",
     "/Applications/ChatGPT.app",
-    "/Applications/Spark Desktop.app",
     "/System/Applications/Reminders.app",
     "/Applications/Bitwarden.app"
   ],

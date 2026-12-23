@@ -37,7 +37,6 @@ in
       "manaflow-ai/cmux"
       "growlyx/tap"
       "stablyai/orca"
-      "getnotchnook/v2"
     ];
 
     # osxphotos (tap RhetTbull/osxphotos) is off: its 0.78.3 formula has an empty url,
@@ -81,8 +80,6 @@ in
       # Qualified: the bare `orca` cask is plotly's, not Stably's agent IDE.
       "stablyai/orca/orca"
       "photocraft"
-      # lo.cafe's own tap: the homebrew-cask `notchnook` was removed (dead URL).
-      "getnotchnook/v2/notchnook-v2"
       "plex"
       "postman"
       "raycast"
@@ -105,7 +102,6 @@ in
 
     masApps = {
       Aware = 1082170746;
-      Xcode = 497799835;
       Spark = 6445813049;
       Amphetamine = 937984704;
       TheUnarchiver = 425424353;

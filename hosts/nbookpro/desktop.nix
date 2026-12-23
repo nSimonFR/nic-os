@@ -38,7 +38,6 @@ let
           "Maccy"
           "TailmuxBar"
           "MacMediaKeyForwarder"
-          "Amphetamine"
           "Aware"
           "Keybase"
           "Nextcloud"
