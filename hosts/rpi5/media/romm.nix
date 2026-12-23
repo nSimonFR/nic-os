@@ -21,9 +21,9 @@
   ...
 }:
 let
-  port = 13371; # socket-activated proxy, 127.0.0.1 only
-  nginxPort = 13372; # the image's nginx; binds 0.0.0.0, the firewall keeps the LAN out
-  gunicornPort = 13373; # behind that nginx
+  port = 13380; # socket-activated proxy, 127.0.0.1 only
+  nginxPort = 13381; # the image's nginx; binds 0.0.0.0, the firewall keeps the LAN out
+  gunicornPort = 13382; # behind that nginx
   # The image's own cache cannot move off 6379 (its readiness check hard-codes
   # it), which is redis-shared's port here.
   redisPort = 6381;
@@ -66,6 +66,7 @@ let
     runtimeInputs = [
       pkgs.coreutils
       pkgs.findutils
+      pkgs.acl
     ];
     text = ''
       find ${stateDir} -maxdepth 1 -name 'rootfs-*' \
@@ -74,10 +75,11 @@ let
       for d in resources assets config sync; do
         install -d -o ${imageUid} -g ${imageUid} -m 0750 ${stateDir}/data/$d
       done
-      # setgid users: ROMs can also be dropped in over ssh, and the machines
-      # that sync them can read what RomM writes.
+      # ROMs can also be dropped in over ssh: the default ACL keeps the platform
+      # folders RomM creates writable by `users`.
       install -d -o ${imageUid} -g users -m 2775 \
         ${stateDir}/data/library ${stateDir}/data/library/roms
+      setfacl -d -m g:users:rwx ${stateDir}/data/library ${stateDir}/data/library/roms
     '';
   };
 
@@ -93,6 +95,10 @@ let
     ];
     text = ''
       umask 077
+      [ -s ${config.nic.sso.clients.romm.secretFile} ] || {
+        echo "no Pocket ID client secret yet" >&2
+        exit 1
+      }
       ryot() { grep -m1 "^$1=" /run/agenix/ryot-env | cut -d= -f2- | sed -E "s/^['\"]//; s/['\"]$//"; }
       q() { jq -rn --arg k "$1" --arg v "$2" '"\($k)=\($v | @sh)"'; }
       {
@@ -101,16 +107,9 @@ let
         # Covers and descriptions come from IGDB, with Ryot's Twitch app.
         q IGDB_CLIENT_ID "$(ryot VIDEO_GAMES_TWITCH_CLIENT_ID)"
         q IGDB_CLIENT_SECRET "$(ryot VIDEO_GAMES_TWITCH_CLIENT_SECRET)"
-        # Without the client secret RomM would lock everyone out: password
-        # login is only switched off once Pocket ID can take over.
-        oidc=$(cat ${config.nic.sso.clients.romm.secretFile} 2>/dev/null || true)
-        if [ -n "$oidc" ]; then
-          q OIDC_ENABLED true
-          q OIDC_AUTOLOGIN true
-          q DISABLE_USERPASS_LOGIN true
-          q DISABLE_SETUP_WIZARD true
-          q OIDC_CLIENT_SECRET "$oidc"
-        fi
+        # No secret, no start: with sign-in off and no account yet, RomM lets
+        # any visitor create the admin.
+        q OIDC_CLIENT_SECRET "$(cat ${config.nic.sso.clients.romm.secretFile})"
       } > ${envFile}
     '';
   };
@@ -142,6 +141,10 @@ let
     SCAN_WORKERS = "1";
     OTEL_SDK_DISABLED = "true";
 
+    OIDC_ENABLED = "true";
+    OIDC_AUTOLOGIN = "true";
+    DISABLE_USERPASS_LOGIN = "true";
+    DISABLE_SETUP_WIZARD = "true";
     OIDC_PROVIDER = "Pocket ID";
     OIDC_CLIENT_ID = "romm";
     OIDC_REDIRECT_URI = "${publicUrl}/api/oauth/openid";
@@ -157,6 +160,7 @@ in
     user = "romm";
     passwordFile = "/run/agenix/romm-pg-password";
     privateUsers = false;
+    restartTriggers = [ config.age.secrets.romm-pg-password.file ];
   };
 
   # RomM's job queue, so noeviction (redis-shared evicts). Sleeps with RomM.
@@ -224,6 +228,9 @@ in
       "romm-pg-setup.service"
       "redis-romm.service"
     ];
+    # Restarting during a deploy would make it wait for the image pull. The new
+    # version starts at the next wake.
+    restartIfChanged = false;
     environment.SYSTEMD_NSPAWN_TMPFS_TMP = "0";
     serviceConfig = {
       StateDirectory = "romm";
@@ -259,6 +266,7 @@ in
       SuccessExitStatus = [ 1 ];
       Restart = "always";
       RestartSec = 15;
+      TimeoutStartSec = "10min"; # deleting the previous image can be slow
       MemoryMax = "900M";
     };
   };
@@ -268,11 +276,16 @@ in
     realUnit = "romm.service";
     listen = [ "127.0.0.1:${toString port}" ];
     backend = "127.0.0.1:${toString nginxPort}";
+    # A scan started from a tab that was then closed must get to finish.
+    idleSec = 1800;
     readyProbe = {
       url = "http://127.0.0.1:${toString nginxPort}/api/heartbeat";
       timeoutSec = 180;
     };
   };
+
+  # The probe runs in ExecStartPre, which systemd's default 90 s would cut.
+  systemd.services.romm-proxy.serviceConfig.TimeoutStartSec = "4min";
 
   nic.services.romm = {
     # The database holds the collections that say which machine gets which game.
