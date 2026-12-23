@@ -15,9 +15,14 @@ let
     "mGBA/Pokemon - Emerald" # vanilla ROM + cheats (README: ROM hacks and RetroAchievements)
     "gpSP/Pokemon - Emerald" # trades over netplay (README: Pokémon trades)
     "Gambatte/ucity"
+    "mGBA/The Urbz - Sims in the City (Europe)"
   ];
   # Dolphin game IDs (dolphin-tool header -i <rom>).
-  gamecube = [ "GM8P01" ]; # Metroid Prime
+  gamecube = [
+    "GM8P01" # Metroid Prime
+    "GZ2P01" # Zelda: Twilight Princess
+    "GAFP01" # Animal Crossing
+  ];
   wii = [
     "RMGP01" # Super Mario Galaxy
     "SB4P01" # Super Mario Galaxy 2
