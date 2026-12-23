@@ -39,8 +39,9 @@ return await Promise.all(ids.map(id => new Promise(done => {
 })));
 """
 ADD = """
-const id = await SteamClient.Apps.AddShortcut(NAME, "/usr/bin/flatpak", "/usr/bin", "");
-await new Promise(r => setTimeout(r, 1000));
+const id = await SteamClient.Apps.AddShortcut(NAME, "/usr/bin/flatpak", "/usr/bin", OPTIONS);
+for (let i = 0; i < 50 && !appStore.GetAppOverviewByAppID(id); i++)
+  await new Promise(r => setTimeout(r, 100));
 SteamClient.Apps.SetShortcutName(id, NAME);
 SteamClient.Apps.SetShortcutLaunchOptions(id, OPTIONS);
 return id;
@@ -48,8 +49,8 @@ return id;
 
 
 def title(rom):
-    """Zelda, The - Twilight (Europe) (En).iso -> The Zelda - Twilight"""
-    name = re.sub(r"\s*\([^)]*\)", "", rom.stem).strip()
+    """Zelda, The - Twilight (Europe) (En).iso -> The Zelda - Twilight; keeps (Disc 2)"""
+    name = re.sub(r"\s*\((?!Disc )[^)]*\)", "", rom.stem).strip()
     return re.sub(r"^(.*), The( - |$)", r"The \1\2", name)
 
 
@@ -94,7 +95,7 @@ async def main(args):
             if None in tiles:
                 sys.exit("Steam did not describe every shortcut: nothing done, retry")
             for rom in roms():
-                if any(str(rom) in tile for tile in tiles):
+                if options(rom) in tiles:
                     continue
                 if wanted not in title(rom).lower():
                     continue
@@ -103,7 +104,13 @@ async def main(args):
                     continue
                 name, launch = json.dumps(title(rom)), json.dumps(options(rom))
                 script = f"const NAME = {name}, OPTIONS = {launch};{ADD}"
-                print(f"added {await run_js(ws, script)}: {title(rom)}")
+                appid = await run_js(ws, script)
+                await asyncio.sleep(1)
+                if options(rom) not in await run_js(ws, LIST):
+                    sys.exit(
+                        f"{title(rom)} ({appid}): Steam lost its command, remove it"
+                    )
+                print(f"added {appid}: {title(rom)}")
 
 
 asyncio.run(main(sys.argv[1:]))

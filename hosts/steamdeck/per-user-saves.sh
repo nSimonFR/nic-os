@@ -105,6 +105,13 @@ if [ "$(readlink "$active")" != "$by_user/$account" ]; then
   echo "saves now follow Steam account $account"
 fi
 
+# RetroDECK's first start wipes its emulators' settings: wire them once it is done (the
+# path unit watches this file, which it writes last).
+if [ ! -e "$app/config/retrodeck/.lock" ]; then
+  echo "RetroDECK is not set up yet: setup skipped"
+  exit 0
+fi
+
 # Wiring a game's saves while its emulator runs would pull them from under it.
 if pgrep -x retroarch >/dev/null; then
   echo "RetroArch running: setup skipped"

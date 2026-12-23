@@ -185,7 +185,7 @@ on a new Deck, create a grant in Storj's console). Offline, the local history ke
 working and Storj catches up later. Split Wii games are links to the
 active account's folder, and restic would store only the links: each
 run first copies the tree with links followed (`rsync -aL`) into
-`~/.local/state/save-history-stage` and snapshots that copy. Restore paths are unchanged.
+`~/.local/state/save-history-stage` and snapshots that copy. `~/retrodeck/states` is in it as `/states`, and EmuDeck's shared saves as `/emudeck` while it stays installed.
 
 Two emulators open on the same game overwrite each other: the last one closed wins. To
 bring a save back, quit the game, then:
