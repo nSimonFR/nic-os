@@ -252,7 +252,7 @@ in
   services.tailnet-mitm.targets.openrouter = {
     hosts = [ "openrouter.ai" ];
     allowHosts = "^openrouter\\.ai:";
-    addon = "${pkgs.nicos-scripts}/${pkgs.python3.sitePackages}/nicos_scripts/mitm/openrouter.py";
+    addon = "${./scripts/lib/nicos_scripts/mitm/openrouter.py}";
     ipv6 = true;
   };
 

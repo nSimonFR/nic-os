@@ -1,10 +1,23 @@
 # Nico's bridged chats (nicos_scripts.messaging.mcp) as a Streamable HTTP MCP
 # server, for Aperture's `messaging` connector (agents/aperture-sync.nix).
 # Bearer-protected (token from agents/mcp-bridges.nix). Socket-activated.
-{ pkgs, tailnetFqdn, ... }:
+{
+  lib,
+  pkgs,
+  tailnetFqdn,
+  ...
+}:
 let
   internalPort = 13364;
   proxyPort = 8420;
+  server = pkgs.nicos-scripts.slim {
+    name = "messaging-mcp";
+    module = "messaging.mcp";
+    files = [
+      "mcpstdio.py"
+      "messaging"
+    ];
+  };
 in
 {
   systemd.services.messaging-mcp = {
@@ -21,7 +34,7 @@ in
       MESSAGING_MCP_PORT = toString internalPort;
     };
     serviceConfig = {
-      ExecStart = "${pkgs.nicos-scripts}/bin/messaging-mcp";
+      ExecStart = lib.getExe server;
       DynamicUser = true;
       # Reads the double-puppet token (bridges.nix).
       SupplementaryGroups = [ "matrix-mcp" ];

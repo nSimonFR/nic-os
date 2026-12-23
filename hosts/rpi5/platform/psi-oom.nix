@@ -49,7 +49,16 @@
       );
       environment.PSI_OOM_SHED_RESTORE_SEC = toString config.nic.psiOom.shedRestoreSec;
       serviceConfig = {
-        ExecStart = "${pkgs.nicos-scripts}/bin/psi-oom";
+        ExecStart = lib.getExe (
+          pkgs.nicos-scripts.slim {
+            name = "psi-oom";
+            module = "monitoring.psi_oom";
+            files = [
+              "monitoring/__init__.py"
+              "monitoring/psi_oom.py"
+            ];
+          }
+        );
         Restart = "always";
         RestartSec = 5;
         OOMScoreAdjust = -1000;

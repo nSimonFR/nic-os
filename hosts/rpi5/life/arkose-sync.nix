@@ -26,7 +26,7 @@ in
       "www.sboulder.com"
     ];
     allowHosts = "^(plus\\.arkose\\.com|(www\\.)?sboulder\\.com):";
-    addon = "${pkgs.nicos-scripts}/${pkgs.python3.sitePackages}/nicos_scripts/mitm/arkose.py";
+    addon = "${../scripts/lib/nicos_scripts/mitm/arkose.py}";
   };
 
   users.users.arkose-sync = {

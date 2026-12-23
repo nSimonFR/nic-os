@@ -18,6 +18,7 @@
 # password. Skip the installer's crontab step — the timer below already runs it.
 {
   config,
+  lib,
   pkgs,
   tailnetFqdn,
   username,
@@ -47,6 +48,19 @@ let
   # One-time seed, with the grantee password on the Mac clipboard:
   #   pbpaste | sudo -u death-plan-switch dps-ea-bridge seed
   bridgeState = "/var/lib/dps-ea-bridge";
+  # slim: the switch's package holds this path and nginx's config holds the package's,
+  # so with the full nicos-scripts nginx restarted on every script edit.
+  bridgeScript = pkgs.nicos-scripts.slim {
+    name = "dps-ea-bridge";
+    module = "vaultwarden.ea_bridge";
+    files = [
+      "state.py"
+      "vaultwarden/__init__.py"
+      "vaultwarden/bwcrypto.py"
+      "vaultwarden/ea_bridge.py"
+    ];
+    deps = ps: [ ps.cryptography ];
+  };
   bridgeBin = pkgs.writeShellApplication {
     name = "dps-ea-bridge";
     text = ''
@@ -54,7 +68,7 @@ let
       export VAULT_URL=http://127.0.0.1:8222/vaultwarden
       export PUBLIC_URL=https://${tailnetFqdn}/vaultwarden
       export GRANTEE_EMAIL=${username}+ea@pm.me GRANTOR_EMAIL=${username}@pm.me
-      exec ${pkgs.nicos-scripts}/bin/dps-ea-bridge "$@"
+      exec ${lib.getExe bridgeScript} "$@"
     '';
   };
   bridge = cmd: {

@@ -516,6 +516,15 @@ let
     };
   };
 
+  bridge = pkgs.nicos-scripts.slim {
+    name = "mcp-stdio-bridge";
+    module = "mcpbridge";
+    files = [
+      "mcpbridge.py"
+      "mcpstdio.py"
+    ];
+  };
+
   mkBridge =
     name: b:
     let
@@ -535,7 +544,7 @@ let
         serviceConfig = lib.mkMerge [
           {
             ExecStart = lib.escapeShellArgs (
-              [ "${pkgs.nicos-scripts}/bin/mcp-stdio-bridge" ]
+              [ (lib.getExe bridge) ]
               ++ lib.concatMap (t: [
                 "--exclude"
                 t

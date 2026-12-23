@@ -3,10 +3,20 @@
 # Live train prices (nicos_scripts.trains) as a Streamable HTTP MCP server, for
 # Aperture's `trains` connector (aperture-sync.nix). Socket-activated: 0 at rest.
 # No authentication — public fare data — and tailnet-only.
-{ pkgs, ... }:
+{ lib, pkgs, ... }:
 let
   internalPort = 13358;
   proxyPort = 8360;
+  server = pkgs.nicos-scripts.slim {
+    name = "train-prices-mcp-http";
+    module = "trains.mcp";
+    function = "main_http";
+    files = [
+      "mcpstdio.py"
+      "trains"
+    ];
+    deps = ps: [ ps.beautifulsoup4 ];
+  };
 in
 {
   systemd.services.train-prices-mcp = {
@@ -18,7 +28,7 @@ in
       TRAINS_MCP_PORT = toString internalPort;
     };
     serviceConfig = {
-      ExecStart = "${pkgs.nicos-scripts}/bin/train-prices-mcp-http";
+      ExecStart = lib.getExe server;
       DynamicUser = true;
       Restart = "on-failure";
       RestartSec = "10s";
