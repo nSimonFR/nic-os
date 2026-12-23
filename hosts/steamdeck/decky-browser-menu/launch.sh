@@ -12,7 +12,7 @@ cp "$here/brave/"* "$base/ext/"
 home=$(cat "$profile/home-url" 2>/dev/null)
 [ -n "$home" ] && ! curl -sf -m 4 -o /dev/null "$home" && home=
 # For the menu's Home button. A content script, because Brave caches the background one.
-printf 'const HOME_URL = "%s";\n' "$(printf %s "$home" | tr -d '"\\\n')" > "$base/ext/home-url.js"
+printf 'const HOME_URL = "%s";\n' "$(printf %s "$home" | tr -d '"\\\n')" >"$base/ext/home-url.js"
 # Spatial navigation: the D-pad (arrow keys in Steam's web browser layout) moves between links.
 # Game Mode has no keyring, hence the basic password store.
 exec /usr/bin/flatpak run com.brave.Browser --user-data-dir="$profile" --ozone-platform=x11 \
