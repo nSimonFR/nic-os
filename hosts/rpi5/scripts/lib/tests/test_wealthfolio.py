@@ -444,18 +444,18 @@ def test_an_empty_group_is_skipped_not_created(logged):
 
 
 def test_a_duplicate_activity_is_not_an_error(logged):
-    """Activities are not upserted like snapshots — the server answers 400 on a
-    re-post. That 400 IS the idempotency guarantee, so a second timer run must
+    """Activities are not upserted like snapshots — the server answers 409 on a
+    re-post. That 409 IS the idempotency guarantee, so a second timer run must
     treat it as "already there" rather than aborting the account."""
     import urllib.error
 
     def duplicate(req, timeout=None):
         raise urllib.error.HTTPError(
             req.full_url,
-            400,
-            "Bad Request",
+            409,
+            "Conflict",
             {},
-            io.BytesIO(b'{"code":400,"message":"Duplicate activity detected."}'),
+            io.BytesIO(b'{"code":409,"errorCode":"DUPLICATE_ACTIVITY"}'),
         )
 
     _, log = logged
@@ -486,10 +486,10 @@ def test_a_real_error_still_raises(logged):
     def boom(req, timeout=None):
         raise urllib.error.HTTPError(
             req.full_url,
-            400,
-            "Bad Request",
+            409,
+            "Conflict",
             {},
-            io.BytesIO(b'{"code":400,"message":"Invalid symbol"}'),
+            io.BytesIO(b'{"code":409,"errorCode":"conflict"}'),
         )
 
     _, log = logged
@@ -512,7 +512,7 @@ def test_a_real_error_still_raises(logged):
         )
     except urllib.error.HTTPError:
         return
-    raise AssertionError("a non-duplicate 400 must propagate")
+    raise AssertionError("a non-duplicate 409 must propagate")
 
 
 def test_updating_a_portfolio_sends_the_id_in_the_body_too(logged):

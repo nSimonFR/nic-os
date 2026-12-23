@@ -741,16 +741,17 @@ def post_activity(wf, body):
     """POST one activity, treating "already there" as success.
 
     Activities are NOT upserted the way snapshots are. The server detects a
-    duplicate and answers 400, so the second run of a timer would abort the
-    whole account on its first re-post. That 400 IS the idempotency guarantee —
-    it means the row exists and matches — so it is swallowed rather than
-    guarded against with a read-then-write race.
+    duplicate and answers 409 DUPLICATE_ACTIVITY (a 400 before 3.13), so the
+    second run of a timer would abort the whole account on its first re-post.
+    That answer IS the idempotency guarantee — it means the row exists and
+    matches — so it is swallowed rather than guarded against with a
+    read-then-write race. Other conflicts are 409 too, hence the code check.
     """
     try:
         wf.call("POST", "/activities", body)
         return True
     except urllib.error.HTTPError as exc:
-        if exc.code == 400 and "Duplicate activity" in exc.read().decode(
+        if exc.code == 409 and "DUPLICATE_ACTIVITY" in exc.read().decode(
             errors="replace"
         ):
             return False
