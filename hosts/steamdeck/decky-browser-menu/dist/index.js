@@ -3,13 +3,16 @@
 // Game Mode only shows windows Steam launched, hence hidden non-Steam shortcuts, one per entry and account.
 const EXE = "/bin/sh";
 const FOLDER = "/home/deck/homebrew/plugins/Browser Menu";
+const ours = (name, pad) => `template://browser_menu_${name}_${pad}.vdf`;
 const BROWSER = {
   key: "browser-menu",
   label: "Browser",
   name: "Web Browser",
   launcher: "launch.sh",
-  // D-pad = arrows, A = Enter, B = Back, ☰ = Escape, View = Ctrl+W.
-  layout: "template://controller_neptune_webbrowser.vdf",
+  // Controller mode has its own layout (layouts.py). Steam's: D-pad = arrows, A = Enter, B = Back,
+  // ☰ = Escape, View = Ctrl+W; none for PlayStation pads.
+  layout: (pad) =>
+    padMode() ? ours("browser", pad) : pad === "neptune" ? "template://controller_neptune_webbrowser.vdf" : null,
   icon: ["M2 12h20M12 2c3 3 4 6.5 4 10s-1 7-4 10c-3-3-4-6.5-4-10s1-7 4-10z", "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z"],
 };
 const T3 = {
@@ -17,15 +20,18 @@ const T3 = {
   label: "T3 Code",
   name: "T3 Code",
   launcher: "t3/launch.sh",
-  // T3 reads the controller itself; the right trackpad stays a mouse.
-  layout: "template://controller_neptune_gamepad+mouse.vdf",
+  // T3 reads the controller itself; the right trackpad is a mouse.
+  layout: (pad) => ours("t3", pad),
   icon: ["M8 8l-5 4 5 4M16 8l5 4-5 4M13.5 5l-3 14"],
 };
 // Only for the accounts that turned it on in the plugin's panel: it drives coding agents.
 const t3Key = () => `browser-menu-t3-${App.m_CurrentUser?.strSteamID}`;
 const entries = () => (localStorage.getItem(t3Key()) === "1" ? [BROWSER, T3] : [BROWSER]);
+const padKey = () => `browser-menu-pad-${App.m_CurrentUser?.strSteamID}`;
+const padMode = () => localStorage.getItem(padKey()) === "1";
 // Each Steam account gets its own browser profile, so logins are not shared.
-const options = (entry) => `"${FOLDER}/${entry.launcher}" ${App.m_CurrentUser.strSteamID}`;
+const options = (entry) =>
+  `"${FOLDER}/${entry.launcher}" ${App.m_CurrentUser.strSteamID}${entry === BROWSER && padMode() ? " pad" : ""}`;
 // Steam's ID for "nobody", on the login screen.
 const NO_ACCOUNT = "76561197960265728";
 const signedIn = () => !!App.m_CurrentUser?.strSteamID && App.m_CurrentUser.strSteamID !== NO_ACCOUNT;
@@ -58,9 +64,9 @@ async function ensureShortcut(entry) {
   return app;
 }
 
-// Steam gives an unknown shortcut a shooter layout: select the entry's own on the Deck's controls.
-// Once per account and shortcut, so a layout chosen by hand later is kept.
-const DECK_CONTROLLER = 4;
+// Steam gives an unknown shortcut a shooter layout: select the entry's own on each connected pad.
+// Once per account, shortcut, pad and layout, so one chosen by hand later is kept.
+const PADS = { 4: "neptune", 34: "ps4", 45: "ps5" };
 // Layouts live in Steam Cloud: sync before and upload after, as Steam's own screen does. A change
 // outside that sequence makes Steam ask "cloud or local layout?" at the next launch.
 function syncLayouts() {
@@ -79,20 +85,25 @@ function syncLayouts() {
   });
 }
 async function ensureLayout(entry, app) {
-  const key = `${entry.key}-layout-${App.m_CurrentUser.strSteamID}`;
-  if (localStorage.getItem(key) === String(app.appid)) return;
   const config = (i) =>
     Promise.race([SteamClient.Input.GetConfigForAppAndController(app.appid, i).catch(() => null), sleep(500)]);
   const configs = await Promise.all(Array.from({ length: 16 }, (_, i) => config(i)));
-  const index = configs.findIndex((c) => c?.nControllerType === DECK_CONTROLLER);
-  if (index < 0) return log("built-in controls not found, layout left as is");
+  const todo = configs.flatMap((c, index) => {
+    const pad = PADS[c?.nControllerType];
+    const layout = pad && entry.layout(pad);
+    if (!layout) return [];
+    const key = `${entry.key}-layout-${App.m_CurrentUser.strSteamID}${pad === "neptune" ? "" : `-${pad}`}`;
+    const value = `${app.appid} ${layout}`;
+    return localStorage.getItem(key) === value ? [] : [{ index, layout, key, value }];
+  });
+  if (!todo.length) return;
   if (!(await syncLayouts())) {
     SteamClient.Input.DecrementCloudedControllerConfigsCounter();
     return log("layouts not in sync with Steam Cloud, trying again next time");
   }
-  SteamClient.Input.SetSelectedConfigForApp(app.appid, index, entry.layout, false, 1);
+  for (const t of todo) SteamClient.Input.SetSelectedConfigForApp(app.appid, t.index, t.layout, false, 1);
   SteamClient.Input.UploadChangesForCloudedControllerConfigs();
-  localStorage.setItem(key, String(app.appid));
+  for (const t of todo) localStorage.setItem(t.key, t.value);
 }
 
 let opening = false;
@@ -101,7 +112,8 @@ async function open(entry) {
   opening = true;
   try {
     const app = await ensureShortcut(entry);
-    await ensureLayout(entry, app).catch((e) => log("could not select the layout", e));
+    // Not under a running app: the browser may still be in the other mode.
+    if (!isRunning(app)) await ensureLayout(entry, app).catch((e) => log("could not select the layout", e));
     DFL.Navigation.CloseSideMenus();
     if (isRunning(app)) {
       SteamUIStore.SetRunningApp(app.appid);
@@ -216,18 +228,33 @@ export function patchMenu(root) {
   };
 }
 
-function Panel() {
-  const [t3, setT3] = SP_REACT.useState(entries().includes(T3));
+function Toggle({ storageKey, label, description }) {
+  const [on, setOn] = SP_REACT.useState(localStorage.getItem(storageKey) === "1");
   return SP_REACT.createElement(DFL.ToggleField, {
-    label: "T3 Code in the Steam menu",
-    description: "For this Steam account",
-    checked: t3,
-    onChange: (on) => {
-      localStorage.setItem(t3Key(), on ? "1" : "0");
-      setT3(on);
+    label,
+    description,
+    checked: on,
+    onChange: (value) => {
+      localStorage.setItem(storageKey, value ? "1" : "0");
+      setOn(value);
     },
   });
 }
+
+const Panel = () => [
+  SP_REACT.createElement(Toggle, {
+    key: "pad",
+    storageKey: padKey(),
+    label: "Browser controller mode",
+    description: "Tabs on L1/R1 and smooth scrolling. For this Steam account, from the next start of the browser",
+  }),
+  SP_REACT.createElement(Toggle, {
+    key: "t3",
+    storageKey: t3Key(),
+    label: "T3 Code in the Steam menu",
+    description: "For this Steam account",
+  }),
+];
 
 export default function plugin() {
   const unpatch = patchMenu(DFL.getReactRoot(document.getElementById("root")));

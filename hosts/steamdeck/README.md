@@ -53,10 +53,16 @@ Chromium.
   highlight on the focused link, and the menu the ☰ button (Escape) opens on a site.
 - To use another homepage for one account, put its address in `home-url` in that profile folder.
   The tiles come back when it does not answer.
-- D-pad, A, B and X come from Steam's own web browser layout: arrows, Enter, Back, keyboard; View
-  (Ctrl+W) closes the page. The
-  plugin selects it once per account for the built-in controls; Steam has no such template for
-  PlayStation pads.
+- By default D-pad, A, B and X come from Steam's own web browser layout: arrows, Enter, Back,
+  keyboard; View (Ctrl+W) closes the page. Steam has no such template for PlayStation pads.
+- **Controller mode** (plugin panel, off by default, per account, from the browser's next start) uses
+  a normal full screen window, so it has tabs: L1/R1 change tab, Y opens the focused link in a new
+  one, holding View closes it, and the left stick scrolls smoothly (`brave/pad.js`). Every other
+  control still sends plain keys, so nothing fires twice. Sites that want a whole gamepad (cloud
+  gaming) need another layout, chosen in Steam's controller settings.
+- `layouts.py` writes our controller layouts into Steam's template folder each time the plugin loads
+  (`main.py`), for the Deck and PS4/PS5 pads. The plugin selects a layout once per account, pad and
+  mode, so one chosen by hand is kept.
 
 **T3 Code** is a second entry, off until turned on in the plugin's Quick Access panel, per Steam
 account, since it drives coding agents. It opens
@@ -67,7 +73,8 @@ Code, as a web app in its own Brave profile (`<Steam ID>-t3`):
   is no auto-update: when our T3 servers move to a new version, read the new diff, move the commit,
   rebuild. The build lives in `~/.local/share/t3-handheld` on the Deck, not in this repo.
 - `t3/serve.py` serves it on `localhost:3790` while the app is open. Brave needs `/run/udev` to see
-  the controller, and the entry uses Steam's "Gamepad with Mouse Trackpad" layout.
+  the controller. The layout is ours: in Steam's "Gamepad with Mouse Trackpad" a trackpad click
+  presses the right stick, which T3 answers with "Compact text needs a 1080p screen".
 - Sign-in through T3 Connect does not work on this address. Pair each server instead: on it, run
   `t3 auth pairing create --label "Steam Deck"`, then on the Deck open
   `http://localhost:3790/pair?host=<server's tailnet address>#token=<code>`.

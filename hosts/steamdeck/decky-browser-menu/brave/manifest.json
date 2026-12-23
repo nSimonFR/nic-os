@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Deck Browser",
-  "version": "1.0",
+  "version": "1.1",
   "content_scripts": [
     {
       "matches": [
@@ -11,12 +11,24 @@
         "focus.css"
       ],
       "js": [
-        "home-url.js", "panel.js"
+        "settings.js",
+        "panel.js"
       ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "settings.js",
+        "pad.js"
+      ],
+      "all_frames": true,
       "run_at": "document_start"
     }
   ],
   "background": {
-    "service_worker": "bg.js"
+    "service_worker": "tabs.js"
   }
 }
