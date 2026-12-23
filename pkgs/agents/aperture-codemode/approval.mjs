@@ -22,9 +22,13 @@ export function question(tool, input) {
   return `Allow ${tool}?\n\n${all.slice(0, MAX_SHOWN)}${cut}`;
 }
 
-/** Whether this request's client can show a form. An empty `elicitation` means forms. */
-export function canAsk(ctx) {
-  const elicitation = ctx.mcpReq.envelope?.[CLIENT_CAPABILITIES_META_KEY]?.elicitation;
+/**
+ * Whether this request's client can show a form. An empty `elicitation` means forms.
+ * `connected`: what a 2025 client declared at `initialize`, for a connection that can carry the
+ * question back to it (stdio). The SDK then asks it with a plain `elicitation/create`.
+ */
+export function canAsk(ctx, connected) {
+  const elicitation = (ctx.mcpReq.envelope?.[CLIENT_CAPABILITIES_META_KEY] ?? connected)?.elicitation;
   return Boolean(elicitation && (elicitation.form || Object.keys(elicitation).length === 0));
 }
 

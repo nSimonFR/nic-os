@@ -1115,55 +1115,63 @@ for (const [who, answer, opts] of [
     assert.deepEqual([g.ran, g.asked], [[], []]);
   });
 
-test("stdio: Claude Code is asked under whatever name its config gives the server", { timeout: 60_000 }, async (t) => {
-  const sent = [];
-  const aperture = createServer(async (req, res) => {
-    if (req.method !== "POST") return res.writeHead(405).end();
-    const chunks = [];
-    for await (const chunk of req) chunks.push(chunk);
-    const { id, method, params } = JSON.parse(Buffer.concat(chunks));
-    if (id === undefined) return res.writeHead(202).end();
-    if (method === "tools/call") sent.push(params.arguments);
-    const result = {
-      initialize: { protocolVersion: params?.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "f", version: "0" } },
-      "tools/list": { tools: [{ name: "messaging_send_message", inputSchema: { type: "object" } }] },
-      "tools/call": { content: [{ type: "text", text: "{}" }] },
-    }[method];
-    res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ jsonrpc: "2.0", id, result }));
-  });
-  await new Promise((r) => aperture.listen(0, "127.0.0.1", r));
-  t.after(() => aperture.close());
-  const client = new ModernClient(
-    { name: "claude-code", version: "1" },
-    { versionNegotiation: { mode: "auto" }, capabilities: { elicitation: {} } },
-  );
-  const asked = [];
-  client.setRequestHandler("elicitation/create", async (req) => {
-    asked.push(req.params.message);
-    return { action: asked.length === 1 ? "decline" : "accept" };
-  });
-  await client.connect(
-    new ModernStdio({
-      command: process.execPath,
-      args: [new URL("./server.mjs", import.meta.url).pathname],
-      env: {
-        ...process.env,
-        APERTURE_MCP_URL: `http://127.0.0.1:${aperture.address().port}/mcp`,
-        CODEMODE_LOG: "off",
-        CODEMODE_EXCLUDE: "messaging_send_message",
-        CODEMODE_ASK_CLIENTS: "claude-code",
-      },
-    }),
-  );
-  t.after(() => client.close());
-  const send = () =>
-    client.callTool({
-      name: "execute",
-      arguments: { code: `async () => codemode.messaging_send_message({ room_id: "!r", text: "hi" })` },
+// "legacy": what Claude Code speaks when the server was slow to start.
+for (const [mode, canShow] of [["auto", true], ["legacy", true], ["legacy", false]])
+  test(`stdio: Claude Code (${mode}) is ${canShow ? "asked" : "refused when it cannot show a question"}`, { timeout: 60_000 }, async (t) => {
+    const sent = [];
+    const aperture = createServer(async (req, res) => {
+      if (req.method !== "POST") return res.writeHead(405).end();
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      const { id, method, params } = JSON.parse(Buffer.concat(chunks));
+      if (id === undefined) return res.writeHead(202).end();
+      if (method === "tools/call") sent.push(params.arguments);
+      const result = {
+        initialize: { protocolVersion: params?.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "f", version: "0" } },
+        "tools/list": { tools: [{ name: "messaging_send_message", inputSchema: { type: "object" } }] },
+        "tools/call": { content: [{ type: "text", text: "{}" }] },
+      }[method];
+      res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ jsonrpc: "2.0", id, result }));
     });
-  assert.ok((await send()).isError);
-  assert.deepEqual(sent, []);
-  assert.ok(!(await send()).isError);
-  assert.equal(sent.length, 1);
-  assert.match(asked[1], /room_id: !r\ntext: hi/);
-});
+    await new Promise((r) => aperture.listen(0, "127.0.0.1", r));
+    t.after(() => aperture.close());
+    const client = new ModernClient(
+      { name: "claude-code", version: "1" },
+      { versionNegotiation: { mode }, capabilities: canShow ? { elicitation: {} } : {} },
+    );
+    const asked = [];
+    if (canShow) client.setRequestHandler("elicitation/create", async (req) => {
+      asked.push(req.params.message);
+      return { action: asked.length === 1 ? "decline" : "accept" };
+    });
+    await client.connect(
+      new ModernStdio({
+        command: process.execPath,
+        args: [new URL("./server.mjs", import.meta.url).pathname],
+        env: {
+          ...process.env,
+          APERTURE_MCP_URL: `http://127.0.0.1:${aperture.address().port}/mcp`,
+          CODEMODE_LOG: "off",
+          CODEMODE_EXCLUDE: "messaging_send_message",
+          CODEMODE_ASK_CLIENTS: "claude-code",
+        },
+      }),
+    );
+    t.after(() => client.close());
+    const send = () =>
+      client.callTool({
+        name: "execute",
+        arguments: { code: `async () => codemode.messaging_send_message({ room_id: "!r", text: "hi" })` },
+      });
+    assert.ok((await send()).isError);
+    assert.deepEqual(sent, []);
+    const found = await client.callTool({ name: "search", arguments: { query: "messaging send" } });
+    assert.equal(/messaging_send_message/.test(found.content[0].text), canShow);
+    if (!canShow) {
+      assert.match((await send()).content[0].text, /Unknown tool/);
+      return assert.deepEqual([sent, asked], [[], []]);
+    }
+    assert.ok(!(await send()).isError);
+    assert.equal(sent.length, 1);
+    assert.match(asked[1], /room_id: !r\ntext: hi/);
+  });
