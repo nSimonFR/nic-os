@@ -573,7 +573,7 @@ export async function buildServer(
   log = () => {},
   client = "unknown",
   listWaitMs = Infinity,
-  { approvals = null, askClients = null } = {},
+  { approvals = null, askClients = null, stdio = false } = {},
 ) {
   let known = "";
   try {
@@ -606,7 +606,10 @@ export async function buildServer(
       : (ctx.mcpReq.envelope?.[CLIENT_INFO_META_KEY]?.name ?? server.server.getClientVersion()?.name ?? client);
   // Whether this caller's guarded calls ask Nico. With `askClients`, only for those apps and only
   // when they can show the question; the others never see the excluded tools.
-  const asks = (ctx) => Boolean(approvals && (!askClients || (askClients.has(clientName(ctx)) && canAsk(ctx))));
+  const asks = (ctx) => Boolean(approvals && (!askClients || (askClients.has(clientName(ctx)) && able(ctx))));
+  // Claude Code falls back to the 2025 protocol when we are slow to start, and remembers it: on
+  // stdio, that one can ask too. Over HTTP a 2025 client has no channel for it.
+  const able = (ctx) => canAsk(ctx, stdio ? server.server.getClientCapabilities() : undefined);
   server.registerTool(
     "search",
     {
@@ -654,7 +657,7 @@ export async function buildServer(
       try {
         const run =
           approvals.resume(ctx, code) ??
-          approvals.start(code, (run) => sandboxed(code, clientName(ctx), { run, able: canAsk(ctx) }));
+          approvals.start(code, (run) => sandboxed(code, clientName(ctx), { run, able: able(ctx) }));
         const ask = await run.next();
         return ask ? approvals.request(ask) : executed(run.out);
       } catch (e) {
@@ -996,7 +999,7 @@ if (import.meta.main && process.env.CODEMODE_SERVE === "direct") {
     // under PID 1 with the open upstream connection keeping the loop alive.
     process.stdin.on("end", () => process.exit(0));
     process.stdin.on("close", () => process.exit(0));
-    serveStdio(() => buildServer(upstream, log, "unknown", Infinity, { approvals, askClients }), {
+    serveStdio(() => buildServer(upstream, log, "unknown", Infinity, { approvals, askClients, stdio: true }), {
       onerror: (e) => console.error(`aperture-codemode: ${e.message}`),
     });
   }
