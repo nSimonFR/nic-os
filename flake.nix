@@ -26,6 +26,10 @@
     # shared pin moved backwards). Only ever move this to an equal or newer HA.
     nixpkgs-hass.url = "github:NixOS/nixpkgs/2a055e341094dd530509bf54f0f8d3f48c815ffe";
 
+    # RomM only: its module gained the scan worker on 2026-12-13, after the shared
+    # pin, and bumping that one would also move Immich on the rpi5 and beast.
+    nixpkgs-romm.url = "github:NixOS/nixpkgs/1e69be93f90631933f1b6cb823bc985c152d2575";
+
     darwin = {
       url = "github:lnl7/nix-darwin/nix-darwin-26.11";
       inputs.nixpkgs.follows = "nixpkgs";

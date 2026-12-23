@@ -150,15 +150,6 @@
       file = ./secrets/ryot-pg-password.age;
       owner = "postgres"; # ryot-pg-setup runs as postgres and reads this
     };
-    romm-pg-password = {
-      file = ./secrets/romm-pg-password.age;
-      owner = "postgres"; # romm-pg-setup runs as postgres and reads this
-    };
-    romm-auth-secret = {
-      file = ./secrets/romm-auth-secret.age;
-      owner = "root"; # session signing key, read by romm.service ExecStartPre
-      mode = "0400";
-    };
     freereps-pg-password = {
       file = ./secrets/freereps-pg-password.age;
       owner = "postgres"; # freereps-pg-setup runs as postgres and reads this
