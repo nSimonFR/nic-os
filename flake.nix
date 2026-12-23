@@ -67,7 +67,7 @@
     # against its lock, and our nixpkgs-unstable broke it twice (a missing
     # nodejs_*, then patchelf reverted to 0.15.2 under its 0.19 patch, #1471).
     # Its paths come from cache.nixos.org; Renovate bumps the tag.
-    hermes-agent.url = "github:NousResearch/hermes-agent/v0.23.6";
+    hermes-agent.url = "github:NousResearch/hermes-agent/v1.0.8";
 
     mac-app-util.url = "github:hraban/mac-app-util";
 
