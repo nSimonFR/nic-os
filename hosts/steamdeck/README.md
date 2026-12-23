@@ -70,8 +70,8 @@ Apple `12 19` manufacturer payload at the address the unit logs.
 ## Per-account saves
 
 Single-player emulated games (list in `per-user-saves.nix`) keep one save per Steam
-account; party games (Mario Kart Wii, Mario Party 6, Melee, Wii Sports, NSMB Wii) stay
-shared. Saves live in `~/Emulation/saves/by-user/<AccountName>/`.
+account; party games (Mario Kart Wii and Double Dash, Mario Party 6, Melee, Wii Sports, NSMB Wii,
+Mario sports games, Monkey Ball 2) stay shared. Saves live in `~/Emulation/saves/by-user/<AccountName>/`.
 `~/.local/state/nic-per-user-saves/active` links to the logged-in account's folder, and the emulators reach the saves through it:
 
 - RetroArch: per-game override `config/<core>/<rom>.cfg` sets the save and state dirs;
