@@ -2,6 +2,7 @@
   lib,
   pkgs,
   username,
+  inputs,
   unstablePkgs,
   ...
 }:
@@ -40,6 +41,11 @@
     # T3 Code desktop with the Issues page; replaces the manually installed nightly.
     packages = [
       pkgs.t3code-desktop
+      pkgs.fd
+      pkgs.bat
+      pkgs.delta # git's pager, set below
+      # `, tool` runs any nixpkgs tool once, from a prebuilt index.
+      inputs.nix-index-database.packages.${pkgs.stdenv.hostPlatform.system}.comma-with-db
       pkgs.cinny-desktop # Matrix client for the rpi5 homeserver (:4040)
       pkgs.findmy # my Find My tags (Steam Deck, beast, rpi5)
       (pkgs.callPackage ../../pkgs/cli/beast-wake { lanHost = "rpi5"; }) # WOL hops through the rpi5
@@ -74,6 +80,16 @@
     max-cache-ttl 604800
   '';
 
+  # Included by home/dotfiles/git/gitconfig.
+  xdg.configFile."git/config-host".text = ''
+    [core]
+      pager = delta
+    [interactive]
+      diffFilter = delta --color-only
+    [delta]
+      navigate = true
+  '';
+
   # Stable path for the Dock's Nextcloud stack: the client's CloudStorage folder name
   # carries the server and account name.
   home.activation.nextcloudLink = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
@@ -82,6 +98,9 @@
       break
     done
   '';
+
+  # AirPlay Receiver off: it listens on *:5000 and *:7000. "Reciever" is Apple's spelling.
+  targets.darwin.currentHostDefaults."com.apple.controlcenter".AirplayRecieverEnabled = false;
 
   # Caps Lock → Escape on the built-in keyboard (vendor-product 0-0), stored the way
   # System Settings → Keyboard → Modifier Keys does: macOS reapplies it at login and wake.
