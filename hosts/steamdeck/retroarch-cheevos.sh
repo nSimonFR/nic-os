@@ -2,7 +2,7 @@
 # RetroArch quits a game it cannot log into RetroAchievements for ("Login required"),
 # so offline launches die after ~17 s. Achievements stay on only for CHEEVOS_ACCOUNTS
 # (set by retroarch-cheevos in per-user-saves.nix) and only while the site answers.
-main="$HOME/.var/app/org.libretro.RetroArch/config/retroarch/retroarch.cfg"
+main="$HOME/.var/app/net.retrodeck.retrodeck/config/retroarch/retroarch.cfg"
 active="${XDG_STATE_HOME:-$HOME/.local/state}/nic-per-user-saves/active"
 
 # RetroArch rewrites retroarch.cfg on exit, which would undo the change.

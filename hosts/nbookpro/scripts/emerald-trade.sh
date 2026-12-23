@@ -7,8 +7,8 @@ set -euo pipefail
 deck=${EMERALD_DECK:-steamdeck}
 account=${EMERALD_ACCOUNT:-wycer} # Deck Steam account whose save is played here
 game="Pokemon - Emerald"
-remote_save="Emulation/saves/by-user/$account/retroarch/saves/$game.srm"
-remote_rom="Emulation/roms/gba/$game.gba"
+remote_save="retrodeck/saves/by-user/$account/retroarch/saves/$game.srm"
+remote_rom="retrodeck/roms/gba/$game.gba"
 rom_md5=605b89b67018abcea91e693a4dd25be3
 # scp (SFTP) takes remote paths verbatim: no quotes inside them.
 
@@ -32,7 +32,7 @@ push() {
   fi
   # The Deck must not be running this account's game: RetroArch would write its copy back.
   # shellcheck disable=SC2016,SC2029
-  if ssh "$deck" "pgrep -x retroarch >/dev/null && [ \"\$(readlink ~/.local/state/nic-per-user-saves/active)\" = \"\$HOME/Emulation/saves/by-user/$account\" ]"; then
+  if ssh "$deck" "pgrep -x retroarch >/dev/null && [ \"\$(readlink ~/.local/state/nic-per-user-saves/active)\" = \"\$HOME/retrodeck/saves/by-user/$account\" ]"; then
     echo "RetroArch is running on the Deck with $account's saves: quit it, then run: emerald-trade push" >&2
     exit 1
   fi
