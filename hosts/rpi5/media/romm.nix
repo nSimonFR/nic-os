@@ -25,6 +25,7 @@ let
   redisPort = 6381; # 6379 is redis-shared
 
   envFile = "/run/romm-env/env";
+  syncDir = "/var/lib/romm-sync";
   sso = config.nic.sso.clients.romm;
   publicUrl = config.nic.services.romm.public.publicUrl;
 
@@ -56,6 +57,26 @@ let
         echo "IGDB_CLIENT_ID=$(ryot VIDEO_GAMES_TWITCH_CLIENT_ID)"
         echo "IGDB_CLIENT_SECRET=$(ryot VIDEO_GAMES_TWITCH_CLIENT_SECRET)"
       } > ${envFile}
+    '';
+  };
+
+  # Which ROMs each player machine wants: one RomM collection per machine, named
+  # after it (any case, any owner). Kept as a file, so the machines that poll it
+  # never wake RomM.
+  writeManifest = pkgs.writeShellApplication {
+    name = "romm-manifest";
+    runtimeInputs = [
+      config.services.postgresql.package
+      pkgs.coreutils
+    ];
+    text = ''
+      tmp=$(mktemp ${syncDir}/.manifest.XXXXXX)
+      trap 'rm -f "$tmp"' EXIT
+      psql -X -At -v ON_ERROR_STOP=1 -d romm -f ${./romm-manifest.sql} > "$tmp"
+      # Same content, same mtime: nginx then answers 304 to the pollers.
+      cmp -s "$tmp" ${syncDir}/manifest.json && exit 0
+      chmod 0640 "$tmp"
+      mv "$tmp" ${syncDir}/manifest.json
     '';
   };
 
@@ -127,6 +148,10 @@ in
       "/api" = wakingProxy;
       "/openapi.json" = wakingProxy;
       "~ ^/(ws|netplay)" = wakingProxy;
+      # For nic-rom-sync on the player machines, without a login: the port is
+      # tailnet-only, and it only reads.
+      "= /sync/manifest.json".alias = "${syncDir}/manifest.json";
+      "/sync/roms/".alias = "/var/lib/romm/library/roms/";
     };
   };
 
@@ -177,6 +202,19 @@ in
       };
     };
 
+    romm-manifest = {
+      description = "RomM: list the ROMs each player machine wants";
+      after = [ "romm.service" ];
+      serviceConfig = {
+        Type = "oneshot";
+        User = "romm";
+        Group = "romm";
+        StateDirectory = "romm-sync";
+        StateDirectoryMode = "0750";
+        ExecStart = lib.getExe writeManifest;
+      };
+    };
+
     # Cloud streaming needs a GPU host.
     romm-streaming-worker.enable = false;
 
@@ -189,6 +227,18 @@ in
     requires = lib.mkForce [ ];
     serviceConfig.Slice = "romm.slice";
   });
+
+  # Collections only change while RomM is awake, so the list is only refreshed then.
+  systemd.timers.romm-manifest = {
+    wantedBy = [ "romm.service" ];
+    partOf = [ "romm.service" ];
+    after = [ "romm.service" ];
+    timerConfig = {
+      OnActiveSec = "10s";
+      OnUnitActiveSec = "30s";
+      AccuracySec = "5s";
+    };
+  };
 
   services.socketActivate.romm = {
     enable = true;

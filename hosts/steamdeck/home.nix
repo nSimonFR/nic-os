@@ -13,7 +13,7 @@
     ./ge-proton-update.nix
     ./kdeconnect.nix
     ./per-user-saves.nix
-    ./rom-tiles.nix
+    ./rom-sync.nix
     ./save-history.nix
     ./wifivault.nix
   ];

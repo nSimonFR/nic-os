@@ -135,10 +135,19 @@ RetroDECK's own multi-user mode is not used: it never runs when a game is starte
 
 ### Adding a game
 
-Put the ROM in `~/retrodeck/roms/<system>/`, then, for each Steam account while it is logged in, run
-`nic-rom-tiles` (lists the ROMs without a tile) and `nic-rom-tiles add [part of the title]`. Steam
-keeps running. Artwork: SteamGridDB plugin. A single-player game also goes in the lists of
-`per-user-saves.nix`.
+In RomM (https://rpi5.gate-mintaka.ts.net:3720), add the game to the collection named **Deck**. Within
+about 3 minutes of the Deck being awake with no game running, `nic-rom-sync` (`rom-sync.py`)
+downloads it and creates its Steam tile, with RomM's name and cover, while Steam keeps running. The
+other Steam account gets the tile at its next login. A ROM that RomM does not know yet goes in
+`/var/lib/romm/library/roms/<system>/` on rpi5 (or RomM's upload button), then scan.
+
+Removing it from the collection deletes the tile and the Deck's copy, never the save. The copy stays
+if RomM no longer has the same file: the library is not backed up. Deleting the whole collection
+removes nothing. ROMs put in `~/retrodeck/roms` by hand are left alone.
+
+`journalctl --user -u nic-rom-sync` shows what it did; `nic-rom-sync --force` runs a full pass. Only
+single-file ROMs are synced, and never over a phone's hotspot. A single-player game also goes in the lists of `per-user-saves.nix`,
+or both accounts share its save.
 
 ## Per-account saves
 
