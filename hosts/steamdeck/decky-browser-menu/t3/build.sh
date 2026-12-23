@@ -13,8 +13,11 @@ git fetch -q --depth 1 https://github.com/ItsLimitlezz/t3code-Game.git "$commit"
 git checkout -qf "$commit"
 PATH=$(nix build --no-link --print-out-paths nixpkgs#nodejs_26 | tail -1)/bin:$(nix build --no-link --print-out-paths nixpkgs#pnpm | tail -1)/bin:$PATH
 # Its clock shows UTC: the minute it formats carries no zone.
-sed -i 's/formatShortTimestamp(now, timestampFormat)/formatShortTimestamp(`${now}Z`, timestampFormat)/' apps/web/src/handheld/HandheldShell.tsx
-grep -q '`${now}Z`' apps/web/src/handheld/HandheldShell.tsx
+# shellcheck disable=SC2016 # JavaScript, not shell variables
+{
+  sed -i 's/formatShortTimestamp(now, timestampFormat)/formatShortTimestamp(`${now}Z`, timestampFormat)/' apps/web/src/handheld/HandheldShell.tsx
+  grep -q '`${now}Z`' apps/web/src/handheld/HandheldShell.tsx
+}
 # Brave hides the screen size it recognises a Deck by, so its hints said LB/RB, not L1/R1.
 sed -i 's/^const SHOULDER_LABELS = isSteamDeck$/const SHOULDER_LABELS = \/Linux\/.test(navigator.userAgent)/' apps/web/src/handheld/PadGlyph.tsx
 grep -q '^const SHOULDER_LABELS = /Linux/' apps/web/src/handheld/PadGlyph.tsx
