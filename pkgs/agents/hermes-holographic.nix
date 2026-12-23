@@ -6,12 +6,12 @@
 # latest. Re-read that file when Renovate bumps hermes-agent.
 { fetchFromGitHub }:
 let
-  version = "0.33.4";
+  version = "0.54.4";
 in
 fetchFromGitHub {
   name = "hermes-holographic-${version}-source";
   owner = "itpartypattaya";
   repo = "hermes-plugin-holographic";
-  rev = "20ec58ee3e9bb69521650e901327759fe82614bc";
-  hash = "sha256-qRM1bekpyGJ2aAvOWnSghzwOqMT/doUprdChUXRMbP0=";
+  rev = "5afe9278670d5d5419cafdd8cc2a241500e56767";
+  hash = "sha256-eDZcZKGiNyN/8MnQ6TjwQYP3E1U0XsXR0650dG/8COs=";
 }
