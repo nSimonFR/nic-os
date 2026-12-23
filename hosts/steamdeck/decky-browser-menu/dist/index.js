@@ -8,7 +8,7 @@ const BROWSER = {
   label: "Browser",
   name: "Web Browser",
   launcher: "launch.sh",
-  // D-pad = arrows, A = Enter, B = Back, View = Escape.
+  // D-pad = arrows, A = Enter, B = Back, ☰ = Escape, View = Ctrl+W.
   layout: "template://controller_neptune_webbrowser.vdf",
   icon: ["M2 12h20M12 2c3 3 4 6.5 4 10s-1 7-4 10c-3-3-4-6.5-4-10s1-7 4-10z", "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z"],
 };

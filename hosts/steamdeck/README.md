@@ -50,13 +50,13 @@ Chromium.
   (`~/.var/app/com.brave.Browser/deck-browser/<Steam ID>`) and copies `brave/` next to it on every
   start. `brave-*.json` seed a new profile only.
 - `brave/` is an unpacked extension: the homepage (`start.html`, edit the tiles there), the
-  highlight on the focused link, and the menu the View button (Escape) opens on a site.
+  highlight on the focused link, and the menu the ☰ button (Escape) opens on a site.
 - To use another homepage for one account, put its address in `home-url` in that profile folder.
   The tiles come back when it does not answer.
-- D-pad, A, B and X come from Steam's own web browser layout: arrows, Enter, Back, keyboard. The
+- D-pad, A, B and X come from Steam's own web browser layout: arrows, Enter, Back, keyboard; View
+  (Ctrl+W) closes the page. The
   plugin selects it once per account for the built-in controls; Steam has no such template for
   PlayStation pads.
-- `launch-firefox.sh` and `firefox/` are the earlier Firefox version, kept as a fallback.
 
 **T3 Code** is a second entry, off until turned on in the plugin's Quick Access panel, per Steam
 account, since it drives coding agents. It opens

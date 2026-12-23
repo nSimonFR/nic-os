@@ -1,4 +1,4 @@
-// The View button sends Escape (Steam's web browser layout): open or close the menu.
+// The ☰ button sends Escape (Steam's web browser layout): open or close the menu.
 let panel, first, before;
 function build() {
   panel = document.createElement("div"); panel.id = "deck-panel";
