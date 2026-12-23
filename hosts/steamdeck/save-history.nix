@@ -1,4 +1,4 @@
-# Game save history: a local restic snapshot of ~/Emulation/saves (links followed) every
+# Game save history: a local restic snapshot of ~/retrodeck/saves (links followed) every
 # minute (skipped when nothing changed), so a save overwritten by an older copy is a
 # restore away; every hour, `restic copy` sends the snapshots Storj does not have yet.
 # README: "Save history".
@@ -7,10 +7,9 @@ let
   home = config.home.homeDirectory;
   restic = "${pkgs.restic}/bin/restic";
   localRepo = "${home}/.local/share/save-history";
-  saves = "${home}/Emulation/saves";
-  # restic stores a symlink as a link, and EmuDeck links the emulator folders (Dolphin,
-  # RetroArch outside by-user...) into ~/Emulation/saves: snapshot a copy with the links
-  # followed instead. rsync keeps mtimes, so unchanged files stay unchanged for restic.
+  saves = "${home}/retrodeck/saves";
+  # restic stores a symlink as a link, and per-user-saves links each split Wii game's
+  # folder to the active account's: snapshot a copy with the links followed instead. rsync keeps mtimes, so unchanged files stay unchanged for restic.
   # Created by systemd (StateDirectory) before it enters it as WorkingDirectory.
   stage = "${config.xdg.stateHome}/save-history-stage";
   # Fixed password for both repositories: the local one never leaves the Deck, and Storj
@@ -38,8 +37,7 @@ in
       # Relative to WorkingDirectory: an absolute path also records its parents
       # (/home/deck changes all the time), so --skip-if-unchanged would never skip.
       paths = [ "." ];
-      # Links to emulators that are not installed point nowhere: rsync -L would fail on
-      # them, so they are excluded by name.
+      # rsync -L fails on links that point nowhere: excluded by name.
       backupPrepareCommand = ''
         set -eu
         dangling=$(${pkgs.coreutils}/bin/mktemp)
@@ -85,7 +83,12 @@ in
       ];
       # First run only: same chunker as the local repository, so copies deduplicate.
       # "-": fails harmlessly once the repository exists.
-      ExecStartPre = "-${restic} init --copy-chunker-params";
+      ExecStartPre = [
+        "-${restic} init --copy-chunker-params"
+        # A run cut short (Deck switched off) leaves a lock that fails every later copy: it
+        # stopped the uploads for 31 h. unlock only removes locks whose process is gone.
+        "-${restic} unlock"
+      ];
       ExecStart = [
         "${restic} copy"
         # --max-unused unlimited: prune deletes only wholly unused packs and downloads

@@ -113,14 +113,42 @@ unknown accessory travelling with them.
 Check: `systemctl status nic-findmy-advertise`; from another BLE host, scan for an
 Apple `12 19` manufacturer payload at the address the unit logs.
 
+## Emulation
+
+RetroDECK (one Flatpak, `net.retrodeck.retrodeck`) runs every emulated game. ROMs, saves, states,
+BIOS and cheats live in `~/retrodeck`; emulator settings in `~/.var/app/net.retrodeck.retrodeck`,
+written by the emulators themselves, so they are not in Nix. A Steam tile runs
+`/usr/bin/flatpak run net.retrodeck.retrodeck "<rom>"`.
+
+`flatpak.nix` pins its version: the first start after an update stops on a backup question and a
+changelog, which should not happen to someone starting a game. After moving the pin, start RetroDECK
+once in Desktop Mode and answer them.
+
+Settings that are ours, to set again on a fresh install:
+
+- RetroArch: A/B and X/Y swapped in `config/remaps/<core>/<core>.rmp`; View is the hotkey (View + R2
+  fast-forwards at 4x on mGBA); RetroAchievements login.
+- Dolphin: `EnableCheats = True`, 16:9 and skip-intro codes in `GameSettings/<ID>.ini`, and an empty
+  `LanguageCode` (RetroDECK ships no translations: any value stops the game on an error box).
+
+RetroDECK's own multi-user mode is not used: it never runs when a game is started from a tile.
+
+### Adding a game
+
+Put the ROM in `~/retrodeck/roms/<system>/`, then, for each Steam account while it is logged in, run
+`nic-rom-tiles` (lists the ROMs without a tile) and `nic-rom-tiles add [part of the title]`. Steam
+keeps running. Artwork: SteamGridDB plugin. A single-player game also goes in the lists of
+`per-user-saves.nix`.
+
 ## Per-account saves
 
 Single-player emulated games (list in `per-user-saves.nix`) keep one save per Steam
 account; party games (Mario Kart Wii and Double Dash, Mario Party 6, Melee, Wii Sports, NSMB Wii,
-Mario sports games, Monkey Ball 2) stay shared. Saves live in `~/Emulation/saves/by-user/<AccountName>/`.
+Mario sports games, Monkey Ball 2) stay shared. Saves live in `~/retrodeck/saves/by-user/<AccountName>/`.
 `~/.local/state/nic-per-user-saves/active` links to the logged-in account's folder, and the emulators reach the saves through it:
 
-- RetroArch: per-game override `config/<core>/<rom>.cfg` sets the save and state dirs;
+- RetroArch: per-game override `config/<core>/<rom>.cfg` sets the save and state dirs (and turns off
+  RetroDECK's sorting by ROM folder);
 - Dolphin GameCube: per-game `GameSettings/<ID>.ini` sets `GCIFolderAPathOverride`;
 - Dolphin Wii: `Wii/title/00010000/<hex ID>/data` is a link.
 
@@ -144,7 +172,7 @@ account switch; it skips while RetroArch runs (the cfg is rewritten on exit).
 
 ## Save history
 
-Home Manager's `services.restic` (`save-history.nix`) snapshots `~/Emulation/saves` every
+Home Manager's `services.restic` (`save-history.nix`) snapshots `~/retrodeck/saves` every
 minute into a local repository, `~/.local/share/save-history`, skipping runs where nothing
 changed; a daily job prunes it: snapshots are kept for 2 days, then hourly for 3 days, daily for a month and
 weekly for 6 months. Every hour (catching up after sleep, retrying every 10 min while
@@ -154,13 +182,12 @@ snapshots Storj does not have yet are sent, then it forgets with the same policy
 `backend` in `~/.config/rclone/rclone.conf`, a Storj grant for the `deck-saves` bucket
 only, copied by hand from the former Decky Cloud Save plugin (a secret, so not in Nix;
 on a new Deck, create a grant in Storj's console). Offline, the local history keeps
-working and Storj catches up later. EmuDeck links emulator folders (Dolphin, RetroArch
-outside `by-user`...) into `~/Emulation/saves`, and restic would store only the links: each
+working and Storj catches up later. Split Wii games are links to the
+active account's folder, and restic would store only the links: each
 run first copies the tree with links followed (`rsync -aL`) into
 `~/.local/state/save-history-stage` and snapshots that copy. Restore paths are unchanged.
 
-A second RetroArch on the same game (a second press on Play during the EmuDeck launcher's
-~11 s blank start) writes its older save over the first one's when it closes last. To
+Two emulators open on the same game overwrite each other: the last one closed wins. To
 bring a save back, quit the game, then:
 
 ```sh
@@ -180,16 +207,18 @@ override `config/gpSP/Pokemon - Emerald.cfg` turns auto states off, and
 `per-user-saves.nix` lists gpSP too, so each Steam account trades with its own save.
 
 On the Deck, the Steam shortcut "Pokemon - Emerald (trade)" runs
-`flatpak run org.libretro.RetroArch -L <cores>/gpsp_libretro.so --host <rom>` and
+RetroDECK's RetroArch on our own gpSP core (`--host`) and
 waits for a player. On nBookPro, `emerald-trade` copies wycer's save from the Deck,
 connects to it, and copies the save back when RetroArch quits (the Deck's copy is kept
 as `.srm.bak-trade-<time>`; `emerald-trade push` retries a failed copy). RetroArch
 (1.22.2) and the gpSP build must match on both sides: update both from the buildbot
-together. The cores are not in Nix: the Deck's came from RetroArch's core updater.
+together. RetroDECK's bundled gpSP is older and lacks wireless fixes, so the Deck keeps
+its own in `~/.var/app/net.retrodeck.retrodeck/config/retroarch/own-cores/` (`cores` there is
+a link into the app). Neither core is in Nix.
 
-## Offline launches
+## Offline launches (EmuDeck only)
 
-EmuDeck's launchers (`tools/launchers/*.sh`, overwritten from its backend repo at every
+RetroDECK starts games without the network. EmuDeck, still installed as a way back, does not: its launchers (`tools/launchers/*.sh`, overwritten from its backend repo at every
 launch) run `git pull` on `~/.config/EmuDeck/backend` twice per start. With the Wi-Fi gone
 but Tailscale's DNS still the default route, each pull stalled ~2 min (a launch took ~4 min,
 the Steam logo stayed up). `emudeck-backend.nix` points that repo's URL at a refused local
@@ -203,6 +232,6 @@ RetroAchievements identifies a game by the MD5 of the ROM RetroArch loads, and R
 hashes it after applying a soft-patch (`.ips` beside the ROM): a hack, patched in place
 or soft-patched, is an unknown game. Run the vanilla dump and put the changes in a cheat
 instead: cheats apply after the hash, achievements count in softcore. Pokémon Emerald
-runs vanilla with `cheats/mGBA/Pokemon - Emerald.cht` (instant text + Union Room fix;
+runs vanilla with `~/retrodeck/cheats/retroarch/mGBA/Pokemon - Emerald.cht` (instant text + Union Room fix;
 source in the private PERSO repo, `notes/emerald-cheats`), applied at launch by
 `apply_cheats_after_load` in its RetroArch per-game override.

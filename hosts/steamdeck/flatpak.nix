@@ -13,7 +13,14 @@
       onCalendar = "weekly";
     };
     packages = [
-      # Emulators EmuDeck installed.
+      # Every emulator in one app (README: "Emulation"). Pinned: the first game start after a
+      # RetroDECK update asks about backups and shows a changelog, so it is updated on
+      # purpose. New commit: flatpak remote-info --log flathub net.retrodeck.retrodeck
+      {
+        appId = "net.retrodeck.retrodeck"; # 0.10.10b
+        commit = "edd2837718838f164bda1bde59ccb94e423f7fce4f349f5f7f585cf5b3b10c51"; # no-renovate: updated by hand, see above
+      }
+      # Emulators EmuDeck installed: kept as a way back until RetroDECK has proven itself.
       "io.github.shiiion.primehack"
       "net.kuribo64.melonDS"
       "org.DolphinEmu.dolphin-emu"

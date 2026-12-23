@@ -1,15 +1,14 @@
 # shellcheck shell=bash disable=SC2154
 # Gives each Steam account its own saves for the games listed in per-user-saves.nix,
 # which sets ACCOUNTS, RETROARCH, GAMECUBE and WII before this file.
-# Saves live in ~/Emulation/saves/by-user/<account>/ (Decky Cloud Save syncs it);
+# Saves live in ~/retrodeck/saves/by-user/<account>/;
 # emulators reach them through $active, a link to the logged-in account's folder.
-by_user="$HOME/Emulation/saves/by-user"
+by_user="$HOME/retrodeck/saves/by-user"
 state="${XDG_STATE_HOME:-$HOME/.local/state}/nic-per-user-saves"
 active="$state/active"
-retroarch_cfg="$HOME/.var/app/org.libretro.RetroArch/config/retroarch/config"
-retroarch_saves="$HOME/Emulation/saves/retroarch"
-dolphin="$HOME/.var/app/org.DolphinEmu.dolphin-emu/data/dolphin-emu"
-decky="$HOME/homebrew/settings/decky-cloud-save"
+app="$HOME/.var/app/net.retrodeck.retrodeck"
+retroarch_cfg="$app/config/retroarch/config"
+dolphin="$app/data/dolphin-emu"
 
 login_files=("$HOME/.local/share/Steam/config/loginusers.vdf" "$HOME/.steam/registry.vdf")
 login_stamp() { stat -c %Y.%y "${login_files[@]}" 2>/dev/null; }
@@ -63,7 +62,7 @@ adopt() {
 
 copy_retroarch() {
   local rom=$1 dest=$2 f
-  for f in "$retroarch_saves/saves/$rom.srm" "$retroarch_saves/states/$rom".state*; do
+  for f in "$HOME"/retrodeck/saves/*/"$rom.srm" "$HOME"/retrodeck/states/*/"$rom".state*; do
     # A stale auto state would roll the copied in-game save back on load.
     case $f in *.state.auto | *.state.auto.png) continue ;; esac
     [ -f "$f" ] || continue
@@ -84,18 +83,6 @@ copy_gci() {
 copy_wii() {
   local src=$1 dest=$2
   if [ -z "$(ls -A "$dest")" ]; then cp -a "$src/." "$dest/"; fi
-}
-
-# Decky Cloud Save runs rclone with --copy-links: it would also sync each Wii link's
-# target under the shared Dolphin path, as whichever account is active, on top of
-# its real copy in by-user/. Excluded in its list and in the filter it generates.
-decky_exclude() {
-  local pattern=$1
-  [ -f "$decky/sync_paths_excludes.txt" ] || return 0
-  grep -qxF "$pattern" "$decky/sync_paths_excludes.txt" && return 0
-  [ -z "$(tail -c1 "$decky/sync_paths_excludes.txt")" ] || echo >>"$decky/sync_paths_excludes.txt"
-  echo "$pattern" >>"$decky/sync_paths_excludes.txt"
-  sed -i "0,/^+ /s|^+ |- $pattern\n+ |" "$decky/sync_paths_filter.txt"
 }
 
 # key = "value" lines (RetroArch .cfg, Dolphin game .ini under [Core]).
@@ -128,6 +115,9 @@ else
     cfg="$retroarch_cfg/$core/$rom.cfg"
     set_key "$cfg" savefile_directory "\"$active/retroarch/saves\"" ""
     set_key "$cfg" savestate_directory "\"$active/retroarch/states\"" ""
+    # RetroDECK sorts saves by ROM folder, which would be appended to those two.
+    set_key "$cfg" sort_savefiles_by_content_enable '"false"' ""
+    set_key "$cfg" sort_savestates_by_content_enable '"false"' ""
   done
 fi
 
@@ -148,6 +138,5 @@ else
     fi
     mkdir -p "$(dirname "$live")"
     ln -sfn "$active/dolphin/wii/$hex" "$live"
-    decky_exclude "**/dolphin/Wii/title/00010000/$hex/data/**"
   done
 fi
