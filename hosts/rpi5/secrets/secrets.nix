@@ -120,16 +120,6 @@ in
     nsimon-ed25519
     rpi5-host
   ];
-  "romm-pg-password.age".publicKeys = [
-    nsimon-age
-    nsimon-ed25519
-    rpi5-host
-  ];
-  "romm-auth-secret.age".publicKeys = [
-    nsimon-age
-    nsimon-ed25519
-    rpi5-host
-  ];
   "steam-connector-env.age".publicKeys = [
     nsimon-age
     nsimon-ed25519

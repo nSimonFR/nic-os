@@ -121,7 +121,7 @@
       ]
     },
     {
-      "description": "Rev-pinned flake inputs (nixpkgs-hass, nixpkgs-ollama, gramps-web-nix, showmycards-src): their digests move several times a day and nixpkgs-hass/ollama always move to the same rev, so 14 digest PRs in 30 days. One PR on Mondays; manual merge as before (nix manager, no automerge).",
+      "description": "Rev-pinned flake inputs (nixpkgs-hass, nixpkgs-ollama, nixpkgs-romm, gramps-web-nix, showmycards-src): their digests move several times a day and nixpkgs-hass/ollama always move to the same rev, so 14 digest PRs in 30 days. One PR on Mondays; manual merge as before (nix manager, no automerge).",
       "matchManagers": [
         "nix"
       ],
