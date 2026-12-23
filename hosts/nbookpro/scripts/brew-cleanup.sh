@@ -15,8 +15,9 @@ if grep -q '^Would uninstall Mac App Store apps:' <<<"$plan"; then
   awk '/^Would uninstall Mac App Store apps:$/{f=1;next} /^(Would|Run) /{f=0} f' <<<"$plan" >&2
   exit 0
 fi
-# Items: every line between a "Would …:" header and the closing "Run …" hint.
-mapfile -t items < <(awk '/^Would .*:$/{f=1;next} /^Run /{f=0} f && NF' <<<"$plan")
+# Items: the lines under each "Would uninstall …:" / "Would untap:" header. The
+# "Would `brew cleanup`:" section only lists old downloads.
+mapfile -t items < <(awk '/^Would (uninstall .*|untap):$/{f=1;next} /^(Would|Run) /{f=0} f && NF' <<<"$plan")
 [ "${#items[@]}" -eq 0 ] && exit 0
 if [ "${#items[@]}" -gt "$2" ]; then
   echo "warning: brew cleanup would remove ${#items[@]} items, skipped: ${items[*]}" >&2
