@@ -163,7 +163,7 @@ test("excluded tools are hidden and refused", async () => {
 
 async function apertureFixture(t) {
   let session;
-  const fixture = { connections: 0, calls: 0, listings: 0, expire: () => { session = undefined; } };
+  const fixture = { connections: 0, calls: 0, ran: 0, listings: 0, refuse: null, expire: () => { session = undefined; } };
   const server = createServer(async (req, res) => {
     if (req.method !== "POST") {
       res.writeHead(405).end();
@@ -193,6 +193,8 @@ async function apertureFixture(t) {
       await fixture.beforeList?.(listedSession);
       reply({ tools: [{ name: `fixture_tool_${listedSession}`, inputSchema: { type: "object" } }] }, listedSession);
     } else if (method === "tools/call") {
+      if (fixture.refuse) return res.writeHead(404).end(fixture.refuse);
+      fixture.ran++;
       reply({ content: [{ type: "text", text: "called" }] });
     }
   });
@@ -216,17 +218,22 @@ test("an expired upstream session gets one shared reconnect during tool discover
   assert.equal(aperture.connections, 2);
 });
 
-test("an expired session invalidates the tool cache without replaying a tool call", async (t) => {
+test("a tool call turned away for an expired session goes again, once, on a new one", async (t) => {
   const aperture = await apertureFixture(t);
   const up = new Upstream(aperture.url);
   assert.deepEqual([...(await up.tools()).keys()], ["fixture_tool_1"]);
   aperture.expire();
-  await assert.rejects(up.call("fixture_tool_1", {}), /session not found/);
-  assert.equal(aperture.connections, 1);
-  assert.equal(aperture.calls, 1);
-  assert.equal(await up.call("fixture_tool_2", {}), "called");
-  assert.equal(aperture.connections, 2);
-  assert.equal(aperture.calls, 2);
+  assert.equal(await up.call("fixture_tool_1", {}), "called");
+  assert.deepEqual([aperture.connections, aperture.calls, aperture.ran], [2, 2, 1]);
+  assert.deepEqual([...(await up.tools()).keys()], ["fixture_tool_2"]);
+
+  // Never a third try, and no second one for any other failure: that call may have run.
+  aperture.refuse = "session not found";
+  await assert.rejects(up.call("fixture_tool_2", {}), /session not found/);
+  assert.deepEqual([aperture.calls, aperture.ran], [4, 1]);
+  aperture.refuse = "upstream gone";
+  await assert.rejects(up.invoke("fixture_tool_2", {}), /upstream gone/);
+  assert.deepEqual([aperture.calls, aperture.ran], [5, 1]);
 });
 
 test("new searches share a fresh listing while a retired listing finishes", { timeout: 5000 }, async (t) => {

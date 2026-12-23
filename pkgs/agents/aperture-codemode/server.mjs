@@ -206,9 +206,16 @@ export class Upstream {
 
   /** Calls an upstream tool by its real name, excluded or not: only server code passes one. */
   async invoke(upstreamName, input, retryCold = true) {
-    const r = await this.withClient((client) =>
-      client.callTool({ name: upstreamName, arguments: input }, undefined, { timeout: 120_000 }),
-    );
+    const send = () =>
+      this.withClient((client) =>
+        client.callTool({ name: upstreamName, arguments: input }, undefined, { timeout: 120_000 }),
+      );
+    // A 404 for the session means the call was turned away unread, so even a write can go again on
+    // a new one. Seen when a deploy reloaded Aperture while a call waited for Nico's approval.
+    const r = await send().catch((e) => {
+      if (sessionExpired(e)) return send();
+      throw e;
+    });
     const text = (r.content ?? [])
       .filter((c) => c.type === "text")
       .map((c) => c.text)
