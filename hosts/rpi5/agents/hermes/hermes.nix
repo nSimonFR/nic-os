@@ -213,6 +213,8 @@ let
       api_key = "unused";
     };
     agent.reasoning_effort = "medium";
+    # v1 dropped the default cap (250); subagents share the ChatGPT plan quota.
+    delegation.max_iterations = 250;
     custom_providers = [
       {
         name = "tiny-llm-gate";
