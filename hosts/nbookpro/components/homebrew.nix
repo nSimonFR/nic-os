@@ -86,7 +86,6 @@ in
       "retroarch-metal" # emerald-trade; same version as the Deck's flatpak for netplay
       "rocket"
       "sikarugir"
-      "slack"
       "steam"
       "spotify"
       "telegram"
@@ -101,6 +100,7 @@ in
 
     masApps = {
       Aware = 1082170746;
+      Slack = 803453959;
       Spark = 6445813049;
       Amphetamine = 937984704;
       TheUnarchiver = 425424353;
