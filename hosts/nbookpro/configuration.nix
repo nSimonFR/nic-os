@@ -6,6 +6,7 @@
   username,
   hostname,
   homepageUrl,
+  tailnetFqdn,
   lib,
   ...
 }:
@@ -220,7 +221,14 @@ in
   # cluster.local -> work K8s CoreDNS, reached through a tailmux subnet route
   environment.etc."resolver/cluster.local".text = "nameserver 192.168.64.10\n";
 
-  system = import ./components/system.nix { inherit pkgs username homepageUrl; };
+  system = import ./components/system.nix {
+    inherit
+      pkgs
+      username
+      homepageUrl
+      tailnetFqdn
+      ;
+  };
   services.yabai = import ./components/yabai.nix { inherit pkgs inputs; };
 
 }

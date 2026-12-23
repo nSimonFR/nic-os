@@ -2,6 +2,7 @@
   pkgs,
   username,
   homepageUrl,
+  tailnetFqdn,
   ...
 }:
 {
@@ -61,6 +62,12 @@
             installation_mode = "force_installed";
             install_url = "file://${
               pkgs.callPackage ../../../pkgs/desktop/homepage-newtab { url = homepageUrl; }
+            }";
+          };
+          "unload-idle-tabs@nic-os" = {
+            installation_mode = "force_installed";
+            install_url = "file://${
+              pkgs.callPackage ../../../pkgs/desktop/unload-idle-tabs { host = tailnetFqdn; }
             }";
           };
           "{66E978CD-981F-47DF-AC42-E3CF417C1467}".installation_mode = "blocked";

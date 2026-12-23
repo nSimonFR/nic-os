@@ -752,7 +752,7 @@
       darwinConfigurations.${macconfig} = darwin.lib.darwinSystem rec {
         system = "aarch64-darwin";
         specialArgs = baseArgs macconfig // {
-          inherit (rpi5Params) homepageUrl;
+          inherit (rpi5Params) homepageUrl tailnetFqdn;
         };
         modules = [
           ./hosts/nbookpro/configuration.nix

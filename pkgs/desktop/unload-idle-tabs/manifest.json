@@ -1,0 +1,9 @@
+{
+  "manifest_version": 2,
+  "name": "Unload idle rpi5 tabs",
+  "version": "1.0",
+  "description": "Unloads background tabs of the Pi's apps, so the apps can go to sleep.",
+  "permissions": ["tabs", "alarms", "*://@HOST@/*"],
+  "background": { "scripts": ["background.js"] },
+  "browser_specific_settings": { "gecko": { "id": "unload-idle-tabs@nic-os" } }
+}
