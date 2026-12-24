@@ -136,6 +136,12 @@
       owner = "root";
       mode = "0400";
     };
+    romm-api-token = {
+      # RomM client API token (user nsimon, roms.read + roms.write), for agents: cheats, ROM uploads.
+      file = ./secrets/romm-api-token.age;
+      owner = "nsimon";
+      mode = "0400";
+    };
     romm-metadata-env = {
       file = ./secrets/romm-metadata-env.age;
       owner = "root"; # SteamGridDB and RetroAchievements keys, read by romm-env.service

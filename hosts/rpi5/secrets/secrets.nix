@@ -105,6 +105,11 @@ in
     nsimon-ed25519
     rpi5-host
   ];
+  "romm-api-token.age".publicKeys = [
+    nsimon-age
+    nsimon-ed25519
+    rpi5-host
+  ];
   "romm-metadata-env.age".publicKeys = [
     nsimon-age
     nsimon-ed25519
