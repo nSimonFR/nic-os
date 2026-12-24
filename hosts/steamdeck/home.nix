@@ -12,7 +12,6 @@
     ./ge-proton-update.nix
     ./kdeconnect.nix
     ./per-user-saves.nix
-    ./save-history.nix
     ./tender.nix
     ./wifivault.nix
   ];

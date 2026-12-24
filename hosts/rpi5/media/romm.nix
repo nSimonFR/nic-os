@@ -2,8 +2,8 @@
 #
 # RomM: the game library (ROMs, covers, per-machine collections), reachable from
 # any browser. The ROMs live here on the SSD and are deliberately NOT backed up
-# (owner's decision, 2026-12-23); saves never pass through RomM, each player
-# machine keeps and backs up its own.
+# (owner's decision, 2026-12-23). The saves uploaded by Tender and the web player are,
+# by romm-backup below.
 #
 # nixpkgs' module, from the nixpkgs-romm pin. nginx serves the pages and the
 # downloads; everything behind /api sleeps when idle (socketActivate), so RomM
@@ -186,6 +186,25 @@ in
       };
     };
 
+    # Every player's saves and the cheats kept next to the games: the only backup of the
+    # Deck's and beast's saves.
+    romm-backup = {
+      description = "RomM saves and cheats backup";
+      startAt = "*-*-* 04:10:00";
+      serviceConfig = {
+        Type = "oneshot";
+        User = "romm";
+      };
+      script = ''
+        set -euo pipefail
+        OUT=/mnt/data/backups/romm
+        cd /var/lib/romm
+        ${pkgs.findutils}/bin/find assets library -type f \( -path 'assets/*' -o -path '*/cheats/*' \) -print0 \
+          | ${pkgs.gnutar}/bin/tar -cf "$OUT/romm-saves-$(${pkgs.coreutils}/bin/date +%F).tar" --null -T -
+        ${pkgs.findutils}/bin/find "$OUT" -name "romm-saves-*.tar" -mtime +7 -delete
+      '';
+    };
+
     # Cloud streaming needs a GPU host.
     romm-streaming-worker.enable = false;
 
@@ -218,7 +237,11 @@ in
   nic.services.romm = {
     # The database holds the collections that say which machine gets which game.
     # The ROMs themselves: no backup, on purpose (see the header).
-    backup = [ "postgres" ];
+    backup = [
+      "postgres"
+      "unit"
+    ];
+    backupUnits = [ "romm-backup.service" ];
     postgresDatabases = [ "romm" ];
     appUnits = [ "romm.service" ] ++ map (w: "${w}.service") workers;
 

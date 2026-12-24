@@ -53,9 +53,10 @@ for dir in "$DUMP_ROOT"/*/; do
     esac
   done < <(find "$dir" -maxdepth 1 -type f -printf '%T@ %p\n' | sort -rn | cut -d' ' -f2-)
   unset prev
+  # Opening a dump with sqlite3 leaves an empty -wal beside it.
   while IFS= read -r empty; do
     problems+=("$empty: empty")
-  done < <(find "$dir" -maxdepth 1 -type f -empty -mmin -$((MAX_AGE_H * 60)))
+  done < <(find "$dir" -maxdepth 1 -type f -empty ! -name '*-wal' -mmin -$((MAX_AGE_H * 60)))
 done
 
 # Listing is free and works while Storj refuses downloads; restic itself

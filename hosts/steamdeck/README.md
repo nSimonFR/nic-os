@@ -195,32 +195,15 @@ while retroachievements.org answers. Offline, RetroArch quits a game it cannot l
 It re-checks when `/run/NetworkManager/resolv.conf` changes, every 2 min, and after each
 account switch; it skips while RetroArch runs (the cfg is rewritten on exit).
 
-## Save history
+## Save backup
 
-Home Manager's `services.restic` (`save-history.nix`) snapshots `~/retrodeck/saves` every
-minute into a local repository, `~/.local/share/save-history`, skipping runs where nothing
-changed; a daily job prunes it: snapshots are kept for 2 days, then hourly for 3 days, daily for a month and
-weekly for 6 months. Every hour (catching up after sleep, retrying every 10 min while
-offline), `restic-saves-storj` runs `restic copy` to `deck-saves/restic` on Storj: only
-snapshots Storj does not have yet are sent, then it forgets with the same policy
-(`--max-unused unlimited`, so pruning downloads nothing). It uses the rclone remote
-`backend` in `~/.config/rclone/rclone.conf`, a Storj grant for the `deck-saves` bucket
-only, copied by hand from the former Decky Cloud Save plugin (a secret, so not in Nix;
-on a new Deck, create a grant in Storj's console). Offline, the local history keeps
-working and Storj catches up later. Split Wii games are links to the
-active account's folder, and restic would store only the links: each
-run first copies the tree with links followed (`rsync -aL`) into
-`~/.local/state/save-history-stage` and snapshots that copy. `~/retrodeck/states` is in it as `/states`.
+Saves are backed up through RomM: Tender uploads them after each game, RomM keeps the last 10 versions, and rpi5's
+nightly backup takes them to Storj. **Not backed up:** GameCube and Wii saves, which Tender does not sync yet
+([upstream #901](https://github.com/danielcopper/romm-tender/issues/901)), and save states. A game played offline is uploaded the next time that
+player starts it online.
 
-Two emulators open on the same game overwrite each other: the last one closed wins. To
-bring a save back, quit the game, then:
-
-```sh
-restic-saves snapshots                                    # pick one by time
-restic-saves restore <id> --target /tmp/r --include '/by-user/<account>/retroarch/saves/<game>.srm'
-```
-
-and copy the file over the current one (back that one up first).
+Two emulators open on the same game overwrite each other: the last one closed wins. Tender can bring back an older
+version from the game's page.
 
 ## Pokémon trades
 
