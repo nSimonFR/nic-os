@@ -55,6 +55,8 @@ let
         # Covers and descriptions come from IGDB, with Ryot's Twitch app.
         echo "IGDB_CLIENT_ID=$(ryot VIDEO_GAMES_TWITCH_CLIENT_ID)"
         echo "IGDB_CLIENT_SECRET=$(ryot VIDEO_GAMES_TWITCH_CLIENT_SECRET)"
+        # SteamGridDB (covers) and RetroAchievements (achievements, progress).
+        cat ${config.age.secrets.romm-metadata-env.path}
       } > ${envFile}
     '';
   };
@@ -92,6 +94,13 @@ in
       WEB_SERVER_CONCURRENCY = "1";
       SCAN_WORKERS = "1";
       OTEL_SDK_DISABLED = "true";
+
+      # Metadata sources that need no key; the keyed ones are in romm-env.
+      # Hasheous and Playmatch identify a game by its file's hash. LaunchBox
+      # stays off: until RomM 5.5 it loads its whole catalogue into redis.
+      HASHEOUS_API_ENABLED = "true";
+      PLAYMATCH_API_ENABLED = "true";
+      HLTB_API_ENABLED = "true";
 
       OIDC_ENABLED = "true";
       OIDC_AUTOLOGIN = "true";

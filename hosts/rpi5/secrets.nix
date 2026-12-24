@@ -136,6 +136,11 @@
       owner = "root";
       mode = "0400";
     };
+    romm-metadata-env = {
+      file = ./secrets/romm-metadata-env.age;
+      owner = "root"; # SteamGridDB and RetroAchievements keys, read by romm-env.service
+      mode = "0400";
+    };
     ryot-env = {
       file = ./secrets/ryot-env.age;
       owner = "root"; # read by ryot.service ExecStartPre (admin token + provider keys) for V2
