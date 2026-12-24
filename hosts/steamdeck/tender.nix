@@ -16,6 +16,7 @@ let
     text = ''
       ROMM_URL=https://${tailnetFqdn}:3720
       TENDER=${lib.getExe pkgs.romm-tender}
+      CHEATS="${lib.getExe pkgs.python3} ${./romm-cheats.py}"
       ${builtins.readFile ./tender.sh}
     '';
   };
