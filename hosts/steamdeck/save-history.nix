@@ -8,10 +8,8 @@ let
   restic = "${pkgs.restic}/bin/restic";
   localRepo = "${home}/.local/share/save-history";
   saves = "${home}/retrodeck/saves";
-  # Also in each snapshot, as /states and /emudeck (the latter while EmuDeck is kept as a
-  # way back; its per-account saves are not used any more).
+  # Also in each snapshot, as /states.
   states = "${home}/retrodeck/states";
-  emudeck = "${home}/Emulation/saves";
   # restic stores a symlink as a link, and per-user-saves links each split Wii game's
   # folder to the active account's: snapshot a copy with the links followed instead. rsync keeps mtimes, so unchanged files stay unchanged for restic.
   # Created by systemd (StateDirectory) before it enters it as WorkingDirectory.
@@ -51,16 +49,13 @@ in
         ${pkgs.findutils}/bin/find ${saves} -xtype l -printf '/%P\n' > "$dangling"
         ${pkgs.rsync}/bin/rsync -aL --delete --delete-excluded \
           --exclude=/by-user/.backup --exclude=/by-user/.pre-split \
-          --filter='protect /states' --filter='protect /emudeck' \
+          --filter='protect /states' \
           --exclude-from="$dangling" ${saves}/ ${stage}/
-        copy() {
-          [ -d "$1" ] || return 0
-          ${pkgs.findutils}/bin/find "$1" -xtype l -printf '/%P\n' > "$dangling"
+        if [ -d ${states} ]; then
+          ${pkgs.findutils}/bin/find ${states} -xtype l -printf '/%P\n' > "$dangling"
           ${pkgs.rsync}/bin/rsync -aL --delete --delete-excluded --exclude=/by-user \
-            --exclude-from="$dangling" "$1/" "$2/"
-        }
-        copy ${states} ${stage}/states
-        copy ${emudeck} ${stage}/emudeck
+            --exclude-from="$dangling" ${states}/ ${stage}/states/
+        fi
       '';
       extraBackupArgs = [ "--skip-if-unchanged" ];
       timerConfig.OnCalendar = "minutely";

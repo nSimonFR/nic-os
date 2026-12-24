@@ -6,12 +6,6 @@
 let
   # Updated every week.
   apps = [
-    # Emulators EmuDeck installed: kept as a way back until RetroDECK has proven itself.
-    "io.github.shiiion.primehack"
-    "net.kuribo64.melonDS"
-    "org.DolphinEmu.dolphin-emu"
-    "org.libretro.RetroArch"
-    "org.ppsspp.PPSSPP"
     # Epic, GOG and Amazon libraries. Add its games to Steam from Heroic's game menu
     # ("Add to Steam") or SRM for Game Mode; games-to-ryot then counts their time.
     "com.heroicgameslauncher.hgl"
