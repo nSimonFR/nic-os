@@ -13,6 +13,7 @@
     inputs.nix-flatpak.homeManagerModules.nix-flatpak
     ./packages.nix
     ./audio.nix
+    ./tender.nix
     ../../home/onecli.nix
   ];
 

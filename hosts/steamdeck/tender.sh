@@ -1,12 +1,12 @@
 # shellcheck shell=bash disable=SC2154
-# Runs Tender on the profile of the Steam account whose saves are active.
-# tender.nix sets ROMM_URL and TENDER before this file.
+# Runs Tender on the profile of the Steam account whose saves are active, or of ACCOUNT
+# where it is set (beast, one player). tender.nix sets ROMM_URL and TENDER before this file.
 active="${XDG_STATE_HOME:-$HOME/.local/state}/nic-per-user-saves/active"
 logins="$HOME/.local/share/Steam/config/loginusers.vdf"
 
 # The saves link is the only place that says who plays: a profile that ran beside the
 # other account's saves would move or upload them.
-account=$(basename "$(readlink "$active")")
+account=${ACCOUNT:-$(basename "$(readlink "$active")")}
 case $account in
 "" | *[!A-Za-z0-9_.-]*)
   echo "no active Steam account yet"
