@@ -162,6 +162,9 @@ in Big Picture, start them from there or from the desktop client.
 at "Who's playing?". Steam kept the error and the Library page crashed after sign-in; reloading the interface
 (`SteamClient.Browser.RestartJSContext()`) clears it. The check now waits for the sign-in.
 
+`romm-tender-other-machines.patch`: while the Deck and beast are both online on one Steam account, each lists the
+other's shortcuts. Tender adopted those as its own, so the game had a tile that could not start (`AppError_29`).
+
 ROM files are shared: a game downloaded on one account shows Use Existing Files on the other, and
 uninstalling it removes it for both.
 

@@ -1,0 +1,34 @@
+diff --git a/frontend/src/utils/steamShortcuts.ts b/frontend/src/utils/steamShortcuts.ts
+index 45c4a431..1226546d 100755
+--- a/frontend/src/utils/steamShortcuts.ts
++++ b/frontend/src/utils/steamShortcuts.ts
+@@ -189,6 +189,20 @@ export interface ShortcutOwnership {
+   unresolved: number[];
+ }
+ 
++/**
++ * Whether a shortcut is this machine's own. Steam also lists those of the account's
++ * other online machines; their Tender uses the same launcher name, but they cannot be
++ * started or rewritten from here.
++ */
++function isOnThisMachine(appId: number): boolean {
++  if (typeof appStore === "undefined") return true;
++  const overview = appStore.GetAppOverviewByAppID(appId) as {
++    per_client_data?: readonly unknown[];
++    local_per_client_data?: unknown;
++  } | null;
++  return !overview?.per_client_data?.length || Boolean(overview.local_per_client_data);
++}
++
+ /**
+  * The same sweep as {@link getLiveRomMShortcutAppIds}, keeping the entries it
+  * could not identify apart from the ones it identified as not ours.
+@@ -210,7 +224,7 @@ export async function scanShortcutOwnership(): Promise<ShortcutOwnership | null>
+   const deckApps = collectionStore.deckDesktopApps?.apps;
+   if (!deckApps) return null;
+ 
+-  const appIds = Array.from(deckApps.keys());
++  const appIds = Array.from(deckApps.keys()).filter(isOnThisMachine);
+ 
+   const owned: number[] = [];
+   const unresolved: number[] = [];
