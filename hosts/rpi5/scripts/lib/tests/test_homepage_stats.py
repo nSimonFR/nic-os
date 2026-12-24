@@ -396,6 +396,19 @@ def test_ryot_reads_v2_events_and_leaves_games_out_of_hours():
     assert "video-game" not in sql  # Steam lifetime playtime would swamp it
 
 
+def test_romm_reads_postgres_and_converts_playtime_to_hours():
+    def answer(cmd):
+        assert "-d romm" in cmd
+        if "duration_ms" in cmd:
+            return "194400000"  # 54 h
+        if "file_size_bytes" in cmd:
+            return "18000000000"
+        return "17"
+
+    out = hs.fetch_romm(CFG, FakeRun([("PSQL", answer)]))
+    assert out == {"games": 17, "hours": 54, "size": 18000000000}
+
+
 def test_freereps_reports_distance_in_km_from_metres():
     # distance_walking_running is stored in METRES (units column says "m"):
     # 13960 m alongside 18545 steps is ~0.75 m a step. Passing qty through as-is

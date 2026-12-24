@@ -224,6 +224,29 @@ in
         icon = "romm.svg";
         group = "Docs & media";
         description = "Game library";
+        widget = {
+          type = "customapi";
+          url = "http://127.0.0.1:8087/romm";
+          refreshInterval = 3600000;
+          mappings = [
+            {
+              field = "games";
+              label = "Games";
+              format = "number";
+            }
+            {
+              field = "hours";
+              label = "Hours played";
+              format = "number";
+              suffix = "h";
+            }
+            {
+              field = "size";
+              label = "Library";
+              format = "bytes";
+            }
+          ];
+        };
       };
     };
   };
