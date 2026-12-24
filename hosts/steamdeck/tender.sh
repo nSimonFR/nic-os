@@ -1,6 +1,6 @@
 # shellcheck shell=bash disable=SC2154
 # Runs Tender on the profile of the Steam account whose saves are active, or of ACCOUNT
-# where it is set (beast, one player). tender.nix sets ROMM_URL and TENDER before this file.
+# where it is set (beast, one player). tender.nix sets ROMM_URL, TENDER and CHEATS before this file.
 active="${XDG_STATE_HOME:-$HOME/.local/state}/nic-per-user-saves/active"
 logins="$HOME/.local/share/Steam/config/loginusers.vdf"
 
@@ -34,6 +34,9 @@ if [ ! -e "$TENDER_CONFIG_DIR/settings.json" ]; then
   mkdir -p "$TENDER_CONFIG_DIR"
   printf '{"version": 15, "romm_url": "%s"}\n' "$ROMM_URL" >"$TENDER_CONFIG_DIR/settings.json"
 fi
+
+# In the background: offline, it must not hold Tender up.
+$CHEATS "$TENDER_CONFIG_DIR/settings.json" || echo "cheats: not updated" &
 
 echo "Tender for $account ($TENDER_STEAM_ACCOUNT)"
 exec "$TENDER"

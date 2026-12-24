@@ -158,6 +158,10 @@ would replace the other's.
 beast runs Tender too, for one account and without the per-account link (`hosts/beast/tender.nix`): download games
 in Big Picture, start them from there or from the desktop client.
 
+Cheats live in RomM too, in the game's folder there: `cheats/<RetroArch core>/<rom>.cht` or
+`cheats/dolphin/<game ID>.ini` (game page > Files). `romm-cheats.py` copies them here and turns them on each time
+Tender starts, so restart Steam after changing one. RomM keeps no older versions; rpi5 backs them up each night.
+
 ROM files are shared: a game downloaded on one account shows Use Existing Files on the other, and
 uninstalling it removes it for both.
 
