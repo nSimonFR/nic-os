@@ -16,7 +16,11 @@ stdenv.mkDerivation (finalAttrs: {
   pname = "romm-tender";
   inherit (pin) version src;
 
-  patches = [ ./romm-tender-steam-account.patch ];
+  patches = [
+    ./romm-tender-steam-account.patch
+    # The start-up check read Steam's collections at "Who's playing?", which broke the Library page.
+    ./romm-tender-login-screen.patch
+  ];
 
   pnpmRoot = "frontend";
   pnpmDeps = pnpm_10.fetchDeps {
