@@ -185,7 +185,7 @@ on a new Deck, create a grant in Storj's console). Offline, the local history ke
 working and Storj catches up later. Split Wii games are links to the
 active account's folder, and restic would store only the links: each
 run first copies the tree with links followed (`rsync -aL`) into
-`~/.local/state/save-history-stage` and snapshots that copy. `~/retrodeck/states` is in it as `/states`, and EmuDeck's shared saves as `/emudeck` while it stays installed.
+`~/.local/state/save-history-stage` and snapshots that copy. `~/retrodeck/states` is in it as `/states`.
 
 Two emulators open on the same game overwrite each other: the last one closed wins. To
 bring a save back, quit the game, then:
@@ -215,16 +215,6 @@ as `.srm.bak-trade-<time>`; `emerald-trade push` retries a failed copy). RetroAr
 together. RetroDECK's bundled gpSP is older and lacks wireless fixes, so the Deck keeps
 its own in `~/.var/app/net.retrodeck.retrodeck/config/retroarch/own-cores/` (`cores` there is
 a link into the app). Neither core is in Nix.
-
-## Offline launches (EmuDeck only)
-
-RetroDECK starts games without the network. EmuDeck, still installed as a way back, does not: its launchers (`tools/launchers/*.sh`, overwritten from its backend repo at every
-launch) run `git pull` on `~/.config/EmuDeck/backend` twice per start. With the Wi-Fi gone
-but Tailscale's DNS still the default route, each pull stalled ~2 min (a launch took ~4 min,
-the Steam logo stayed up). `emudeck-backend.nix` points that repo's URL at a refused local
-port in `~/.config/git/config`, so the pulls fail at once, and `nic-emudeck-backend-update`
-(daily, 2 min cap) pulls it for real. Steam's PATH is `/usr/local/bin:/usr/bin`, on the
-read-only root, so a `git` wrapper was not an option.
 
 ## ROM hacks and RetroAchievements
 
