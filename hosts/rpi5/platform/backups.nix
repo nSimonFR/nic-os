@@ -34,6 +34,7 @@
     "d /mnt/data/backups/blogwatcher 0750 nsimon users -"
     "d /mnt/data/backups/mail-digest 0750 nsimon users -"
     "d /mnt/data/backups/hermes 0750 nsimon users -"
+    "d /mnt/data/backups/romm 0750 romm romm -"
   ];
 
   # The recorder DB is only history; .storage/ (integrations, devices, entity
