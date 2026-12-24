@@ -133,22 +133,40 @@ Settings that are ours, to set again on a fresh install:
 
 RetroDECK's own multi-user mode is not used: it never runs when a game is started from a tile.
 
-### Adding a game
+### Games from RomM
 
-Put the ROM in `~/retrodeck/roms/<system>/`, then, for each Steam account while it is logged in, run
-`nic-rom-tiles` (lists the ROMs without a tile) and `nic-rom-tiles add [part of the title]`. Steam
-keeps running. Artwork: SteamGridDB plugin. A single-player game also goes in the lists of
-`per-user-saves.nix`.
+[Tender](https://github.com/danielcopper/romm-tender) shows RomM's games in Steam: tile and cover, download on
+demand, start through RetroDECK, and, where switched on, saves carried through RomM (RetroArch systems; not
+GameCube or Wii). It runs as the user service `nic-tender`, without Decky (`tender.nix`; package
+`pkgs/desktop/romm-tender.nix`, built from a commit until a release after 0.33.1 exists). Its panel is in the
+Quick Access menu.
+
+To add a game, put it in the RomM collection "Deck", sync in Tender's panel, then press Download on its page.
+
+Tender knows one player per machine. Here each Steam account has its own profile (settings, RomM sign-in,
+database, artwork) in `romm-tender/<AccountName>/` under `~/.config`, `~/.local/share`, `~/.cache` and
+`~/.local/state`. `tender.sh` picks the profile from the same link as the saves, and `nic-per-user-saves` stops
+Tender before that link moves and starts it after: a Tender still running for the other account could move or
+upload the wrong player's saves. `romm-tender-steam-account.patch` tells it which Steam folder is the account's;
+upstream takes the last modified one, which is often the other player's.
+
+First use, once per Steam account: in RomM (signed in as that player), Settings > API Tokens, create a token and
+press Pair; in Tender's Settings > Connections, Sign in > Pairing code. Then switch the "Deck" collection on.
+Each player needs their own RomM account before switching save sync on: with a shared one, one player's save
+would replace the other's.
+
+ROM files are shared: a game downloaded on one account shows Use Existing Files on the other, and
+uninstalling it removes it for both.
 
 ## Per-account saves
 
-Single-player emulated games (list in `per-user-saves.nix`) keep one save per Steam
+Every RetroArch game, and the single-player GameCube and Wii games listed in `per-user-saves.nix`, keep one save per Steam
 account; party games (Mario Kart Wii and Double Dash, Mario Party 6, Melee, Wii Sports, NSMB Wii,
 Mario sports games, Monkey Ball 2) stay shared. Saves live in `~/retrodeck/saves/by-user/<AccountName>/`.
 `~/.local/state/nic-per-user-saves/active` links to the logged-in account's folder, and the emulators reach the saves through it:
 
-- RetroArch: per-game override `config/<core>/<rom>.cfg` sets the save and state dirs (and turns off
-  RetroDECK's sorting by ROM folder);
+- RetroArch: `retroarch.cfg` sets the save and state dirs, sorted by ROM folder; the first games split have a
+  per-game override `config/<core>/<rom>.cfg` that turns the sorting off;
 - Dolphin GameCube: per-game `GameSettings/<ID>.ini` sets `GCIFolderAPathOverride`;
 - Dolphin Wii: `Wii/title/00010000/<hex ID>/data` is a link.
 
@@ -159,7 +177,7 @@ switch. It waits until both files have been quiet for 4 s: Steam writes the one 
 the new account last, while the unit still runs, and that trigger is lost (a login once
 kept the previous account's saves). Not `registry.vdf`'s `AutoLoginUser` alone: an offline login (no Wi-Fi) leaves
 it on the previous account until Steam reaches its servers. It skips wiring an
-emulator that is running. To split another game, add it to the lists: saves made
+emulator that is running. To split another GameCube or Wii game, add it to the lists: saves made
 before the split are copied to every account once (originals stay; Wii ones move to
 `by-user/.pre-split/`). If neither file names an account, the first one listed wins.
 

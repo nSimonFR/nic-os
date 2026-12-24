@@ -1697,6 +1697,23 @@
         "url": "https://pkgs.superlogical.com/rex/nix/snapshot.tar.gz"
       }
     },
+    "romm-tender-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797976250,
+        "narHash": "sha256-6dBlVdvzI9HZQAkEZ/MJ1yfPbJO32bTdramhDTunaxo=",
+        "owner": "danielcopper",
+        "repo": "romm-tender",
+        "rev": "cd78bb2a3422a4b89816ce6e277fb3c8808df6c8",
+        "type": "github"
+      },
+      "original": {
+        "owner": "danielcopper",
+        "repo": "romm-tender",
+        "rev": "cd78bb2a3422a4b89816ce6e277fb3c8808df6c8",
+        "type": "github"
+      }
+    },
     "root": {
       "inputs": {
         "airtrail-nix": "airtrail-nix",
@@ -1736,6 +1753,7 @@
         "ragenix": "ragenix",
         "reactive-resume-nix": "reactive-resume-nix",
         "rex": "rex",
+        "romm-tender-src": "romm-tender-src",
         "rtk-src": "rtk-src",
         "ryot-nix": "ryot-nix",
         "showmycards-src": "showmycards-src",

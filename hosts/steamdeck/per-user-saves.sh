@@ -13,6 +13,29 @@ dolphin="$app/data/dolphin-emu"
 login_files=("$HOME/.local/share/Steam/config/loginusers.vdf" "$HOME/.steam/registry.vdf")
 login_stamp() { stat -c %Y.%y "${login_files[@]}" 2>/dev/null; }
 
+# Newest login in loginusers.vdf: written at offline logins too, while registry.vdf's
+# AutoLoginUser keeps the previous account until Steam goes online.
+newest_login() {
+  awk -F'"' '
+    $2 == "AccountName" { name = $4 }
+    $2 == "timestamp" && name != "" && $4 + 0 > best { best = $4 + 0; newest = name }
+    $0 ~ /^[[:space:]]*}/ { name = "" }
+    END { print newest }' "${login_files[0]}" 2>/dev/null || true
+}
+
+tender_unit() {
+  if /usr/bin/systemctl --user cat nic-tender.service >/dev/null 2>&1; then
+    /usr/bin/systemctl --user "$@" nic-tender.service
+  fi
+}
+
+# Someone else is logging in: take the previous account's Tender away before Steam's
+# interface is up, not after the wait below.
+first=$(newest_login)
+if [ -n "$first" ] && [ -e "$active" ] && [ "$(readlink "$active")" != "$by_user/$first" ]; then
+  tender_unit stop
+fi
+
 # Steam rewrites its login files for several seconds at a login, and the file that names
 # the new account is written last, often while this unit still runs (systemd drops that
 # trigger): reading at the first change kept the previous account's saves loaded.
@@ -25,13 +48,7 @@ while [ "$quiet" -lt 4 ]; do
   if [ "$now" = "$stamp" ]; then quiet=$((quiet + 1)); else quiet=0 stamp=$now; fi
 done
 
-# Newest login in loginusers.vdf: written at offline logins too, while registry.vdf's
-# AutoLoginUser keeps the previous account until Steam goes online.
-account=$(awk -F'"' '
-  $2 == "AccountName" { name = $4 }
-  $2 == "timestamp" && name != "" && $4 + 0 > best { best = $4 + 0; newest = name }
-  $0 ~ /^[[:space:]]*}/ { name = "" }
-  END { print newest }' "${login_files[0]}" 2>/dev/null)
+account=$(newest_login)
 if [ -z "$account" ]; then
   account=$(sed -n 's/^[[:space:]]*"AutoLoginUser"[[:space:]]*"\([A-Za-z0-9_.-]*\)".*/\1/p' \
     "$HOME/.steam/registry.vdf" 2>/dev/null | head -n 1)
@@ -100,6 +117,9 @@ for a in "${ACCOUNTS[@]}" "$account"; do make_dirs "$by_user/$a"; done
 
 mkdir -p "$state"
 if [ "$(readlink "$active")" != "$by_user/$account" ]; then
+  # Tender follows a save folder that moves by moving the saves: it must never see the
+  # link change. If it does not stop, the switch fails here and the link stays.
+  tender_unit stop
   ln -sfn "$by_user/$account" "$active.tmp"
   mv -Tf "$active.tmp" "$active"
   echo "saves now follow Steam account $account"
@@ -109,6 +129,7 @@ fi
 # path unit watches this file, which it writes last).
 if [ ! -e "$app/config/retrodeck/.lock" ]; then
   echo "RetroDECK is not set up yet: setup skipped"
+  tender_unit --no-block start
   exit 0
 fi
 
@@ -116,6 +137,10 @@ fi
 if pgrep -x retroarch >/dev/null; then
   echo "RetroArch running: setup skipped"
 else
+  # Every other RetroArch game: one save per account too, sorted by ROM folder as
+  # RetroDECK does. Games added from RomM land here without touching the list.
+  set_key "$app/config/retroarch/retroarch.cfg" savefile_directory "\"$active/retroarch/saves\"" ""
+  set_key "$app/config/retroarch/retroarch.cfg" savestate_directory "\"$active/retroarch/states\"" ""
   for entry in "${RETROARCH[@]}"; do
     core=${entry%%/*} rom=${entry#*/}
     adopt "retroarch-$rom" copy_retroarch "$rom"
@@ -147,3 +172,5 @@ else
     ln -sfn "$active/dolphin/wii/$hex" "$live"
   done
 fi
+
+tender_unit --no-block start

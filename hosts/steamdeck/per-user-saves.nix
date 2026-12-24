@@ -10,11 +10,11 @@ let
   # Accounts whose games count for the RetroAchievements login set in RetroArch
   # (Nico's); RetroArch's achievements are off for every other account.
   cheevosAccounts = [ "wycer" ];
-  # RetroArch core folder / ROM file name without extension.
+  # RetroArch games split before every RetroArch game was: core folder / ROM file name
+  # without extension. Their saves sit unsorted in retroarch/saves; a new game needs no line.
   retroarch = [
     "mGBA/Pokemon - Emerald" # vanilla ROM + cheats (README: ROM hacks and RetroAchievements)
     "gpSP/Pokemon - Emerald" # trades over netplay (README: Pokémon trades)
-    "Gambatte/ucity"
     "mGBA/The Urbz - Sims in the City (Europe)"
   ];
   # Dolphin game IDs (dolphin-tool header -i <rom>).

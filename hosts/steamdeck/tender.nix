@@ -1,0 +1,35 @@
+# Tender: the RomM library in Steam, one profile per Steam account. README: "Games from RomM".
+# nic-per-user-saves stops it before the active account changes and starts it after.
+{
+  lib,
+  pkgs,
+  tailnetFqdn,
+  ...
+}:
+let
+  tender = pkgs.writeShellApplication {
+    name = "nic-tender";
+    runtimeInputs = with pkgs; [
+      coreutils
+      gawk
+    ];
+    text = ''
+      ROMM_URL=https://${tailnetFqdn}:3720
+      TENDER=${lib.getExe pkgs.romm-tender}
+      ${builtins.readFile ./tender.sh}
+    '';
+  };
+in
+{
+  systemd.user.services.nic-tender = {
+    Unit.Description = "Tender: RomM library in Steam";
+    Service = {
+      ExecStart = lib.getExe tender;
+      # It calls the system's flatpak.
+      Environment = [ "PATH=/usr/local/bin:/usr/bin:/bin" ];
+      Restart = "on-failure";
+      RestartSec = 5;
+    };
+    Install.WantedBy = [ "default.target" ];
+  };
+}

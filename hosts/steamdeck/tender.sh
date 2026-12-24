@@ -1,0 +1,39 @@
+# shellcheck shell=bash disable=SC2154
+# Runs Tender on the profile of the Steam account whose saves are active.
+# tender.nix sets ROMM_URL and TENDER before this file.
+active="${XDG_STATE_HOME:-$HOME/.local/state}/nic-per-user-saves/active"
+logins="$HOME/.local/share/Steam/config/loginusers.vdf"
+
+# The saves link is the only place that says who plays: a profile that ran beside the
+# other account's saves would move or upload them.
+account=$(basename "$(readlink "$active")")
+case $account in
+"" | *[!A-Za-z0-9_.-]*)
+  echo "no active Steam account yet"
+  exit 0
+  ;;
+esac
+
+steam_id=$(awk -F'"' -v want="$account" '
+  $2 ~ /^[0-9]+$/ { id = $2 }
+  $2 == "AccountName" && $4 == want { print id; exit }' "$logins" 2>/dev/null || true)
+if [ -z "$steam_id" ]; then
+  echo "$account has never logged in to Steam here"
+  exit 0
+fi
+# 64-bit id to the userdata folder's name (bash, since awk rounds such numbers).
+export TENDER_STEAM_ACCOUNT=$((steam_id - 76561197960265728))
+
+export TENDER_CONFIG_DIR="$HOME/.config/romm-tender/$account"
+export TENDER_DATA_DIR="$HOME/.local/share/romm-tender/$account"
+export TENDER_CACHE_DIR="$HOME/.cache/romm-tender/$account"
+export TENDER_STATE_DIR="$HOME/.local/state/romm-tender/$account"
+
+if [ ! -e "$TENDER_CONFIG_DIR/settings.json" ]; then
+  umask 077
+  mkdir -p "$TENDER_CONFIG_DIR"
+  printf '{"version": 15, "romm_url": "%s"}\n' "$ROMM_URL" >"$TENDER_CONFIG_DIR/settings.json"
+fi
+
+echo "Tender for $account ($TENDER_STEAM_ACCOUNT)"
+exec "$TENDER"
