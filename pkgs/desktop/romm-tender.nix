@@ -20,6 +20,8 @@ stdenv.mkDerivation (finalAttrs: {
     ./romm-tender-steam-account.patch
     # The start-up check read Steam's collections at "Who's playing?", which broke the Library page.
     ./romm-tender-login-screen.patch
+    # Steam also lists the shortcuts of the account's other online machines: Tender took them for its own.
+    ./romm-tender-other-machines.patch
   ];
 
   pnpmRoot = "frontend";
