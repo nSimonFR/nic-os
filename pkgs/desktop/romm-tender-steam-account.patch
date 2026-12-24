@@ -1,6 +1,8 @@
+diff --git a/backend/adapters/steam_config.py b/backend/adapters/steam_config.py
+index e9d8e95..6b71d7f 100644
 --- a/backend/adapters/steam_config.py
 +++ b/backend/adapters/steam_config.py
-@@ -37,6 +37,11 @@
+@@ -37,6 +37,11 @@ class SteamConfigAdapter:
          for base in steam_paths:
              if os.path.isdir(base):
                  users = [d for d in os.listdir(base) if d.isdigit()]
@@ -12,3 +14,21 @@
                  if len(users) == 1:
                      return os.path.join(base, users[0])
                  if len(users) > 1:
+diff --git a/backend/host/inject/bundles.py b/backend/host/inject/bundles.py
+index 5f552ca..6d3c756 100644
+--- a/backend/host/inject/bundles.py
++++ b/backend/host/inject/bundles.py
+@@ -42,6 +42,13 @@ REFUSED = "refused"
+ # not have been evaluated.
+ _STEAM_READY = "(window.App?.BFinishedInitBeforeLogin?.() ?? window.App?.BFinishedInitStageOne?.() ?? false) === true"
+ 
++# Set by nic-tender: load only for the account this process serves. At an account switch the
++# next Tender would otherwise find this one's panel and reload Steam's interface under the player.
++if _account := os.environ.get("TENDER_STEAM_ACCOUNT"):
++    _STEAM_READY += (
++        f' && String(BigInt(window.App.m_CurrentUser?.strSteamID || 0) - 76561197960265728n) === "{_account}"'
++    )
++
+ # Decky's copy of ``@decky/ui``, read by the coexistence bundle while it
+ # evaluates, with the modules it has resolved: ``DFL`` without them is the
+ # package's version 4, which this client cannot be searched with. Waiting for it
