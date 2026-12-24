@@ -26,6 +26,10 @@ the signed-in account read from connection_log; only sessions that started under
 STEAM_ID64's account are logged. A host with no logons.txt yet is held back, and a
 session before its first entry is kept.
 
+Sleep: a game left open while the machine sleeps keeps its session, so the time
+between a suspend and its resume (power.txt, read from connection_log by games-fetch)
+is not play time.
+
 Name -> IGDB: a search on the shortcut's name, exact normalised match only, the
 most-rated hit wins. State $STATE_DIR/games-igdb-map.json = {normalised name:
 IGDB id}; "" = no match, so edit the id in by hand (a ROM hack maps to its base
@@ -80,6 +84,7 @@ START_RE = re.compile(r"^AppID (\d+) adding PID ")
 END_RE = re.compile(r"^Remove (-?\d+) from running list")
 RESTART_RE = re.compile(r"^Client version: ")
 LOGON_RE = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) (\d+)$")
+POWER_RE = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) (Suspend|Resume)$")
 
 
 @dataclass(frozen=True)
@@ -226,8 +231,8 @@ def parse_sessions(text, tz):
     return done
 
 
-def read_logons(path, tz):
-    """[(epoch, account id)] from games-fetch's logons.txt, or None if absent."""
+def read_stamped(path, pattern, tz):
+    """[(epoch, second group)] of a file's "<local time> <value>" lines, or None if absent."""
     try:
         with open(path) as f:
             lines = f.read().splitlines()
@@ -236,11 +241,35 @@ def read_logons(path, tz):
     zone = ZoneInfo(tz)
     out = []
     for line in lines:
-        m = LOGON_RE.match(line)
-        if m:
+        if m := pattern.match(line):
             when = datetime.strptime(m.group(1), "%Y-%m-%d %H:%M:%S")
-            out.append((int(when.replace(tzinfo=zone).timestamp()), int(m.group(2))))
+            out.append((int(when.replace(tzinfo=zone).timestamp()), m.group(2)))
     return sorted(out)
+
+
+def read_logons(path, tz):
+    """[(epoch, account id)] from games-fetch's logons.txt, or None if absent."""
+    rows = read_stamped(path, LOGON_RE, tz)
+    return None if rows is None else [(t, int(acct)) for t, acct in rows]
+
+
+def read_sleeps(path, tz):
+    """[(suspend, resume)] from games-fetch's power.txt. A suspend with no resume before
+    the next suspend is dropped: its real length is unknown."""
+    out, since = [], None
+    for t, kind in read_stamped(path, POWER_RE, tz) or []:
+        if kind == "Suspend":
+            since = t
+        elif since is not None:
+            out.append((since, t))
+            since = None
+    return out
+
+
+def played(s, sleeps):
+    """Seconds of session `s` with the machine awake."""
+    asleep = sum(max(0, min(s["end"], b) - max(s["start"], a)) for a, b in sleeps)
+    return s["end"] - s["start"] - asleep
 
 
 def account_at(logons, t):
@@ -254,7 +283,7 @@ def account_at(logons, t):
 
 
 def read_inbox(inbox, owner=0):
-    """[{host, label, appid, name, start, end}] over every host in the inbox. With
+    """[{host, label, appid, name, start, end, played}] over every host in the inbox. With
     an `owner` account id, only the sessions that started while it was signed in."""
     sessions = []
     if not os.path.isdir(inbox):
@@ -273,19 +302,18 @@ def read_inbox(inbox, owner=0):
                 with open(os.path.join(d, name), "rb") as f:
                     blobs.append(f.read())
         names = shortcut_names(blobs)
+        tz = meta.get("tz") or DEFAULT_TZ
         try:
-            found = parse_sessions(text, meta.get("tz") or DEFAULT_TZ)
+            found = parse_sessions(text, tz)
         except KeyError:  # zoneinfo has no such zone
-            found = parse_sessions(text, DEFAULT_TZ)
+            tz = DEFAULT_TZ
+            found = parse_sessions(text, tz)
+        sleeps = read_sleeps(os.path.join(d, "power.txt"), tz)
         unnamed = {s["appid"] for s in found if s["appid"] not in names}
         for appid in sorted(unnamed):
             log(f"{host}: shortcut {appid} has no name in shortcuts.vdf")
         if owner:
-            tz = meta.get("tz") or DEFAULT_TZ
-            try:
-                logons = read_logons(os.path.join(d, "logons.txt"), tz)
-            except KeyError:
-                logons = read_logons(os.path.join(d, "logons.txt"), DEFAULT_TZ)
+            logons = read_logons(os.path.join(d, "logons.txt"), tz)
             if logons is None:
                 log(f"{host}: no logons.txt yet; sessions held back")
                 continue
@@ -303,6 +331,7 @@ def read_inbox(inbox, owner=0):
                         "host": host,
                         "label": meta.get("label") or host,
                         "name": names[s["appid"]],
+                        "played": played(s, sleeps),
                     }
                 )
     return sessions
@@ -371,7 +400,7 @@ def activity_payload(entity_id, s):
             "kind": "complete",
             "entityId": entity_id,
             "when": {"kind": "date", "finishedOn": end},
-            "timeSpent": max(1, round((s["end"] - s["start"]) / 60)),
+            "timeSpent": max(1, round(s["played"] / 60)),
             "consumedOn": s["label"],
         },
     }
@@ -392,7 +421,7 @@ def main(env=None, opener=None, sleep=time.sleep):
     todo = [
         s
         for s in read_inbox(cfg.inbox, cfg.owner)
-        if s["end"] - s["start"] >= cfg.min_session_s and session_key(s) not in sent
+        if s["played"] >= cfg.min_session_s and session_key(s) not in sent
     ]
     if not todo:
         return 0
@@ -435,7 +464,7 @@ def main(env=None, opener=None, sleep=time.sleep):
             log(f"{s['name']}: logging failed: {e}")
             failed += 1
             continue
-        mins = round((s["end"] - s["start"]) / 60)
+        mins = round(s["played"] / 60)
         log(f"{s['name']} ({s['label']}): logged {mins} min")
         sent.add(session_key(s))
         save_json(cfg.state_file, {"sent": sorted(sent)})
