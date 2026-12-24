@@ -25,8 +25,8 @@ in
     Unit.Description = "Tender: RomM library in Steam";
     Service = {
       ExecStart = lib.getExe tender;
-      # It calls the system's flatpak.
-      Environment = [ "PATH=/usr/local/bin:/usr/bin:/bin" ];
+      # It calls the system's flatpak: SteamOS's, or NixOS's on beast.
+      Environment = [ "PATH=/run/current-system/sw/bin:/usr/local/bin:/usr/bin:/bin" ];
       Restart = "on-failure";
       RestartSec = 5;
     };
