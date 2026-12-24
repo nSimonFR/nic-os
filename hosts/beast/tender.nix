@@ -1,27 +1,9 @@
-# Tender: RomM's games in Steam on beast, played through RetroDECK. Same package and start
-# script as the Deck (hosts/steamdeck/README.md, "Games from RomM"), for one Steam account.
+# Tender on beast: the Deck's module, for one Steam account.
 {
-  lib,
-  pkgs,
-  tailnetFqdn,
-  ...
-}:
-let
-  tender = pkgs.writeShellApplication {
-    name = "nic-tender";
-    runtimeInputs = with pkgs; [
-      coreutils
-      gawk
-    ];
-    text = ''
-      ROMM_URL=https://${tailnetFqdn}:3720
-      TENDER=${lib.getExe pkgs.romm-tender}
-      ACCOUNT=wycer
-      ${builtins.readFile ../steamdeck/tender.sh}
-    '';
-  };
-in
-{
+  imports = [ ../steamdeck/tender.nix ];
+
+  systemd.user.services.nic-tender.Service.Environment = [ "ACCOUNT=wycer" ];
+
   services.flatpak.packages = [
     {
       appId = "net.retrodeck.retrodeck"; # 0.10.10b, the Deck's version: they share saves
@@ -30,19 +12,6 @@ in
     }
   ];
 
-  # Steam's debugger on 127.0.0.1:8080, the only way Tender's panel gets into Steam. Read
-  # when Steam starts.
+  # Steam's debugger, read when Steam starts: the only way in for Tender's panel.
   home.file.".local/share/Steam/.cef-enable-remote-debugging".text = "";
-
-  systemd.user.services.nic-tender = {
-    Unit.Description = "Tender: RomM library in Steam";
-    Service = {
-      ExecStart = lib.getExe tender;
-      # It calls the system's flatpak.
-      Environment = [ "PATH=/run/current-system/sw/bin" ];
-      Restart = "on-failure";
-      RestartSec = 5;
-    };
-    Install.WantedBy = [ "default.target" ];
-  };
 }

@@ -16,13 +16,19 @@ stdenv.mkDerivation (finalAttrs: {
   pname = "romm-tender";
   inherit (pin) version src;
 
-  patches = [
-    ./romm-tender-steam-account.patch
-    # The start-up check read Steam's collections at "Who's playing?", which broke the Library page.
-    ./romm-tender-login-screen.patch
-    # Steam also lists the shortcuts of the account's other online machines: Tender took them for its own.
-    ./romm-tender-other-machines.patch
-  ];
+  patches = [ ./romm-tender-steam-account.patch ];
+
+  # 1. The start-up check reads Steam's collections even at "Who's playing?": Steam keeps the
+  #    error and the Library page crashes after sign-in. Skip it when Steam is not ready.
+  # 2. Steam also lists the shortcuts of the account's other online machines: not ours to adopt.
+  postPatch = ''
+    substituteInPlace frontend/src/index.tsx --replace-fail \
+      'const report = checkSteamInternals(' \
+      'if (!inTime) return; const report = checkSteamInternals('
+    substituteInPlace frontend/src/utils/steamShortcuts.ts --replace-fail \
+      'const appIds = Array.from(deckApps.keys());' \
+      'const appIds = Array.from(deckApps.keys()).filter((id) => { const app = (typeof appStore === "undefined" ? null : appStore.GetAppOverviewByAppID(id)) as any; return !app?.per_client_data?.length || app.local_per_client_data; });'
+  '';
 
   pnpmRoot = "frontend";
   pnpmDeps = pnpm_10.fetchDeps {
