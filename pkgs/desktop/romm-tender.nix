@@ -53,6 +53,10 @@ stdenv.mkDerivation (finalAttrs: {
     runHook postInstall
   '';
 
+  # Steam runs bin/tender-rom-launcher with its overlay in LD_PRELOAD: nixpkgs' bash dies on it
+  # (no libGL), /bin/bash does not.
+  dontPatchShebangs = true;
+
   # The prebuilt .so files run in SteamOS's and nixpkgs' glibc alike.
   dontPatchELF = true;
   dontStrip = true;
