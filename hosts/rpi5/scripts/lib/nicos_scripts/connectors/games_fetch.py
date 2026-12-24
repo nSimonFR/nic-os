@@ -5,8 +5,8 @@ games-fetch: copy each Steam machine's game-process log into the games-to-ryot i
 One ssh per host streams a tar of Steam's logs/gameprocess_log.txt and every
 userdata/<id>/config/shortcuts.vdf; a second reads the host's timezone (the log
 stamps local time); a third greps the "Logging on [U:1:id]" lines of connection_log
-(which Steam account was signed in when) into logons.txt, merged across runs because
-Steam keeps only one rotated log. A host that is off is skipped: the log keeps its sessions, so
+(which Steam account was signed in when) into logons.txt, and its suspend / resume
+lines into power.txt, both merged across runs because Steam keeps only one rotated log. A host that is off is skipped: the log keeps its sessions, so
 the next run catches up. Runs as the user holding the ssh key; games-to-ryot reads
 the inbox as another user.
 
@@ -46,14 +46,18 @@ REMOTE_TAR = (
     'cd "$HOME/{steam_dir}" && tar -cf - {log} '
     "$(ls userdata/*/config/shortcuts.vdf 2>/dev/null)"
 )
-REMOTE_LOGONS = (
+REMOTE_CONNECTIONS = (
     'cd "$HOME/{steam_dir}/logs" && cat connection_log.previous.txt '
-    'connection_log.txt 2>/dev/null | grep -a "Logging on \\[U:1:"; true'
+    "connection_log.txt 2>/dev/null | grep -aE "
+    '"Logging on \\[U:1:|OnSystemPowerState(Suspend|Resume)"; true'
 )
 LOGON_RE = re.compile(
     r"^\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\] .*?Logging on \[U:1:(\d+)\]"
 )
 STORED_RE = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) (\d+)$")
+POWER_RE = re.compile(
+    r"^\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\] .*?OnSystemPowerState(Suspend|Resume)"
+)
 
 
 def ssh(host, command, key=""):
@@ -114,24 +118,35 @@ def merge_logons(old, raw):
     return "\n".join(out) + "\n" if out else ""
 
 
-def store_logons(d, raw):
-    path = os.path.join(d, "logons.txt")
+def merge_power(old, raw):
+    """power.txt text from the stored one and fresh connection_log lines: one
+    "<local time> Suspend|Resume" line per event."""
+    events = set(old.splitlines())
+    for line in raw.splitlines():
+        if m := POWER_RE.match(line):
+            events.add(f"{m.group(1)} {m.group(2)}")
+    return "\n".join(sorted(events)) + "\n" if events else ""
+
+
+def store_merged(d, name, merge, raw):
+    path = os.path.join(d, name)
     try:
         with open(path) as f:
             old = f.read()
     except OSError:
         old = ""
-    text = merge_logons(old, raw)
+    text = merge(old, raw)
     if text:
         with open(path + ".tmp", "w") as f:
             f.write(text)
         os.replace(path + ".tmp", path)
 
 
-def store(inbox, host, files, tz, logons=""):
+def store(inbox, host, files, tz, connections=""):
     d = os.path.join(inbox, host["name"])
     ensure_dir(d)
-    store_logons(d, logons)
+    store_merged(d, "logons.txt", merge_logons, connections)
+    store_merged(d, "power.txt", merge_power, connections)
     for name in os.listdir(d):
         if name.startswith("shortcuts-"):
             os.remove(os.path.join(d, name))
@@ -157,9 +172,9 @@ def store(inbox, host, files, tz, logons=""):
     os.chmod(d, 0o750)
 
 
-def host_logons(host, key):
-    """Raw "Logging on" lines of the host's connection logs, "" if unreadable."""
-    command = REMOTE_LOGONS.format(steam_dir=host["steam_dir"])
+def host_connections(host, key):
+    """Raw "Logging on" and suspend / resume lines of the host's connection logs, "" if unreadable."""
+    command = REMOTE_CONNECTIONS.format(steam_dir=host["steam_dir"])
     try:
         return ssh(host, command, key).decode(errors="replace")
     except (OSError, subprocess.SubprocessError):
@@ -181,7 +196,7 @@ def fetch_host(host, inbox, key):
     if LOG_MEMBER not in files:
         log(f"{host['name']}: no {LOG_MEMBER}")
         return False
-    store(inbox, host, files, host_tz(host, key), host_logons(host, key))
+    store(inbox, host, files, host_tz(host, key), host_connections(host, key))
     log(f"{host['name']}: {len(files)} files fetched")
     return True
 

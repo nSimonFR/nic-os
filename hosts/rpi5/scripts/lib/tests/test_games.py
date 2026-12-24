@@ -126,6 +126,7 @@ def test_payload_is_derived_from_the_session_only():
         "appid": 7,
         "start": 1796115605,
         "end": 1796117405,
+        "played": 1500,
         "label": "Steam Deck",
     }
     p = games.activity_payload("ent", s)
@@ -135,7 +136,7 @@ def test_payload_is_derived_from_the_session_only():
         == p["entry"]["when"]["finishedOn"]
         == "2026-12-01T09:30:05.000Z"
     )
-    assert p["entry"]["timeSpent"] == 30
+    assert p["entry"]["timeSpent"] == 25  # awake minutes, not end - start
     assert p["entry"]["consumedOn"] == "Steam Deck"
     assert games.activity_payload("ent", s) == p  # a resend is byte-identical
 
@@ -330,3 +331,43 @@ def test_a_host_without_logons_is_held_back_and_early_sessions_are_kept(tmp_path
 def test_config_derives_the_account_id_from_steam_id64():
     assert games.Config(steam_id64=str(76561197960265728 + NICO)).owner == NICO
     assert games.Config().owner == 0
+
+
+POWER_LINES = (
+    "[2026-12-01 10:10:00] CCMInterface::OnSystemPowerStateSuspend\n"
+    "[2026-12-01 10:10:00] CCMInterface::OnSystemPowerStateSuspend - Disconnecting\n"
+    "[2026-12-01 10:25:00] CCMInterface::OnSystemPowerStateResume -- CM interface\n"
+)
+
+
+def test_merge_power_keeps_one_line_per_event_and_old_history():
+    old = "2026-11-30 20:00:00 Suspend\n"
+    got = games_fetch.merge_power(old, LOGON_LINES + POWER_LINES)
+    assert got == (
+        "2026-11-30 20:00:00 Suspend\n"
+        "2026-12-01 10:10:00 Suspend\n"
+        "2026-12-01 10:25:00 Resume\n"
+    )
+    assert games_fetch.merge_logons("", POWER_LINES) == ""
+
+
+def test_sleep_is_not_play_time(tmp_path):
+    inbox = inbox_with_logons(tmp_path, None)
+    assert [s["played"] for s in games.read_inbox(inbox)] == [1800, 1200]
+    (tmp_path / "deck" / "power.txt").write_text(
+        games_fetch.merge_power("", POWER_LINES)
+    )
+    first, second = games.read_inbox(inbox)
+    assert first["end"] - first["start"] == 1800  # the session keeps its real end
+    assert (first["played"], second["played"]) == (900, 1200)
+
+
+def test_a_suspend_with_no_resume_counts_no_sleep(tmp_path):
+    (tmp_path / "power.txt").write_text(
+        "2026-12-01 09:00:00 Suspend\n"
+        "2026-12-01 10:00:05 Suspend\n"
+        "2026-12-01 10:00:15 Resume\n"
+        "2026-12-01 11:00:00 Suspend\n"
+    )
+    [(a, b)] = games.read_sleeps(str(tmp_path / "power.txt"), "Europe/Paris")
+    assert (a, b) == (1796115605, 1796115615)
