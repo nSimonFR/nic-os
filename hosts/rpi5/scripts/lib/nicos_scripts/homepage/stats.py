@@ -342,6 +342,7 @@ class Stats:
         "airtrail",
         "forgejo",
         "ryot",
+        "romm",
         "memos",
         "showmycards",
         "nextcloud",
@@ -1611,6 +1612,25 @@ def fetch_ryot(cfg, run):
     }
 
 
+def fetch_romm(cfg, run):
+    # Straight from Postgres, so the tile holds no API key and never wakes RomM.
+    # Hours cover every account: the library is shared.
+    def total(sql):
+        return int(pg_superuser(cfg, run, "romm", sql) or 0)
+
+    return {
+        "games": total("SELECT COUNT(*) FROM roms;"),
+        "hours": round(
+            total("SELECT COALESCE(SUM(duration_ms), 0) FROM play_sessions;")
+            / 3_600_000
+        ),
+        "size": total(
+            "SELECT COALESCE(SUM(file_size_bytes), 0) FROM rom_files"
+            " WHERE NOT missing_from_fs;"
+        ),
+    }
+
+
 def _sections(text):
     """{heading: body lines} of a journal-daily entry, keyed by its "### " line."""
     out, cur = {}, None
@@ -2722,6 +2742,7 @@ FETCHERS = {
     "airtrail": fetch_airtrail,
     "forgejo": fetch_forgejo,
     "ryot": fetch_ryot,
+    "romm": fetch_romm,
     "memos": fetch_memos,
     "freereps": fetch_freereps,
     "aperture": fetch_aperture,
