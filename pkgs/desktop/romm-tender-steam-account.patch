@@ -1,0 +1,14 @@
+--- a/backend/adapters/steam_config.py
++++ b/backend/adapters/steam_config.py
+@@ -37,6 +37,11 @@
+         for base in steam_paths:
+             if os.path.isdir(base):
+                 users = [d for d in os.listdir(base) if d.isdigit()]
++                # The account this process serves, set by nic-tender: the newest
++                # mtime below often names the other one (upstream issue #2790).
++                account = os.environ.get("TENDER_STEAM_ACCOUNT")
++                if account:
++                    return os.path.join(base, account) if account in users else None
+                 if len(users) == 1:
+                     return os.path.join(base, users[0])
+                 if len(users) > 1:

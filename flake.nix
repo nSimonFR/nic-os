@@ -202,6 +202,12 @@
       url = "github:Hyaxia/blogwatcher/v0.0.4";
       flake = false;
     };
+    # Tender (RomM library into Steam). A commit, not a tag: only main runs without
+    # Decky; move to the first release after 0.33.1 when it exists.
+    romm-tender-src = {
+      url = "github:danielcopper/romm-tender/cd78bb2a3422a4b89816ce6e277fb3c8808df6c8";
+      flake = false;
+    };
     calino-src = {
       url = "github:Ivan-Malinovski/calino/v0.43.0";
       flake = false;
@@ -638,6 +644,8 @@
               inherit (pkgs) findmy;
               # `nix run .#wifivault`: Wi-Fi passwords <-> Vaultwarden.
               inherit (pkgs) wifivault;
+              # `nix build .#romm-tender`: the Deck's RomM client (hosts/steamdeck/tender.nix).
+              inherit (pkgs) romm-tender;
             }
           ))
           {

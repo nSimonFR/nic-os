@@ -77,6 +77,10 @@ inputs: final: _prev: {
   # and hosts/rpi5/life/findmy.nix (the map for the iPhone).
   findmy = final.callPackage ./cli/findmy { };
 
+  # Tender: a RomM library in Steam. Consumers: hosts/steamdeck/tender.nix and
+  # `nix build .#romm-tender`.
+  romm-tender = final.callPackage ./desktop/romm-tender.nix { };
+
   # wifivault: Wi-Fi passwords <-> the Vaultwarden "Wi-Fi" org. Consumers:
   # hosts/nbookpro/wifivault.nix and hosts/steamdeck/wifivault.nix.
   wifivault = final.callPackage ./cli/wifivault { };
