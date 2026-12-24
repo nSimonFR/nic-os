@@ -43,6 +43,17 @@ in
     ];
   };
 
+  # RetroDECK opened in Desktop Mode outlives the desktop, then takes the bare screen
+  # (/dev/dri/card0): Game Mode can't start, and after three tries SteamOS resets Steam.
+  xdg.configFile."systemd/user/app-flatpak-net.retrodeck.retrodeck-.scope.d/session.conf".text = ''
+    [Unit]
+    PartOf=graphical-session.target
+    After=graphical-session.target
+
+    [Scope]
+    TimeoutStopSec=15
+  '';
+
   # Not nix-flatpak's update.auto: it moves a pinned app to the latest version, then back.
   systemd.user.services.nic-flatpak-update = {
     Unit.Description = "Update the unpinned Flatpaks";
