@@ -20,6 +20,7 @@ let
   # (`/pr`, etc.). The SKILL.md frontmatter is benign for
   # Claude Code, which only reads the `description` field.
   claudeSlashCommandSkills = [
+    "catch-up"
     "pr"
     "snooze"
   ];
