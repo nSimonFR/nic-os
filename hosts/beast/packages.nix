@@ -93,7 +93,8 @@ in
       ];
     })
 
-    # VODKA (skuza-oss/vodka): the portable ZIP is unpacked by hand in ~/Games/vodka;
+    # Vodka Continued (git.gtahub.st/ClemEsBot1/vodka-continued, the fork that took over from
+    # skuza's VODKA): the portable archive is unpacked by hand in ~/Games/vodka;
     # this runs its linux/ scripts through umu with a Nix GE-Proton, which they
     # can't find on their own (it isn't under ~/.local/share/Steam).
     # Pinned to GE-Proton11-16: the vkd3d-proton in 11-12 crashes GTA VI at shader

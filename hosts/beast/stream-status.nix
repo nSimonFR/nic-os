@@ -29,7 +29,7 @@ let
         last=$(grep -aoE 'CLIENT (DIS)?CONNECTED' ${home}/.config/sunshine/sunshine.log 2>/dev/null | tail -1)
         # The session only runs while nobody is logged in, so a vodka game is the streamed one.
         game=
-        pgrep -u ${username} -f 'vodka[.]exe run' >/dev/null && game="GTA VI"
+        pgrep -u ${username} -f 'vodka(-continued)?[.]exe run' >/dev/null && game="GTA VI"
         if [[ $last == "CLIENT CONNECTED" ]]; then
           msg+=("Moonlight: streaming ''${game:-the desktop}")
         elif [[ -n $game ]]; then
