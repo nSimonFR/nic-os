@@ -67,10 +67,8 @@ in
       "gramps"
       "iterm2"
       "keybase"
-      "keyboardcleantool"
       "ledger-wallet"
       "linear"
-      "maccy"
       "macmediakeyforwarder"
       # Client for beast's Sunshine (hosts/beast/sunshine.nix): pair once, then host `beast`.
       "moonlight"
@@ -103,7 +101,6 @@ in
       Aware = 1082170746;
       Slack = 803453959;
       Spark = 6445813049;
-      Amphetamine = 937984704;
       TheUnarchiver = 425424353;
     };
   };

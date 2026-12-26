@@ -36,5 +36,5 @@ have=$(jq '[.SpacesDisplayConfiguration["Management Data"].Monitors[] | select(.
 check "$have/$(jq .desktopCount "$cfg") desktops" "add them in Mission Control, then mac-desktop-setup" test "$have" -ge "$(jq .desktopCount "$cfg")"
 browser=$(jq -r .browser "$cfg")
 check "default browser $browser" mac-desktop-setup grep -qx "\* $browser" <<<"$(defaultbrowser)"
-echo "By hand: Accessibility (Thaw, Raycast, Rocket, Maccy, T3), Screen Recording (Thaw, T3)."
+echo "By hand: Accessibility (Thaw, Raycast, Rocket, Vorssaint, T3), Screen Recording (Thaw, T3)."
 exit "$fails"
