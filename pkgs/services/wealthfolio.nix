@@ -33,15 +33,15 @@
 }:
 let
   # renovate: datasource=docker depName=wealthfolio/wealthfolio
-  version = "3.14.1";
+  version = "3.13.1";
 
   # docker.io/wealthfolio/wealthfolio:3.6.3, per-arch manifest digests.
   # `latest` pointed at these same digests when this was pinned.
   images = {
     aarch64-linux = {
       arch = "arm64";
-      imageDigest = "sha256:083fc9542e855fa9f9ef67e3c67ab330bdea4ef8ff17e59f43ec722bff9c2530";
-      hash = "sha256-oQCqM0de8FySiqexDGQgO6D+/472wfgBp/dI/diGWL8=";
+      imageDigest = "sha256:a51bf08440ec3c517b728e4d5a7d9134cc564e1749eec45bd4f0b7f39573336e";
+      hash = "sha256-MjLgDqROnBONMgABj+bJowFr1zQeKqI+Cz7iUmysvd8=";
     };
   };
 
