@@ -4,6 +4,7 @@ Virtual pad N is Steam slot N; Steam reshuffles slots as controllers come and go
 lists them in virtualgamepadinfo.txt. External controllers take ports 1..N in slot
 order; the Deck (type=steam) only plays when nothing else is connected.
 Port 1's bindings are copied to every port.
+Docked on a TV, Dolphin renders at 3x (1920 wide, the Steam tiles run at Native); 2x handheld.
 """
 import os
 import pathlib
@@ -80,8 +81,13 @@ for i, p in enumerate(slots):
     text = re.sub(rf"^SIDevice{i} = .*$", f"SIDevice{i} = {0 if p is None else 6}", text, flags=re.M)
 write(ini, text)
 
+docked = any(c.name != "card0-eDP-1" and (c / "status").read_text().strip() == "connected"
+             for c in pathlib.Path("/sys/class/drm").glob("card*-*") if (c / "status").exists())
+gfx = D / "GFX.ini"
+write(gfx, re.sub(r"^InternalResolution = .*$", f"InternalResolution = {3 if docked else 2}", gfx.read_text(), flags=re.M))
+
 for game in GC_PAD_WII:
     f = GAMES / f"{game}.ini"
     text = re.sub(r"^\[Controls\]\n(?:(?!\[).*\n?)*", "", f.read_text() if f.exists() else "", flags=re.M)
     write(f, text.rstrip("\n") + "\n[Controls]\n" + "".join(f"WiimoteSource{i} = 0\n" for i in range(4)))
-print("ports:", ["off" if p is None else f"pad {p}" for p in slots])
+print("ports:", ["off" if p is None else f"pad {p}" for p in slots], "docked" if docked else "handheld")
