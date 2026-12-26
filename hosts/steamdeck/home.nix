@@ -7,6 +7,7 @@
     ./auto-update.nix
     ./beszel-agent.nix
     ./decky-update.nix
+    ./dolphin-pad-order.nix
     ./flatpak.nix
     ./moonlight.nix
     ./ge-proton-update.nix
