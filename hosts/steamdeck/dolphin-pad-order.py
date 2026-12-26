@@ -1,8 +1,8 @@
 """Map Dolphin's GameCube ports and Wiimotes to Steam's virtual pads.
 
-Steam slot 0 is always the Deck's own controls, so when docked the controllers in
-people's hands are pads 1..3: they take ports 1..N, the Deck the next one.
-Port 1's bindings are copied to every port.
+Virtual pad N is Steam slot N; Steam reshuffles slots as controllers come and go and
+lists them in virtualgamepadinfo.txt. External controllers take ports 1..N in slot
+order, the Deck (type=steam) the next one. Port 1's bindings are copied to every port.
 """
 import os
 import pathlib
@@ -10,6 +10,7 @@ import re
 import time
 
 D = pathlib.Path.home() / ".var/app/net.retrodeck.retrodeck/config/dolphin-emu"
+INFO = pathlib.Path.home() / ".local/share/Steam/config/virtualgamepadinfo.txt"
 
 
 def dolphin_running():
@@ -49,7 +50,9 @@ if not (D / "GCPadNew.ini").exists():
 
 devices = pathlib.Path("/proc/bus/input/devices").read_text()
 pads = sorted(int(n) for n in re.findall(r'^N: Name="Microsoft X-Box 360 pad (\d+)"', devices, re.M))
-order = ([p for p in pads if p != 0] + [0])[:4] if pads else [0]
+info = INFO.read_text() if INFO.exists() else ""
+deck = {int(s) for s, body in re.findall(r"^\[slot (\d+)\]\n((?:[^\[].*\n?)*)", info, re.M) if "type=steam" in body}
+order = (sorted(pads, key=lambda p: (p in deck, p)) or [0])[:4]
 slots = order + [None] * (4 - len(order))
 
 remap("GCPadNew.ini", "GCPad", slots, lambda b, on: b)

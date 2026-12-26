@@ -131,8 +131,8 @@ Settings that are ours, to set again on a fresh install:
 - Dolphin: `EnableCheats = True`, 16:9 and skip-intro codes in `GameSettings/<ID>.ini`, and an empty
   `LanguageCode` (RetroDECK ships no translations: any value stops the game on an error box).
 - Dolphin controllers (`dolphin-pad-order.nix`): GameCube ports and Wiimotes go to Steam's virtual pads,
-  external controllers first and the Deck (always Steam slot 0) last, remapped on every (dis)connect while
-  Dolphin is closed. Port 1's bindings are copied to the other ports: change them there.
+  external controllers first and the Deck last, in Steam's slot order from `virtualgamepadinfo.txt` (slots
+  reshuffle on every (dis)connect), remapped while Dolphin is closed. Port 1's bindings are copied to the other ports: change them there.
 
 RetroDECK's own multi-user mode is not used: it never runs when a game is started from a tile.
 
