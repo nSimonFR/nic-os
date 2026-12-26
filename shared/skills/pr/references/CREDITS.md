@@ -6,6 +6,9 @@
 [`show-me`](https://github.com/humanlayer/skills/blob/main/plugins/show-me/skills/show-me/SKILL.md)
 skill (HumanLayer).
 
+The pushback-to-draft rule in `SKILL.md` comes from `full-stop` in
+[t3dotgg/tstack](https://github.com/t3dotgg/tstack) (MIT, Theo Browne).
+
 ---
 
 MIT License

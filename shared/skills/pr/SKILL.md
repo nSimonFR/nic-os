@@ -10,6 +10,11 @@ check still runs before any push); `no-review` or `steward` (skip 4);
 a level `low`…`max` (review effort, default `high`); `stop` (unwatch, say what is pending).
 If the user said to ask first, show findings and wait before any push or reply.
 
+**Pushback = draft.** When the user disagrees with, questions or wants changes to an open PR of
+yours, run `gh pr ready --undo` before you investigate or edit, and check auto-merge is off
+(`gh pr view --json isDraft,autoMergeRequest`; else `gh pr merge --disable-auto`): an approved PR
+could merge under them. `gh pr ready` once it is resolved and pushed. Already merged: say so first.
+
 1. **Conventions.** The repo's rules win over this file. Read `CLAUDE.md` / `AGENTS.md`
    (and the notes they index for PRs/CI), `CONTRIBUTING.md`, the PR template, and
    `.claude/skills/steward/SKILL.md` if present (house rules for the watch). Extract:
@@ -18,16 +23,18 @@ If the user said to ask first, show findings and wait before any push or reply.
    in progress. `gh pr list --head <branch>` — update an existing PR, never open a second;
    if someone else's PR owns the branch, push nothing. Read the full diff. On rebase-merge
    repos every commit lands verbatim: fix messages now. Changed a signature? Grep its callers
-   and test doubles yourself. Uncommitted work: `git status`, stage files by name (never
-   `-A`), commit per step 1. Stop and ask instead when a file looks like a secret (`.env`,
+   and test doubles yourself. Prove the change directly (repro before/after, or run it),
+   not only by green tests: it is the body's Evidence. Uncommitted work: `git status`, stage
+   files by name (never `-A`), commit per step 1. Stop and ask instead when a file looks like a secret (`.env`,
    keys, credentials, `password*`) or configures git, CI or an agent (`.github/`,
    `.gitignore`, `CLAUDE.md`) and the task wasn't that. Forks and GitHub Enterprise: push the
    branch, tell the user to open the PR.
 3. **Create.** Push (never to base, never forced), `gh pr create --base <base> --body-file -`
    with step 1's account and flags. Body from [`references/body.md`](references/body.md),
    folded into the repo template if there is one. Print the full URL.
-4. **Review.** Run the `code-review` skill on the PR at the given effort. Without it (Codex,
-   pi), review the diff in a fresh subagent, correctness first. Fix findings that are real
+4. **Review.** Run the `code-review` skill on the PR at the given effort; without it (Codex,
+   pi), review the diff in a fresh subagent, correctness first. If the user asked for a sol loop,
+   run the `sol-loop` skill instead. Fix findings that are real
    bugs and push; optional ones get a mention in the report, not a commit.
 5. **Watch**, except when the next step is the user's own review or approval: then hand back
    with the URL and don't watch or monitor, unless they asked you to (`steward`, "babysit").
