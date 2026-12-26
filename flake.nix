@@ -24,7 +24,7 @@
     # Home Assistant only. HA migrates its .storage in place and cannot read it
     # back with an older release (2026-08-23: six days of crash loop after the
     # shared pin moved backwards). Only ever move this to an equal or newer HA.
-    nixpkgs-hass.url = "github:NixOS/nixpkgs/2a055e341094dd530509bf54f0f8d3f48c815ffe";
+    nixpkgs-hass.url = "github:NixOS/nixpkgs/a4f63f649e1f7ca44e7f74046eb5c26de4d12081";
 
     # RomM only: its module gained the scan worker on 2026-12-13, after the shared
     # pin, and bumping that one would also move Immich on the rpi5 and beast.
@@ -258,7 +258,7 @@
     # gzipped-JSONL bulk feed, fixed in 38c0019b (unreleased). Go back to a tag
     # once one contains it.
     showmycards-src = {
-      url = "github:showmycards/showmycards/b9b322c4acb16466c64c5da6a0be3d6ac6f1601a";
+      url = "github:showmycards/showmycards/9f0f4aab029923755ce4fd72aad54e8ddaf0c986";
       flake = false;
     };
 
