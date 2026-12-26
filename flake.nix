@@ -215,7 +215,7 @@
     # Tags are bare (`2.2.1`). The iOS app 2.2 needs a 2.2 server: older builds
     # 404 its /api/v1/sync-state and log its uploads as `hae_rest`.
     freereps-src = {
-      url = "github:meltforce/FreeReps/2.4.6";
+      url = "github:meltforce/FreeReps/2.4.4";
       flake = false;
     };
     ha-linky-src = {
