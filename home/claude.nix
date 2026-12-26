@@ -23,6 +23,8 @@ let
     "catch-up"
     "pr"
     "snooze"
+    "sol-loop"
+    "takeover"
   ];
 
   skillTargets = [
