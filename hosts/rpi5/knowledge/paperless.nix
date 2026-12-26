@@ -218,7 +218,7 @@ let
       inherit version format;
       dist = "py3";
       python = "py3";
-      hash = "sha256-+aiUeKzlI9Q8mENvvUJwO9lflOXXVQj1dm9dG62baNA=";
+      hash = "sha256-Gjq+JmphtVzg//eXvh/GPGxlp6vsHIvNmQaGJXVI+Gk=";
     };
     dependencies = with pkgs.python3Packages; [
       beautifulsoup4
@@ -241,7 +241,7 @@ let
       inherit version format;
       dist = "py3";
       python = "py3";
-      hash = "sha256-Hnsq/7LhH+v/iX2DJH+WZ5lCfSeZnvjssvdSXTcu0Aw=";
+      hash = "sha256-evIsfsNiV/lOl2KnBioMnmSeSluscyB/h70nqkpLFww=";
     };
     dependencies = with pkgs.python3Packages; [
       amazon-auth
