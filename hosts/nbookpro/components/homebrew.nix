@@ -92,6 +92,7 @@ in
       # Beta channel: a 3.0 layout is ignored by the stable 2.x app.
       "thaw@beta"
       "transmission"
+      "vorssaint"
       "webtorrent"
       "whatsapp"
       "zed"
