@@ -1,4 +1,4 @@
-# GameCube ports and Wiimotes follow the connected controllers (Deck only when alone).
+# GameCube ports and Wiimotes follow the connected controllers (by physical name; Deck only when alone).
 { lib, pkgs, ... }:
 let
   padOrder = pkgs.writers.writePython3Bin "nic-dolphin-pad-order" {
@@ -18,10 +18,7 @@ in
   };
   systemd.user.paths.nic-dolphin-pad-order = {
     Unit.Description = "Watch for a controller (dis)connect";
-    Path.PathChanged = [
-      "/dev/input"
-      "%h/.local/share/Steam/config/virtualgamepadinfo.txt"
-    ];
+    Path.PathChanged = "/dev/input";
     Install.WantedBy = [ "paths.target" ];
   };
 }
