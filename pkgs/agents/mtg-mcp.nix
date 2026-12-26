@@ -12,23 +12,23 @@
 # scripts/nix-fix-hashes.py refreshes every per-platform hash.
 let
   # renovate: datasource=github-releases depName=nathanmartins/mtg-mcp extractVersion=^v(?<version>.+)$
-  version = "3.2.3";
+  version = "3.3.1";
   assets = {
     aarch64-darwin = {
       asset = "Darwin_arm64";
-      hash = "sha256-ijmbo+UUiNK3PK62x+bUe9Z9gPRlbkmErLPtJMuxRiI=";
+      hash = "sha256-XrqNgsyZj2FdUymOWm0aDXFC2Ecx1lrXHoUsTji9Lj4=";
     };
     x86_64-darwin = {
       asset = "Darwin_x86_64";
-      hash = "sha256-V9yvcsehMmsZNUiEGTLmrOGwxtr1RbSSjA/LgKhcJLE=";
+      hash = "sha256-Knld4VeOJkIxW0KcVse+Lo/W8VzLnq1UuOuJom9Zx6I=";
     };
     aarch64-linux = {
       asset = "Linux_arm64";
-      hash = "sha256-A6U0ryFpqHiQNjhR6MPnyiUg17wmnw4+ifwghzU/lYg=";
+      hash = "sha256-QEi65zT+ZpnMPRC71QFi6WJ1JRA5+qOqCQKUqXDyWJs=";
     };
     x86_64-linux = {
       asset = "Linux_x86_64";
-      hash = "sha256-ytP0M3MxhTUVfJ7/h7yjFKj9MBQL2ZcdexSo/8pwXu0=";
+      hash = "sha256-L97qZlgEzZGD7CYDcOIjMykexVjw7+c/p9Zo7gsSYQE=";
     };
   };
   inherit (stdenvNoCC.hostPlatform) system;
