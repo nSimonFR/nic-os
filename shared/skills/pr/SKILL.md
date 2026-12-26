@@ -11,9 +11,9 @@ a level `low`…`max` (review effort, default `high`); `stop` (unwatch, say what
 If the user said to ask first, show findings and wait before any push or reply.
 
 **Pushback = draft.** When the user disagrees with, questions or wants changes to an open PR of
-yours, run `gh pr ready --undo` before you investigate or edit, and check auto-merge is off
-(`gh pr view --json isDraft,autoMergeRequest`; else `gh pr merge --disable-auto`): an approved PR
-could merge under them. `gh pr ready` once it is resolved and pushed. Already merged: say so first.
+yours, run `gh pr ready <url> --undo` before you investigate or edit, and check auto-merge is off
+(`gh pr view <url> --json isDraft,autoMergeRequest`; else `gh pr merge <url> --disable-auto`): an approved PR
+could merge under them. `gh pr ready <url>` once it is resolved and pushed. Already merged: say so first.
 
 1. **Conventions.** The repo's rules win over this file. Read `CLAUDE.md` / `AGENTS.md`
    (and the notes they index for PRs/CI), `CONTRIBUTING.md`, the PR template, and
