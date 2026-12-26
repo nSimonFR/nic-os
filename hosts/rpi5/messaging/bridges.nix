@@ -28,11 +28,11 @@ let
     repo: version: src:
     pkgs.callPackage ../../../pkgs/services/mautrix-bridge.nix { inherit repo version src; };
   # renovate: datasource=github-releases depName=mautrix/meta extractVersion=^v(?<version>.+)$
-  instagramVersion = "0.2611.0";
+  instagramVersion = "0.2612.0";
   instagramSrc = pkgs.fetchurl {
     name = "mautrix-instagram-${instagramVersion}-arm64";
     url = "https://github.com/mautrix/meta/releases/download/v${instagramVersion}/mautrix-instagram-arm64";
-    hash = "sha256-OBt7svQ80F47uwNqhhdoIwrpQyuM/Xk87JkrEBKqdb8=";
+    hash = "sha256-PIdEJHTbsa5Kc3+GX2hDMgvZb/+NvW1Whyqtj4bNwqI=";
   };
   # renovate: datasource=github-releases depName=mautrix/discord extractVersion=^v(?<version>.+)$
   discordVersion = "0.7.7";
@@ -42,11 +42,11 @@ let
     hash = "sha256-AzwRW35c0xsVWiQuw3KwqGKWK6pUAWkNsuD6lnaJuck=";
   };
   # renovate: datasource=github-releases depName=mautrix/telegram extractVersion=^v(?<version>.+)$
-  telegramVersion = "0.2611.0";
+  telegramVersion = "0.2612.0";
   telegramSrc = pkgs.fetchurl {
     name = "mautrix-telegram-${telegramVersion}-arm64";
     url = "https://github.com/mautrix/telegram/releases/download/v${telegramVersion}/mautrix-telegram-arm64";
-    hash = "sha256-T29QL+52xLl6Sw9R105HEHNdD+TV7SRZN0q0UfahsVc=";
+    hash = "sha256-NLjOHbOImxqwt/jSHoZ2vw4OPTkDdgFJouC2j4T2j/A=";
   };
   # renovate: datasource=github-releases depName=mautrix/linkedin extractVersion=^v(?<version>.+)$
   linkedinVersion = "0.2611.0";
@@ -56,11 +56,11 @@ let
     hash = "sha256-YeFLwCXUXN+i6ATx8b8VIc2MNeyXTw6P+48fTPpOOv8=";
   };
   # renovate: datasource=github-releases depName=mautrix/twitter extractVersion=^v(?<version>.+)$
-  twitterVersion = "0.2609.0";
+  twitterVersion = "0.2612.0";
   twitterSrc = pkgs.fetchurl {
     name = "mautrix-twitter-${twitterVersion}-arm64";
     url = "https://github.com/mautrix/twitter/releases/download/v${twitterVersion}/mautrix-twitter-arm64";
-    hash = "sha256-gNa9v3cSHAbZB+khnVJ75S6ViYO+YFXVYr4d6k4aHTM=";
+    hash = "sha256-x8s/y7nb9w6lWhMPkQ79kms/ZLDTx1PHz2wEw8a6ozc=";
   };
 
   steamBridge = pkgs.callPackage ../../../pkgs/services/matrix-steam-bridge.nix { };

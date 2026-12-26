@@ -211,7 +211,7 @@ let
   amazon-auth = pkgs.python3Packages.buildPythonPackage rec {
     pname = "amazon-auth";
     # renovate: datasource=pypi depName=amazon-auth
-    version = "1.1.3";
+    version = "1.1.5";
     format = "wheel";
     src = pkgs.python3Packages.fetchPypi {
       pname = "amazon_auth";
@@ -234,7 +234,7 @@ let
   amazon-orders = pkgs.python3Packages.buildPythonPackage rec {
     pname = "amazon-orders";
     # renovate: datasource=pypi depName=amazon-orders
-    version = "6.0.2";
+    version = "6.0.4";
     format = "wheel";
     src = pkgs.python3Packages.fetchPypi {
       pname = "amazon_orders";

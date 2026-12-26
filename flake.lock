@@ -166,16 +166,16 @@
     "calino-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1795725548,
-        "narHash": "sha256-eSU57MOdgWCU1j94nX50owqi8W5egErWl8XsZxOGxas=",
+        "lastModified": 1797680789,
+        "narHash": "sha256-pWk641lhapv5ExOSqEz+d1UIfpaMB5d1HbjWXzHQmg4=",
         "owner": "Ivan-Malinovski",
         "repo": "calino",
-        "rev": "db366829661e6fa214734ad1883a5d5f73c6c848",
+        "rev": "dd578558618f74be9e2399d2c992dc667e2f3201",
         "type": "github"
       },
       "original": {
         "owner": "Ivan-Malinovski",
-        "ref": "v0.43.0",
+        "ref": "v0.45.0",
         "repo": "calino",
         "type": "github"
       }
@@ -706,16 +706,16 @@
     "freereps-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1796830379,
-        "narHash": "sha256-ze+l9YBbxX+KKA894ek77TeozOIlMorrbeijvHh72Ps=",
+        "lastModified": 1797227485,
+        "narHash": "sha256-XJpZW0fs2Klk5yBHju0SZfwgcAD9AeR2X2//uk35eCs=",
         "owner": "meltforce",
         "repo": "FreeReps",
-        "rev": "cc9724f6093e1ccbc2744ef400f925ea82b5fc56",
+        "rev": "ce90b95df990efe4bd21bfb96ed53ff8f60fec47",
         "type": "github"
       },
       "original": {
         "owner": "meltforce",
-        "ref": "2.4.4",
+        "ref": "2.4.6",
         "repo": "FreeReps",
         "type": "github"
       }
@@ -789,16 +789,16 @@
     "goplaces-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1796503316,
-        "narHash": "sha256-hrjvbJc6ABy0qhnOYS5JWIJTwMzbgvZzj5ifCgEbolQ=",
+        "lastModified": 1797969374,
+        "narHash": "sha256-Haj2ZGQ7IbHm5gcvf+BWTGkyiRNwf00GXofIs1AZzyU=",
         "owner": "steipete",
         "repo": "goplaces",
-        "rev": "afb6eddb1e910c5e37cd9ef5aec0a3106a4fd991",
+        "rev": "82ede07f76b4abd371543daa0b42339c2aef8c97",
         "type": "github"
       },
       "original": {
         "owner": "steipete",
-        "ref": "v0.5.1",
+        "ref": "v0.5.4",
         "repo": "goplaces",
         "type": "github"
       }
@@ -1033,16 +1033,16 @@
     "nextcloud-mcp-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1796989705,
-        "narHash": "sha256-9A7CKx//Ema4+eGelPq/NoHB2dNQVpZg7RObujPCByU=",
+        "lastModified": 1797976051,
+        "narHash": "sha256-cBShwefRH8Zol2ox1oQFroQ/qPetZ/jptXfyGF0QNxQ=",
         "owner": "cbcoutinho",
         "repo": "nextcloud-mcp-server",
-        "rev": "674d0985bd87da530851bfa390650a057c0cff91",
+        "rev": "8dd685606dad044f34467bf0b56fb73098ff01be",
         "type": "github"
       },
       "original": {
         "owner": "cbcoutinho",
-        "ref": "v0.262.0",
+        "ref": "v0.278.1",
         "repo": "nextcloud-mcp-server",
         "type": "github"
       }
