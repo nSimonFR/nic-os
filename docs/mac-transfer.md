@@ -27,7 +27,7 @@ scripts and the list of personal folders live outside this public repo.
    Mirror deletions (`rsync --delete`) for version-controlled folders.
 6. Permissions, by hand: Full Disk Access for
    `~/.local/libexec/mautrix-imessage/mautrix-imessage`; Accessibility for Thaw,
-   Raycast, Rocket, Maccy, T3; Screen Recording for Thaw, T3; Thaw's file dialog
+   Raycast, Rocket, Vorssaint, T3; Screen Recording for Thaw, T3; Thaw's file dialog
    for `com.apple.MenuBar.plist`. T3 and the bridge are re-signed with a local
    certificate (`desktop.nix`, log `~/Library/Logs/mac-codesign.log`), so their grants
    survive rebuilds; grant them after its first run. Other nix apps are ad-hoc

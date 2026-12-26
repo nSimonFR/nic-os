@@ -25,6 +25,7 @@
     ./meet-headset.nix
     ./tailmux-dns.nix
     ./taildrop-receive.nix
+    ./vorssaint.nix
     ../../shared/t3-keybindings.nix
   ];
 

@@ -35,7 +35,6 @@ let
           "Thaw"
           "Raycast"
           "Rocket"
-          "Maccy"
           "TailmuxBar"
           "MacMediaKeyForwarder"
           "Aware"
