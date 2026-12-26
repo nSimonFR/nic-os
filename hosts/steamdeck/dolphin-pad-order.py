@@ -2,8 +2,8 @@
 
 Steam reorders its virtual pads when a game starts (the Deck moves from slot 0 to
 last), so ports are bound to the physical controllers by name, in connection order;
-Steam does not grab them. The Deck's own controls (a Steam virtual pad) get port 1
-only when nothing else is connected. Bindings come from <ini>.nic-template (Xbox layout),
+Steam does not grab them. The Deck's own controls (a Steam virtual pad) take the next
+port: in game, Steam gives the Deck the slot after the external controllers. Bindings come from <ini>.nic-template (Xbox layout),
 made once from port 1: edit that file to change them.
 Docked on a TV, Dolphin renders at 3x (1920 wide, the Steam tiles run at Native); 2x handheld.
 """
@@ -16,16 +16,16 @@ D = pathlib.Path.home() / ".var/app/net.retrodeck.retrodeck/config/dolphin-emu"
 GAMES = pathlib.Path.home() / ".var/app/net.retrodeck.retrodeck/data/dolphin-emu/GameSettings"
 # Wii games that take GameCube controllers: emulated Wiimotes off, so the pads are GC pads.
 GC_PAD_WII = ["RMCP01"]  # Mario Kart Wii
-DECK = "Microsoft X-Box 360 pad 0"
 # Template inputs (Xbox layout: DualSense, Xbox and Steam's pads) for pads with another layout,
-# from Steam's SDL mapping. Twin USB PS2 Adapter: a:b2 b:b1 x:b3 y:b0 L1:b6 R1:b7 L2:b4 R2:b5
-# back:b8 start:b9 L3:b10 R3:b11, sticks a0 a1 / a3 a2, d-pad hat.
+# from Steam's SDL mapping. Dolphin names buttons of BTN_JOYSTICK pads "Button N", same as SDL.
+# Twin USB PS2 Adapter: a:b2 b:b1 x:b3 y:b0 L1:b6 R1:b7 L2:b4 R2:b5 back:b8 start:b9 L3:b10 R3:b11,
+# sticks a0 a1 / a3 a2, d-pad hat.
 LAYOUTS = {
     "0810:0001": {
-        "SOUTH": "THUMB2", "EAST": "THUMB", "WEST": "TOP", "NORTH": "TRIGGER",
-        "TL": "BASE", "TR": "BASE2", "SELECT": "BASE3", "START": "BASE4",
-        "THUMBL": "BASE5", "THUMBR": "BASE6", "TL2": "TOP2", "TR2": "PINKIE",
-        "Full Axis 2+": "TOP2", "Full Axis 5+": "PINKIE", "Axis 2+": "TOP2", "Axis 5+": "PINKIE",
+        "SOUTH": "Button 2", "EAST": "Button 1", "WEST": "Button 3", "NORTH": "Button 0",
+        "TL": "Button 6", "TR": "Button 7", "SELECT": "Button 8", "START": "Button 9",
+        "THUMBL": "Button 10", "THUMBR": "Button 11", "TL2": "Button 4", "TR2": "Button 5",
+        "Full Axis 2+": "Button 4", "Full Axis 5+": "Button 5", "Axis 2+": "Button 4", "Axis 5+": "Button 5",
         "Axis 4-": "Axis 2-", "Axis 4+": "Axis 2+",
         "Axis 6-": "Axis 4-", "Axis 6+": "Axis 4+", "Axis 7-": "Axis 5-", "Axis 7+": "Axis 5+",
     },
@@ -81,7 +81,7 @@ def remap(name, section, slots, enable):
     rest = [s for s in sections if s and not re.match(rf"\[{section}\d\]", s)]
     out = []
     for i, slot in enumerate(slots):
-        device, ids = slot or (f"evdev/0/{DECK}", None)
+        device, ids = slot or (f"evdev/0/Microsoft X-Box 360 pad {i}", None)
         b = enable(adapt(body, LAYOUTS.get(ids)), slot is not None)
         out.append(f"[{section}{i + 1}]\nDevice = {device}\n{b}\n")
     write(f, "".join(out) + "".join(rest))
@@ -94,7 +94,8 @@ while dolphin_running():
 if not (D / "GCPadNew.ini").exists():
     raise SystemExit(0)
 
-pads = controllers()[:4] or [(f"evdev/0/{DECK}", None)]
+pads = controllers()[:3]
+pads.append((f"evdev/0/Microsoft X-Box 360 pad {len(pads)}", None))  # the Deck
 slots = pads + [None] * (4 - len(pads))
 
 remap("GCPadNew.ini", "GCPad", slots, lambda b, on: b)
