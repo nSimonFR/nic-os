@@ -8,17 +8,22 @@ description: Have a model from another provider (GPT Sol) review the current cha
 
 Make the smallest changes that satisfy the reviewer, and push back on scope creep.
 
-**Private employer code** (Trusk included) goes to the user's personal ChatGPT account: name the
-repo and get a yes before the first round, unless they already gave it in this thread.
+**Private employer code** (Trusk included) would reach the user's personal ChatGPT account when Sol
+reviews: name the repo and get a yes before the first round, unless they already gave it in this thread.
 
 ## Reviewer
 
-GPT Sol, newest version, unless the user names a model. If you are a GPT model yourself, use
-Claude Opus instead: the point is another provider. In T3: `delegate_task` with
-`role: "review"`, `target: {"providerInstanceId": "codex", "model": "gpt-6.1-sol", "options":
-{"reasoningEffort": "high"}}` (`orchestrator_capabilities` with `search` lists newer ones).
-Outside T3: `codex exec -s read-only -m <model> -` with the brief on stdin. Quota or provider
-error (429 `usage_limit_reached`): report it with the reset time, never switch models silently.
+Another provider than yours, newest version, unless the user names a model:
+
+- **You are Claude (or anything but GPT):** GPT Sol. In T3, `delegate_task` with `role: "review"` and
+  `target: {"providerInstanceId": "codex", "model": "gpt-6.1-sol", "options": {"reasoningEffort":
+  "high"}}`. Outside T3, `codex exec -s read-only -m gpt-6.1-sol -`, brief on stdin.
+- **You are GPT:** Claude Opus. In T3, `delegate_task` with `role: "review"` and a `claudeAgent*`
+  instance, its newest Opus and `{"effort": "high"}`, all from `orchestrator_capabilities`. Outside
+  T3, `claude -p --model opus --permission-mode plan`, brief on stdin.
+
+Quota or provider error (429 `usage_limit_reached`): report it with the reset time, never switch
+models silently.
 
 Up to 3 rounds; 5 for security, auth, data loss or concurrency. Stop early when a round has only
 nits, or when your fixes touched only docs, comments, formatting or redundant tests.

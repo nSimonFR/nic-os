@@ -15,7 +15,9 @@ user's go (for a comment, on the exact text).
    uncommitted work included. The handoff is context, not proof. A T3 thread still running on it:
    say so and ask before starting, two agents must not edit the same branch.
 2. **Branch.** Default: a new branch, in its own worktree, that starts from the original head, so
-   their commits keep their authorship; your fixes are separate commits. Continue in place or
+   their commits keep their authorship; your fixes are separate commits. Uncommitted source work does not follow: copy it over first
+   (`git diff --binary HEAD` applied there, plus untracked files), leave the source untouched, and
+   commit it on its own before step 3. Continue in place or
    stacked only when asked, or when the source is the user's own agent thread and is stopped.
 3. **Update.** Read what changed on the intended base since they branched: solved elsewhere, APIs
    or ownership moved, code deleted? Superseded: report the evidence and stop. Otherwise merge
