@@ -130,6 +130,16 @@ Settings that are ours, to set again on a fresh install:
   fast-forwards at 4x on mGBA); RetroAchievements login.
 - Dolphin: `EnableCheats = True`, 16:9 and skip-intro codes in `GameSettings/<ID>.ini`, and an empty
   `LanguageCode` (RetroDECK ships no translations: any value stops the game on an error box).
+- Dolphin controllers (`dolphin-pad-order.nix`): GameCube ports and Wiimotes are bound to the physical
+  controllers by name, in connection order (Steam reorders its virtual pads when a game starts, so they
+  can't be bound by slot). The Deck's own controls take the next port (in game Steam gives the Deck the slot after the external
+  controllers). Bindings
+  come from `<ini>.nic-template` (Xbox layout) in Dolphin's config dir; pads with another layout (the Twin
+  USB PS2 adapter) get a translation table (`LAYOUTS`; Dolphin names BTN_JOYSTICK buttons "Button N"). Remapped on every (dis)connect while Dolphin is closed.
+  Mario Kart Wii (`GC_PAD_WII`) gets GameCube pads only: its Wiimotes are off in `GameSettings/RMCP01.ini`.
+  Docked on a TV it sets Dolphin's internal resolution to 3x (1920 wide), 2x handheld. Emulator tiles need Steam's
+  per-game resolution on Native (Default = 720p docked): CDP `SteamClient.Apps.SetAppResolutionOverride(appid, "Native")`.
+  Wii Sports, Galaxy 1/2 and NSMBW only read Wiimotes: there the pads stay emulated Wiimotes.
 
 RetroDECK's own multi-user mode is not used: it never runs when a game is started from a tile.
 
