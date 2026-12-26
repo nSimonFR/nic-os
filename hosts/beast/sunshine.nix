@@ -17,14 +17,14 @@ let
   swayConfig = pkgs.writeText "stream-session-sway.conf" ''
     output HEADLESS-1 mode 1280x800@60Hz
     exec env LD_LIBRARY_PATH=/run/opengl-driver/lib ${sunshine}
-    for_window [class="vodka.exe"] fullscreen enable
+    for_window [class="^vodka(-continued)?\.exe$"] fullscreen enable
   '';
   # The vodka launch/kill scripts live in ~ (not packaged yet). Under sway the launcher
   # takes DISPLAY/WAYLAND_DISPLAY from its environment; SINK= keeps Sunshine's virtual sink.
   # Reconnecting (Sunshine restart, dropped session) relaunches this entry: a game already
   # running is resumed as is instead of killed and restarted.
   gtaStart = pkgs.writeShellScript "sunshine-gta-start" ''
-    ${pkgs.procps}/bin/pgrep -f 'vodka\.exe run' >/dev/null && exit 0
+    ${pkgs.procps}/bin/pgrep -f 'vodka(-continued)?\.exe run' >/dev/null && exit 0
     ${home}/vodka-kill.sh
     RES=1280x800 SINK= exec ${home}/vodka-launch.sh
   '';

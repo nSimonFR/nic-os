@@ -7,7 +7,7 @@
 # run is not a failure; the next 15-min tick retries.
 { pkgs, ... }:
 let
-  gaming = pkgs.writeShellScript "gaming" "${pkgs.procps}/bin/pgrep -f 'SteamLaunch AppId=|vodka\\.exe run ' >/dev/null";
+  gaming = pkgs.writeShellScript "gaming" "${pkgs.procps}/bin/pgrep -f 'SteamLaunch AppId=|vodka(-continued)?\\.exe run ' >/dev/null";
   # `+`: outside the unit sandbox (ProtectProc hides other users' processes).
   noGame.serviceConfig.ExecCondition = "+${pkgs.writeShellScript "no-game" "! ${gaming}"}";
 in
