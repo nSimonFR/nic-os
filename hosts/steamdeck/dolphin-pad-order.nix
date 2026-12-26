@@ -1,4 +1,4 @@
-# GameCube ports and Wiimotes follow the connected controllers (external pads first, Deck last).
+# GameCube ports and Wiimotes follow the connected controllers (Deck only when alone).
 { lib, pkgs, ... }:
 let
   padOrder = pkgs.writers.writePython3Bin "nic-dolphin-pad-order" {
