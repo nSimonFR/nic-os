@@ -135,6 +135,9 @@ Settings that are ours, to set again on a fresh install:
   (dis)connect), the Deck only when nothing else is connected; remapped while Dolphin is closed. Port 1's
   bindings are copied to the other ports: change them there.
   Mario Kart Wii (`GC_PAD_WII`) gets GameCube pads only: its Wiimotes are off in `GameSettings/RMCP01.ini`.
+  Docked on a TV it sets Dolphin's internal resolution to 3x (1920 wide), 2x handheld. Emulator tiles need Steam's
+  per-game resolution on Native (Default = 720p docked): CDP `SteamClient.Apps.SetAppResolutionOverride(appid, "Native")`.
+  Wii Sports, Galaxy 1/2 and NSMBW only read Wiimotes: there the pads stay emulated Wiimotes.
 
 RetroDECK's own multi-user mode is not used: it never runs when a game is started from a tile.
 
