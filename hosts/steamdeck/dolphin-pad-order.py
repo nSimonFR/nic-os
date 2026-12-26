@@ -1,9 +1,10 @@
-"""Map Dolphin's GameCube ports and Wiimotes to Steam's virtual pads.
+"""Bind Dolphin's GameCube ports and Wiimotes to the connected controllers.
 
-Virtual pad N is Steam slot N; Steam reshuffles slots as controllers come and go and
-lists them in virtualgamepadinfo.txt. External controllers take ports 1..N in slot
-order; the Deck (type=steam) only plays when nothing else is connected.
-Port 1's bindings are copied to every port.
+Steam reorders its virtual pads when a game starts (the Deck moves from slot 0 to
+last), so ports are bound to the physical controllers by name, in connection order;
+Steam does not grab them. The Deck's own controls (a Steam virtual pad) get port 1
+only when nothing else is connected. Bindings come from <ini>.nic-template (Xbox layout),
+made once from port 1: edit that file to change them.
 Docked on a TV, Dolphin renders at 3x (1920 wide, the Steam tiles run at Native); 2x handheld.
 """
 import os
@@ -12,10 +13,23 @@ import re
 import time
 
 D = pathlib.Path.home() / ".var/app/net.retrodeck.retrodeck/config/dolphin-emu"
-INFO = pathlib.Path.home() / ".local/share/Steam/config/virtualgamepadinfo.txt"
 GAMES = pathlib.Path.home() / ".var/app/net.retrodeck.retrodeck/data/dolphin-emu/GameSettings"
 # Wii games that take GameCube controllers: emulated Wiimotes off, so the pads are GC pads.
 GC_PAD_WII = ["RMCP01"]  # Mario Kart Wii
+DECK = "Microsoft X-Box 360 pad 0"
+# Template inputs (Xbox layout: DualSense, Xbox and Steam's pads) for pads with another layout,
+# from Steam's SDL mapping. Twin USB PS2 Adapter: a:b2 b:b1 x:b3 y:b0 L1:b6 R1:b7 L2:b4 R2:b5
+# back:b8 start:b9 L3:b10 R3:b11, sticks a0 a1 / a3 a2, d-pad hat.
+LAYOUTS = {
+    "0810:0001": {
+        "SOUTH": "THUMB2", "EAST": "THUMB", "WEST": "TOP", "NORTH": "TRIGGER",
+        "TL": "BASE", "TR": "BASE2", "SELECT": "BASE3", "START": "BASE4",
+        "THUMBL": "BASE5", "THUMBR": "BASE6", "TL2": "TOP2", "TR2": "PINKIE",
+        "Full Axis 2+": "TOP2", "Full Axis 5+": "PINKIE", "Axis 2+": "TOP2", "Axis 5+": "PINKIE",
+        "Axis 4-": "Axis 2-", "Axis 4+": "Axis 2+",
+        "Axis 6-": "Axis 4-", "Axis 6+": "Axis 4+", "Axis 7-": "Axis 5-", "Axis 7+": "Axis 5+",
+    },
+}
 
 
 def dolphin_running():
@@ -36,21 +50,40 @@ def write(f, text):
         tmp.replace(f)
 
 
-def dev(p):
-    return f"evdev/0/Microsoft X-Box 360 pad {p}"
+def controllers():
+    """(Dolphin device, vendor:product) of each physical gamepad, in connection order."""
+    seen, out = {}, []
+    for block in pathlib.Path("/proc/bus/input/devices").read_text().split("\n\n"):
+        name = re.search(r'^N: Name="(.*)"', block, re.M)
+        ids = re.search(r"Vendor=(\w+) Product=(\w+)", block)
+        if not (name and ids and re.search(r"\bjs\d+", block)):
+            continue
+        name = name[1].strip()
+        if ids[1] == "28de" or name.startswith("Microsoft X-Box 360 pad") or re.search(r"Motion Sensors|Touchpad", name):
+            continue  # the Deck, Steam's virtual pads, side nodes Dolphin merges
+        index = seen[name] = seen.get(name, -1) + 1
+        out.append((f"evdev/{index}/{name}", f"{ids[1]}:{ids[2]}"))
+    return out
+
+
+def adapt(body, layout):
+    return re.sub(r"`([^`]*)`", lambda m: f"`{layout.get(m[1], m[1])}`", body) if layout else body
 
 
 def remap(name, section, slots, enable):
     f = D / name
-    text = f.read_text()
-    sections = re.split(r"(?m)^(?=\[)", text)
-    first = next(s for s in sections if s.startswith(f"[{section}1]"))
-    body = re.sub(r"^Device = .*\n", "", first.split("\n", 1)[1], flags=re.M).rstrip("\n")
+    sections = re.split(r"(?m)^(?=\[)", f.read_text())
+    template = D / f"{name}.nic-template"
+    if not template.exists():
+        first = next(s for s in sections if s.startswith(f"[{section}1]"))
+        template.write_text(re.sub(r"^Device = .*\n", "", first.split("\n", 1)[1], flags=re.M))
+    body = template.read_text().rstrip("\n")
     rest = [s for s in sections if s and not re.match(rf"\[{section}\d\]", s)]
     out = []
-    for i, p in enumerate(slots):
-        b = enable(body, p is not None)
-        out.append(f"[{section}{i + 1}]\nDevice = {dev(i if p is None else p)}\n{b}\n")
+    for i, slot in enumerate(slots):
+        device, ids = slot or (f"evdev/0/{DECK}", None)
+        b = enable(adapt(body, LAYOUTS.get(ids)), slot is not None)
+        out.append(f"[{section}{i + 1}]\nDevice = {device}\n{b}\n")
     write(f, "".join(out) + "".join(rest))
 
 
@@ -61,24 +94,21 @@ while dolphin_running():
 if not (D / "GCPadNew.ini").exists():
     raise SystemExit(0)
 
-devices = pathlib.Path("/proc/bus/input/devices").read_text()
-pads = sorted(int(n) for n in re.findall(r'^N: Name="Microsoft X-Box 360 pad (\d+)"', devices, re.M))
-info = INFO.read_text() if INFO.exists() else ""
-deck = {int(s) for s, body in re.findall(r"^\[slot (\d+)\]\n((?:[^\[].*\n?)*)", info, re.M) if "type=steam" in body}
-order = ([p for p in pads if p not in deck] or pads or [0])[:4]
-slots = order + [None] * (4 - len(order))
+pads = controllers()[:4] or [(f"evdev/0/{DECK}", None)]
+slots = pads + [None] * (4 - len(pads))
 
 remap("GCPadNew.ini", "GCPad", slots, lambda b, on: b)
 remap("WiimoteNew.ini", "Wiimote", slots,
       lambda b, on: re.sub(r"^Source = .*$", f"Source = {1 if on else 0}", b, flags=re.M))
 
 hk = D / "Hotkeys.ini"
-write(hk, re.sub(r"^Device = .*$", f"Device = {dev(order[0])}", hk.read_text(), count=1, flags=re.M))
+hotkeys = next((dev for dev, ids in pads if ids not in LAYOUTS), pads[0][0])  # bound in the Xbox layout
+write(hk, re.sub(r"^Device = .*$", f"Device = {hotkeys}", hk.read_text(), count=1, flags=re.M))
 
 ini = D / "Dolphin.ini"
 text = ini.read_text()
-for i, p in enumerate(slots):
-    text = re.sub(rf"^SIDevice{i} = .*$", f"SIDevice{i} = {0 if p is None else 6}", text, flags=re.M)
+for i, slot in enumerate(slots):
+    text = re.sub(rf"^SIDevice{i} = .*$", f"SIDevice{i} = {0 if slot is None else 6}", text, flags=re.M)
 write(ini, text)
 
 docked = any(c.name != "card0-eDP-1" and (c / "status").read_text().strip() == "connected"
@@ -90,4 +120,4 @@ for game in GC_PAD_WII:
     f = GAMES / f"{game}.ini"
     text = re.sub(r"^\[Controls\]\n(?:(?!\[).*\n?)*", "", f.read_text() if f.exists() else "", flags=re.M)
     write(f, text.rstrip("\n") + "\n[Controls]\n" + "".join(f"WiimoteSource{i} = 0\n" for i in range(4)))
-print("ports:", ["off" if p is None else f"pad {p}" for p in slots], "docked" if docked else "handheld")
+print("ports:", [s[0] if s else "off" for s in slots], "docked" if docked else "handheld")
