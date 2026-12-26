@@ -29,11 +29,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797676482,
-        "narHash": "sha256-HjVMCs4GsklsuajrR9Yt91N89zhK49AqjolbLJV4FrE=",
+        "lastModified": 1798278858,
+        "narHash": "sha256-bWAcPyE3mhi9SGiNz29kGalPWk1agLOeMJTyFMg82QI=",
         "owner": "nSimonFR",
         "repo": "airtrail-nix",
-        "rev": "54cecc44b0e3c912b913e8f58cecab6c98424bf3",
+        "rev": "da0c890bf1044ef10fdabb7ac59141f6b9b6ecaf",
         "type": "github"
       },
       "original": {
@@ -811,17 +811,17 @@
         ]
       },
       "locked": {
-        "lastModified": 1798277144,
-        "narHash": "sha256-RzlwjdGwBV1V0neMhBwDvttrxAO6lJKfkxl9VFbKRjw=",
+        "lastModified": 1798278933,
+        "narHash": "sha256-U6d7hLU7OaH020dqG1cplJwJNMC291IZkdL5MRsja0k=",
         "owner": "nSimonFR",
         "repo": "gramps-web-nix",
-        "rev": "6a110db7fa423824fd8f54c9f4715a0ff0487cd7",
+        "rev": "da012c933798daf4eee14a9398bcaaf5b408fa30",
         "type": "github"
       },
       "original": {
         "owner": "nSimonFR",
         "repo": "gramps-web-nix",
-        "rev": "6a110db7fa423824fd8f54c9f4715a0ff0487cd7",
+        "rev": "da012c933798daf4eee14a9398bcaaf5b408fa30",
         "type": "github"
       }
     },
