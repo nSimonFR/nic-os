@@ -74,7 +74,7 @@ let
     pname = "showmycards-backend";
     inherit version src;
     modRoot = "backend";
-    vendorHash = "sha256-lL76iXbHg2Op2xOIRxh4cEil05gYOGPYzfqtRFlxuKA=";
+    vendorHash = "sha256-8Vf5/C9qhZ1mJTrFibx5QVCV0IyCs1FBg9kncbB0Vhw=";
     nativeBuildInputs = [ gcc ];
     env.CGO_ENABLED = "1";
     ldflags = [
