@@ -1856,11 +1856,11 @@
         "rust-overlay": "rust-overlay_3"
       },
       "locked": {
-        "lastModified": 1796149653,
-        "narHash": "sha256-1YnU9XirrpoFSl3kJQQtYdsK+U1M4vCcHW7ALymqZg4=",
+        "lastModified": 1798283362,
+        "narHash": "sha256-7GXZKMP063N5eO3PFDYGT59eNdWUNVoVt22dBLVgfPs=",
         "owner": "nSimonFR",
         "repo": "ryot-nix",
-        "rev": "7d491114be43b805832da3567fb49f8d9a09e5bf",
+        "rev": "ad641ad82199a54c3e7784e6dd4ac093df9f7ad2",
         "type": "github"
       },
       "original": {
