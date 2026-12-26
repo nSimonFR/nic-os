@@ -42,6 +42,7 @@ let
           "Keybase"
           "Nextcloud"
           "Bitwarden"
+          "Vorssaint"
         ]
         ++ [ t3App ];
       # Bundle id → desktop number; macOS keys bindings by desktop UUIDs, new on each Mac.
