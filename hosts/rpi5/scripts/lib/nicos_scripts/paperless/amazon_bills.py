@@ -165,12 +165,7 @@ def main(env=None, client=None, connect=amazon_orders, login=vault_login, today=
     backfilled = state_dir / "backfilled"
     since = cutoff(env, today, first_run=not backfilled.exists())
     if client is None:
-        with open(env["PAPERLESS_PASSWORD_FILE"]) as f:
-            client = wb.Paperless(
-                env.get("PAPERLESS_URL", "http://127.0.0.1:8220"),
-                env.get("PAPERLESS_USER", "nsimon"),
-                f.read().strip(),
-            )
+        client = wb.Paperless.from_env(env)
     dry = env.get("PAPERLESS_AMAZON_DRY") == "1"
     rc = wb.run(
         [backend(env, since)],

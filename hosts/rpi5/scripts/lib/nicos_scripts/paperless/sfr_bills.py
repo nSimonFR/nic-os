@@ -25,7 +25,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from . import woob_bills as wb
-from .navigo_bills import Browser, pdf_of
+from .cdp import Browser, pdf_of
 
 SITE = "https://espace-client-red.sfr.fr"
 BILLS = f"{SITE}/facture-fixe/consultation"
@@ -109,30 +109,19 @@ class Sfr:
         return pdf_of(self.tab, doc.url)
 
 
-def vault_login(env):
-    from ..vaultwarden.agents import open_agent
-
-    return open_agent(env).credentials(env["SFR_VAULT_ITEM"])[:2]
-
-
 def main(env=os.environ, client=None):
     state = Path(env.get("PAPERLESS_SFR_STATE_DIR", "/var/lib/paperless-sfr"))
     backend = wb.Backend(
         "sfr", "sfr", {}, "SFR", env.get("SFR_DOCUMENT_TYPE", "Facture télécom")
     )
     if client is None:
-        with open(env["PAPERLESS_PASSWORD_FILE"]) as f:
-            client = wb.Paperless(
-                env.get("PAPERLESS_URL", "http://127.0.0.1:8220"),
-                env.get("PAPERLESS_USER", "nsimon"),
-                f.read().strip(),
-            )
+        client = wb.Paperless.from_env(env)
     browser = Browser(env["SFR_BROWSER"], state / "profile")
     try:
 
         def build(_backend):
             tab = browser.tab()
-            login(tab, lambda: vault_login(env))
+            login(tab, lambda: wb.vault_login(env, "SFR_VAULT_ITEM"))
             return Sfr(tab)
 
         return wb.run(

@@ -29,7 +29,7 @@ from types import SimpleNamespace
 
 from . import woob_bills as wb
 from .kereis_bills import totp
-from .navigo_bills import Browser, NavigoError
+from .cdp import Browser, BrowserError
 
 LOGIN = "https://chatgpt.com/auth/login"
 SESSION = "fetch('/api/auth/session').then(r => r.json()).then(j => j.accessToken || null).catch(() => null)"
@@ -182,12 +182,7 @@ def main(env=os.environ, client=None):
         "openai", "openai", {}, "OpenAI", env.get("OPENAI_DOCUMENT_TYPE", "Facture")
     )
     if client is None:
-        with open(env["PAPERLESS_PASSWORD_FILE"]) as f:
-            client = wb.Paperless(
-                env.get("PAPERLESS_URL", "http://127.0.0.1:8220"),
-                env.get("PAPERLESS_USER", "nsimon"),
-                f.read().strip(),
-            )
+        client = wb.Paperless.from_env(env)
     browser = Browser(env["OPENAI_BROWSER"], state / "profile")
     try:
 
@@ -208,7 +203,7 @@ def main(env=os.environ, client=None):
             tab = browser.tab()
             try:
                 token = login(tab, lambda: agent.credentials(item)[:2], code)
-            except NavigoError as exc:
+            except BrowserError as exc:
                 raise OpenAIError(str(exc)) from exc
             return OpenAI(tab, token)
 

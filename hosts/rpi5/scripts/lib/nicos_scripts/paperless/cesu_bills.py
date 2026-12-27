@@ -255,31 +255,17 @@ def backend(env):
     )
 
 
-def vault_login(env, opener=None):
-    from ..vaultwarden.agents import open_agent
-
-    user, password = open_agent(env, opener).credentials(env["CESU_VAULT_ITEM"])
-    if not (user and password):
-        raise ValueError("CESU vault item has no username or password")
-    return user, password
-
-
 def main(env=None, client=None):
     import requests
 
     env = os.environ if env is None else env
     state_dir = Path(env.get("PAPERLESS_CESU_STATE_DIR", "/var/lib/paperless-cesu"))
     if client is None:
-        with open(env["PAPERLESS_PASSWORD_FILE"]) as f:
-            client = wb.Paperless(
-                env.get("PAPERLESS_URL", "http://127.0.0.1:8220"),
-                env.get("PAPERLESS_USER", "nsimon"),
-                f.read().strip(),
-            )
+        client = wb.Paperless.from_env(env)
     store = TokenStore(state_dir / "tokens.json")
 
     def login(session):
-        user, password = vault_login(env)
+        user, password = wb.vault_login(env, "CESU_VAULT_ITEM")
         return full_login(
             session,
             user,

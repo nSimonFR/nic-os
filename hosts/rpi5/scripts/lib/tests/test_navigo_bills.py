@@ -85,7 +85,7 @@ def test_a_hung_request_is_asked_twice_then_given_up():
     tab = FakeTab(fetches=[answer(0), answer(200, b"%PDF-ok")])
     assert nv.pdf_of(tab, "u") == b"%PDF-ok"
     tab = FakeTab(fetches=[answer(0), answer(0)])
-    with pytest.raises(nv.NavigoError, match="no answer"):
+    with pytest.raises(nv.BrowserError, match="no answer"):
         nv.pdf_of(tab, "u")
 
 

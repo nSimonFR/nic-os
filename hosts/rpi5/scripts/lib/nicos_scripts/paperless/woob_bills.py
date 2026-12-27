@@ -276,6 +276,17 @@ def woob_builder(modules_path, state_dir):
     return build, woob.deinit
 
 
+def vault_login(env, item_var):
+    """(username, password) of the Agents-org login env[item_var] names."""
+    from ..vaultwarden.agents import open_agent
+
+    item = env[item_var]
+    user, password = open_agent(env).credentials(item)
+    if not (user and password):
+        raise ValueError(f"vault item {item!r} has no username or password")
+    return user, password
+
+
 def main(env=None):
     env = os.environ if env is None else env
     state_dir = env.get("PAPERLESS_WOOB_STATE_DIR", "/var/lib/paperless-woob")
@@ -283,13 +294,7 @@ def main(env=None):
     if not backends:
         print("no backend configured")
         return 0
-    with open(env["PAPERLESS_PASSWORD_FILE"]) as f:
-        password = f.read().strip()
-    client = Paperless(
-        env.get("PAPERLESS_URL", "http://127.0.0.1:8220"),
-        env.get("PAPERLESS_USER", "nsimon"),
-        password,
-    )
+    client = Paperless.from_env(env)
     from ..vaultwarden.agents import open_agent
 
     agent = functools.cache(lambda: open_agent(env))

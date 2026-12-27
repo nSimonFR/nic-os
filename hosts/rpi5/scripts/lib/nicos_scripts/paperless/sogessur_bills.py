@@ -148,19 +148,12 @@ def main(env=os.environ, client=None):
         types={"contract": env.get("SOGESSUR_CONTRACT_TYPE", "Contrat")},
     )
     if client is None:
-        with open(env["PAPERLESS_PASSWORD_FILE"]) as f:
-            client = wb.Paperless(
-                env.get("PAPERLESS_URL", "http://127.0.0.1:8220"),
-                env.get("PAPERLESS_USER", "nsimon"),
-                f.read().strip(),
-            )
+        client = wb.Paperless.from_env(env)
     build_woob, close = wb.woob_builder(env["PAPERLESS_WOOB_MODULES"], state)
     try:
 
         def build(_backend):
-            from ..vaultwarden.agents import open_agent
-
-            user, password = open_agent(env).credentials(env["SG_VAULT_ITEM"])[:2]
+            user, password = wb.vault_login(env, "SG_VAULT_ITEM")
             # paperless-woob's backend name: its storage holds the trusted device.
             sg = build_woob(
                 wb.Backend(

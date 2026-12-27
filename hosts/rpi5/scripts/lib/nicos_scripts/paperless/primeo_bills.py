@@ -105,18 +105,10 @@ def main(env=os.environ, client=None, site=None, log=print):
     def build(_backend):
         if site is not None:
             return site
-        from ..vaultwarden.agents import open_agent
-
-        email, password = open_agent(env).credentials(env["PRIMEO_VAULT_ITEM"])[:2]
-        return Primeo(email, password)
+        return Primeo(*wb.vault_login(env, "PRIMEO_VAULT_ITEM"))
 
     if client is None:
-        with open(env["PAPERLESS_PASSWORD_FILE"]) as f:
-            client = wb.Paperless(
-                env.get("PAPERLESS_URL", "http://127.0.0.1:8220"),
-                env.get("PAPERLESS_USER", "nsimon"),
-                f.read().strip(),
-            )
+        client = wb.Paperless.from_env(env)
     return wb.run(
         [backend],
         client,
