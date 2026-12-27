@@ -94,6 +94,9 @@ in
   # Upstream reruns migrations + seeds (20-35 s) on every web/sidekiq start, so on
   # every wake. Once per boot is enough; a new package changes the unit and reruns it.
   systemd.services.dawarich-init-db.serviceConfig.RemainAfterExit = true;
+  # Matches readyProbe. At the 90 s default a busy Pi killed every start halfway and
+  # the waiting client retried: 5 failed starts in a row on 2026-12-27.
+  systemd.services.dawarich-web.serviceConfig.TimeoutStartSec = 300;
 
   # Geoapify reverse geocoding — drives visit suggestions (nightly sidekiq job)
   # and on-demand address lookups in the web UI.
