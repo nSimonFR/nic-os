@@ -168,7 +168,7 @@ in
   ];
 
   security.pam.services.sudo_local.touchIdAuth = true;
-  # pam_reattach: without it pam_tid falls back to a password inside herdr/tmux.
+  # pam_reattach: without it pam_tid falls back to a password inside tmux.
   security.pam.services.sudo_local.reattach = true;
 
   services.skhd = {

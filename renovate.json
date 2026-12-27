@@ -166,7 +166,6 @@
       "matchFileNames": [
         "hosts/nbookpro/**",
         "pkgs/cli/entire.nix",
-        "pkgs/cli/zoetrope.nix",
         "pkgs/agents/rtk.nix",
         "pkgs/services/mautrix-imessage.nix",
         "pkgs/services/open-knowledge/**"

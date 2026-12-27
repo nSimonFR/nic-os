@@ -116,7 +116,7 @@
 
   # Deliberately off PATH: only inf-stg / inf-prod (private trusk checkout's zsh/trusk.zsh) run it.
   # A fixed path, not an env var: HM session vars are skipped by shells that
-  # inherit their once-only guard (herdr panes, agent shells).
+  # inherit their once-only guard (agent shells).
   home.file.".local/libexec/infisical".source = "${unstablePkgs.infisical}/bin/infisical";
 
   # Shared clipboard with the other machines (shared/kdeconnect-home.nix).

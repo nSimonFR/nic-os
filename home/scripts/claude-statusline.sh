@@ -66,19 +66,6 @@ IFS=$'\037' read -r cwd model ctx_used ctx_size cost dur_ms added removed \
   )
 [ -z "$cwd" ] && cwd="$PWD"
 
-# ── herdr workspace label ← /rename ────────────────────────────────────────
-# Fires only when the name changes, so a render still forks nothing extra. The
-# sync (home/scripts/herdr-title-sync.sh) decides whether the label is ours.
-if [ -n "$session_name" ] && [ "${HERDR_ENV:-}" = "1" ] && [ -n "${HERDR_PANE_ID:-}" ]; then
-  seen="${TMPDIR:-/tmp}/herdr-title-sync.${session_id}.${HERDR_PANE_ID}"
-  last=""
-  [ -f "$seen" ] && IFS= read -r last <"$seen"
-  if [ "$last" != "$session_name" ]; then
-    printf '%s\n' "$session_name" >"$seen"
-    "$HOME/.claude/hooks/herdr-title-sync" "$session_name" </dev/null >/dev/null 2>&1 &
-  fi
-fi
-
 out=""
 sep=" ${dim}·${reset} "
 

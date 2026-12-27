@@ -247,7 +247,7 @@
 
     # zoetrope — `zoe`, the TUI that draws a Claude Code / Codex session as a
     # flow graph with its SUBAGENTS nested. Not in nixpkgs, no upstream flake;
-    # built by pkgs/cli/zoetrope.nix.
+    # unused since herdr was removed: drop it with the next lock update.
     zoetrope-src = {
       url = "github:furkankly/zoetrope/v0.2.0";
       flake = false;

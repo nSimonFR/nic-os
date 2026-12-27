@@ -38,7 +38,6 @@
       gnused
       gnugrep
       gzip
-      herdr-fork
       unstablePkgs.jujutsu
       jq
       k9s
