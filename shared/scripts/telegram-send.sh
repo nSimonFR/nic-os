@@ -110,7 +110,7 @@ elif [ -n "$photo" ]; then
   [ -r "$photo" ] || die "photo unreadable ($photo)"
   method=sendPhoto
   set -- "$@" -F "chat_id=$chat" -F "photo=@$photo"
-  [ -n "$text" ] && set -- "$@" -F "caption=$text"
+  [ -n "$text" ] && set -- "$@" --form-string "caption=$text"
 else
   [ -n "$text" ] || die "empty message body"
   method=sendMessage

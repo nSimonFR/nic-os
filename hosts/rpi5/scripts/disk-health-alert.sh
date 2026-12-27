@@ -20,9 +20,19 @@ done
 
 for spec in ${SMART_DEVICES//,/ }; do
   dev=${spec%%:*}
-  body+=$(smartctl -j -A -d "${spec#*:}" "$dev" | jq -r --arg dev "$dev" '
+  # smartctl's exit status is a bit mask: 1 and 2 mean it could not read the disk.
+  smart=$(smartctl -j -A -d "${spec#*:}" "$dev") && rc=0 || rc=$?
+  if [ $((rc & 3)) -ne 0 ]; then
+    body+="SMART $dev: unreadable (smartctl exit $rc)"$'\n'
+    continue
+  fi
+  if out=$(jq -r --arg dev "$dev" '
     .ata_smart_attributes.table[]? | select(.id == 5 or .id == 197 or .id == 198)
-    | select(.raw.value > 0) | "SMART \($dev): \(.name)=\(.raw.value)\n"')
+    | select(.raw.value > 0) | "SMART \($dev): \(.name)=\(.raw.value)"' <<<"$smart"); then
+    [ -z "$out" ] || body+="$out"$'\n'
+  else
+    body+="SMART $dev: unparsable"$'\n'
+  fi
 done
 
 [ -n "$body" ] && body="<code>${body%$'\n'}</code>"

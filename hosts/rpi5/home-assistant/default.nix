@@ -202,6 +202,8 @@ in
   # loaded by Home Assistant. Existing user configuration is preserved; we only
   # append the include if it is missing.
   system.activationScripts.hassEnsureAutomationInclude.text = ''
+    # Subshell: every snippet shares one shell, so an exit would end the activation.
+    (
     if [ ! -d /var/lib/hass ]; then
       exit 0
     fi
@@ -219,6 +221,7 @@ in
     fi
 
     chown hass:hass /var/lib/hass/configuration.yaml /var/lib/hass/automations.yaml
+    )
   '';
 
   system.activationScripts.hassVersionedDashboards.deps = [ "agenix" ]; # linky-prm
@@ -231,6 +234,7 @@ in
   # unmanaged — if the user has already added a `lovelace:` key by hand we skip
   # rather than create a duplicate mapping key.
   system.activationScripts.hassVersionedDashboards.text = ''
+    (
     if [ ! -d /var/lib/hass ]; then
       exit 0
     fi
@@ -326,6 +330,7 @@ in
         fi
       fi
     fi
+    )
   '';
 
   # ── Home Assistant RAM optimizations (RPi5 4 GB) ──────────────────────
@@ -406,6 +411,7 @@ in
   };
 
   system.activationScripts.haLinkyBootstrap.text = ''
+    (
         set -eu
         install -d -m 0755 /etc/ha-linky
         install -d -m 0755 /etc/home-assistant/ha-linky
@@ -429,6 +435,7 @@ in
           > /etc/home-assistant/ha-linky/options.json
         chown ha-linky:ha-linky /etc/home-assistant/ha-linky/options.json
         chmod 0640 /etc/home-assistant/ha-linky/options.json
+    )
   '';
 
   nic.sso.clients.home-assistant = {

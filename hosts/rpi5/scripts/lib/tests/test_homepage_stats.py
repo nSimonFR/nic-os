@@ -166,6 +166,28 @@ def test_a_failed_command_does_not_echo_its_arguments():
     assert err.value.__cause__ is None and err.value.__suppress_context__
 
 
+def test_a_hung_command_times_out_without_its_arguments(monkeypatch):
+    monkeypatch.setattr(hs, "RUN_TIMEOUT", 0.05)
+    with pytest.raises(RuntimeError) as err:
+        hs.shell_runner(["sleep", "5"])
+    assert str(err.value) == "sleep timed out after 0.05s"
+
+
+def test_a_failed_live_fetch_is_logged(monkeypatch):
+    def explode(cfg, run):
+        raise ValueError("locked")
+
+    monkeypatch.setitem(hs.FETCHERS, "memos", explode)
+    monkeypatch.setattr(hs, "_live_at", {})
+    lines = []
+    handler = hs.make_handler(hs.Stats(), hs.Config(), None, log=lines.append)
+    h = handler.__new__(handler)
+    h.path, h.wfile = "/memos", io.BytesIO()
+    h.send_response = h.send_header = h.end_headers = lambda *a: None
+    h.do_GET()
+    assert lines == ["memos fetch failed: locked"]
+
+
 def test_snapshot_is_a_copy():
     stats = hs.Stats()
     stats.set("paperless", {"documents": 1})
@@ -2370,7 +2392,7 @@ def test_week_line_is_fresh_after_a_recent_successful_run(tmp_path):
 def test_live_keys_are_refetched_at_most_once_per_ttl(monkeypatch):
     calls = []
     monkeypatch.setattr(
-        hs, "run_fetcher", lambda cfg, run, stats, key: calls.append(key)
+        hs, "run_fetcher", lambda cfg, run, stats, key, log=None: calls.append(key)
     )
     monkeypatch.setattr(hs, "_live_at", {})
     clock = [1000.0]

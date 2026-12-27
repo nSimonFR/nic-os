@@ -61,9 +61,9 @@ done
 
 # Listing is free and works while Storj refuses downloads; restic itself
 # cannot even read its key then.
-snap=$(rclone lsjson --files-only "$STORJ_REMOTE/snapshots" | jq -r 'map(.ModTime) | max // empty')
+snap=$(rclone lsjson --files-only "$STORJ_REMOTE/snapshots" | jq -r 'map(.ModTime) | max // empty') || snap=""
 if [ -z "$snap" ]; then
-  problems+=("restic: no snapshot")
+  problems+=("restic: no snapshot, or the listing failed")
 elif [ $((now - $(date -d "$snap" +%s))) -gt "$max" ]; then
   problems+=("restic: newest snapshot $snap older than ${MAX_AGE_H}h")
 fi

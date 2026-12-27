@@ -194,13 +194,17 @@ in
       serviceConfig = {
         Type = "oneshot";
         User = "romm";
+        RuntimeDirectory = "romm-backup";
       };
       script = ''
         set -euo pipefail
         OUT=/mnt/data/backups/romm
         cd /var/lib/romm
+        tar="$OUT/romm-saves-$(${pkgs.coreutils}/bin/date +%F).tar"
         ${pkgs.findutils}/bin/find assets library -type f \( -path 'assets/*' -o -path '*/cheats/*' \) -print0 \
-          | ${pkgs.gnutar}/bin/tar -cf "$OUT/romm-saves-$(${pkgs.coreutils}/bin/date +%F).tar" --null -T -
+          > "$RUNTIME_DIRECTORY/files"
+        # Exit 1: a save changed while it was read. The archive is still written.
+        ${pkgs.gnutar}/bin/tar -cf "$tar" --null -T "$RUNTIME_DIRECTORY/files" || [ $? -eq 1 ]
         ${pkgs.findutils}/bin/find "$OUT" -name "romm-saves-*.tar" -mtime +7 -delete
       '';
     };
