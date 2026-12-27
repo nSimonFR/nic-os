@@ -16,7 +16,7 @@ repository:
   allow_rebase_merge: true
   delete_branch_on_merge: false
   # Lets a PR be armed with "auto-merge" and land itself once its gates pass —
-  # the required review below plus the four required status checks. Repo-level
+  # the `review-gate` status and the required checks below. Repo-level
   # permission only: it never merges anything on its own, someone still has to
   # arm each PR (the button, or `gh pr merge --auto --rebase`).
   allow_auto_merge: true

@@ -124,8 +124,6 @@ in
     ];
 
     supportedFilesystems = [ "ntfs3" ];
-
-    # binfmt.emulatedSystems = [ "aarch64-linux" ]; # not needed — rpi5 builds natively via --build-host
   };
 
   # Star Citizen / LUG: hard open file limit (GE-Proton7-14-SC & LUG manual install)
@@ -201,8 +199,6 @@ in
   };
 
   console = {
-    # font = "Lat2-Terminus16";
-    # keyMap = "us";
     useXkbConfig = true;
   };
 
@@ -476,11 +472,6 @@ in
     pulse.enable = true;
   };
 
-  # Disable audio card power save to prevent crackling when waking from sleep
-  # boot.extraModprobeConfig = ''
-  #   options snd-hda-intel power_save=0 power_save_controller=N
-  # '';
-
   programs.steam = {
     enable = true;
     remotePlay.openFirewall = true;
@@ -489,7 +480,6 @@ in
     gamescopeSession.enable = true;
     localNetworkGameTransfers.openFirewall = true;
     extraCompatPackages = [ pkgs.proton-ge-bin ];
-    # platformOptimizations.enable = true;
 
     # Make gamemode available to Steam games
     package = pkgs.steam.override {
@@ -532,10 +522,6 @@ in
   };
 
   # Gamescope is installed as a regular package to avoid wrapper issues
-  # programs.gamescope = {
-  #   enable = true;
-  #   capSysNice = false;
-  # };
 
   hardware.steam-hardware.enable = true;
 
@@ -658,8 +644,6 @@ in
     packages = [ pkgs.game-devices-udev-rules ];
   };
 
-  #system.activationScripts.applyWineDualsenseFix.text = builtins.readFile ./scripts/wine-dualsense-fix.sh;
-
   networking.firewall = rec {
     allowedTCPPortRanges = [
       {
@@ -673,7 +657,6 @@ in
 
   virtualisation.docker = {
     enable = true;
-    package = pkgs.docker_29; # docker_28 unmaintained/insecure on 25.11 nixpkgs (2026-06)
   };
 
   # Libvirt/QEMU for Tobii Eye Tracker VM passthrough
@@ -731,30 +714,6 @@ in
     server.port = 6742; # Enable SDK server for screen-reactive effects
   };
 
-  # Apply purple breathing RGB colors on startup
-  # systemd.services.openrgb-colors = {
-  #   description = "Apply OpenRGB color profile on startup";
-  #   after = [ "openrgb.service" ];
-  #   wants = [ "openrgb.service" ];
-  #   wantedBy = [ "multi-user.target" ];
-  #   serviceConfig = {
-  #     Type = "oneshot";
-  #     ExecStart = pkgs.writeShellScript "openrgb-apply-colors" ''
-  #       # Wait for OpenRGB server to be fully ready
-  #       sleep 3
-
-  #       # Apply purple colors to all devices
-  #       ${pkgs.openrgb-lg}/bin/openrgb --device 0 --mode direct --color FF00FF
-  #       ${pkgs.openrgb-lg}/bin/openrgb --device 1 --mode direct --color FF00FF
-  #       ${pkgs.openrgb-lg}/bin/openrgb --device 2 --mode static --color FF00FF
-  #       ${pkgs.openrgb-lg}/bin/openrgb --device 3 --mode breathing --speed 80 --color FF00FF
-  #       ${pkgs.openrgb-lg}/bin/openrgb --device 4 --mode breathing --speed 80 --color FF00FF
-  #       ${pkgs.openrgb-lg}/bin/openrgb --device 5 --mode direct --color FF00FF
-  #     '';
-  #     RemainAfterExit = true;
-  #   };
-  # };
-
   # Enable DDC/CI for monitor control
   hardware.i2c.enable = true;
 
@@ -796,9 +755,6 @@ in
 
   # stateVersion, experimental-features, auto-optimise-store, and the nix.gc
   # schedule come from ../../common/nixos.nix.
-  # Home Manager shares this pkgs (useGlobalPkgs): VSCode bundles electron-39.8.10,
-  # flagged insecure on 26.05, and its HM activation builds fail without this.
-  nixpkgs.config.permittedInsecurePackages = [ "electron-39.8.10" ];
 
   nix.settings = {
     # GC during a build when free space drops under 30 GiB, up to 60 GiB free.

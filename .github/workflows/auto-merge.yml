@@ -6,8 +6,8 @@
 # green and unmerged. This does it on open.
 #
 # Arming is not merging. Once armed, GitHub merges the PR only when the gates in
-# the branch protection are satisfied — one approving review, and the four checks
-# from nix.yml. So the effective rule is "merges itself once reviewed and green",
+# settings.yml are satisfied — the `review-gate` status (Nico approved the head)
+# and the required checks. So the effective rule is "merges itself once reviewed and green",
 # and the review is still a human being.
 #
 # Drafts are skipped: a draft is the one way left to say "not yet" now that every

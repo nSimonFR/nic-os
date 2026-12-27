@@ -41,7 +41,7 @@ in
     cliphist
     libnotify
     dconf
-    docker_29
+    docker
     dualsensectl
     dunst
     ghostty

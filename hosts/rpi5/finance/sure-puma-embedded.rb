@@ -1,4 +1,4 @@
-# Puma config for sure-web with Sidekiq embedded (nic.sidekiqEmbedded.sure).
+# Puma config for sure-web with Sidekiq embedded (sure.nix).
 # Loads Sure's own config/puma.rb, then starts Sidekiq in this process once Puma
 # has booted. Sidekiq 8's configure_embed replays the configure_server blocks
 # (Sure's redis/middleware/startup hooks, sidekiq-cron's schedule loader and

@@ -60,19 +60,6 @@ in
   };
   users.groups.findmy = { };
 
-  # One-shot move from nsimon's home (before 2026-12); no-op once moved.
-  system.activationScripts.findmyMoveState = {
-    deps = [ "users" ];
-    text = ''
-      old=/home/${username}/.config/findmy
-      if [ -d "$old" ] && [ ! -e ${home}/.config/findmy ]; then
-        install -d -m 0700 -o findmy -g findmy ${home} ${home}/.config
-        mv "$old" ${home}/.config/findmy
-        chown -R findmy:findmy ${home}
-      fi
-    '';
-  };
-
   systemd.services.findmy-push = {
     description = "Find My: latest fixes to OwnTracks endpoints (Home Assistant)";
     unitConfig = {

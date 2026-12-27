@@ -2,7 +2,6 @@
 { inputs, outputs, ... }:
 {
   nixpkgs.overlays = [
-    # uv 0.9.26 from release-25.11 fails to build on aarch64-linux; use nixpkgs-unstable
     (_final: prev: rec {
       unstablePkgs = import inputs.nixpkgs-unstable {
         system = prev.stdenv.hostPlatform.system;
@@ -16,13 +15,11 @@
         system = prev.stdenv.hostPlatform.system;
         config.allowUnfree = true;
       };
-      inherit (unstablePkgs) uv;
+      # The packages below track unstable to get releases between two channels.
       inherit (unstablePkgs) tailscale;
-      # Vaultwarden 1.35.5+ adds AccountKeys to API key login response,
-      # required for Bitwarden CLI 2026.x compatibility (vaultwarden#6912).
       inherit (unstablePkgs) vaultwarden;
-      # nixpkgs 25.11 ships HA 2025.11.x; HA refuses to start if the data dir
-      # was written by a newer release (no downgrade allowed) — so HA rides
+      # HA refuses to start if the data dir was written by a newer release (no
+      # downgrade allowed) — so HA rides
       # nixpkgs-hass, a pin that only moves forward, rather than the shared
       # unstable one that a routine lock bump can walk backwards.
       home-assistant = hassPkgs.home-assistant.overrideAttrs (_: {
@@ -32,14 +29,9 @@
       # are loaded into the HA binary's own interpreter, so a split would build
       # them against a different Python ABI.
       inherit (hassPkgs) buildHomeAssistantComponent;
-      # paperless-ngx: 3.x for the native AI suggestions; 26.11 ships 2.20.
+      # Its module comes from unstable too (knowledge/paperless.nix).
       inherit (unstablePkgs) paperless-ngx;
-      # searxng: 25.11 ships the 2026-02-22 snapshot, whose google engine still
-      # hits the `asearch=arc` endpoint with a Google-Search-App User-Agent —
-      # which Google now answers 403 to, so the engine could not be enabled at
-      # all. Upstream dropped both in March/July (a563127a, fd5eb84a); the
-      # unstable snapshot (2026-07-26) has them and issues a plain /search with
-      # the ordinary Firefox UA, which this box gets a 200 for.
+      # Search engines break often; the newest snapshot has the fixes.
       inherit (unstablePkgs) searxng;
     })
 
@@ -53,21 +45,6 @@
         configureFlags = builtins.map (
           f: if builtins.match ".*--with-lg-page=.*" f != null then "--with-lg-page=16" else f
         ) old.configureFlags;
-      });
-    })
-
-    # no-renovate: temporary CVE backport (libraw below).
-    # libraw 0.22.1 (26.05) carries CVE-2026-20884/20911/21413/24450; 0.22.2
-    # fixes them. Same tree's build recipe, newer tag. Drop once 26.05 ships it.
-    (_final: prev: {
-      libraw = prev.libraw.overrideAttrs (_: {
-        version = "0.22.2";
-        src = prev.fetchFromGitHub {
-          owner = "LibRaw";
-          repo = "LibRaw";
-          tag = "0.22.2";
-          hash = "sha256-mtDQ3NaHB1ogl61SI0KlKjWlOsNVxeAKal+7YanXJ+s=";
-        };
       });
     })
 

@@ -161,14 +161,6 @@ def prop_value(logical_lines, name):
     return None
 
 
-def prop_params(logical_lines, name):
-    for line in logical_lines:
-        head, _, _ = line.partition(":")
-        if head.split(";", 1)[0].upper() == name:
-            return head
-    return ""
-
-
 def parse(text):
     """Return (header_lines, components) for a VCALENDAR.
 

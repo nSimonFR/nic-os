@@ -27,7 +27,6 @@
 
   settings.global.excludes = [
     ".entire/**"
-    "docs/reviews/**"
     "*.age"
     "flake.lock"
   ];

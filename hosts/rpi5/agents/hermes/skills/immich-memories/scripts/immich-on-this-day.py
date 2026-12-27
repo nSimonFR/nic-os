@@ -13,8 +13,7 @@ Config (env):
   IMMICH_PUBLIC_URL     default https://rpi5.gate-mintaka.ts.net:10000  (text/--json links only)
 
   --send-album only:
-  TELEGRAM_BOT_TOKEN        the bot token; if unset, PICOCLAW_CHANNELS_TELEGRAM_TOKEN,
-                            then read TELEGRAM_BOT_TOKEN_FILE
+  TELEGRAM_BOT_TOKEN        the bot token; if unset, read TELEGRAM_BOT_TOKEN_FILE
   TELEGRAM_BOT_TOKEN_FILE   default /run/agenix/telegram-bot-token
   TELEGRAM_CHAT_ID          recipient chat id (or pass --chat-id)
 """
@@ -249,9 +248,7 @@ def run_download(memories, base, api_key, out_dir, top, per_memory, max_total):
 
 
 def resolve_telegram_token():
-    tok = os.environ.get("TELEGRAM_BOT_TOKEN") or os.environ.get(
-        "PICOCLAW_CHANNELS_TELEGRAM_TOKEN"
-    )
+    tok = os.environ.get("TELEGRAM_BOT_TOKEN")
     if not tok:
         tok_file = os.environ.get(
             "TELEGRAM_BOT_TOKEN_FILE", "/run/agenix/telegram-bot-token"

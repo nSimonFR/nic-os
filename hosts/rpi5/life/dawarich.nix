@@ -14,29 +14,12 @@ let
   internalPort = 13900; # the wake socket; every caller uses this
   backendPort = 13901; # Puma, behind the proxy
   dawarichUrl = config.nic.services.dawarich.public.publicUrl;
-  embedded = config.nic.sidekiqEmbedded.dawarich;
 in
 {
-  # Sidekiq runs inside Puma (upstream's own SIDEKIQ_EMBEDDED mode: started from
-  # after_booted, stopped from after_stopped), so one Ruby process instead of two
-  # (2026-12-02: web ~216 MiB + sidekiq ~308 MiB RAM+swap). Rollback: set false,
-  # which restores the separate dawarich-sidekiq-all unit exactly.
-  # TODO(2026-12-20): after two weeks of stable embedded mode, drop the option and
-  # the separate-worker path.
-  imports = [
-    {
-      options.nic.sidekiqEmbedded.dawarich = lib.mkOption {
-        type = lib.types.bool;
-        default = true;
-        description = "Run Dawarich's Sidekiq inside the Puma web process instead of dawarich-sidekiq-all.";
-      };
-    }
-  ];
-
   services.dawarich = {
     enable = true;
-    # release-25.11's dawarich is frozen at 1.7.5; track the unstable package
-    # for the latest release (mirrors immich in hosts/rpi5/media/immich.nix).
+    # Track the unstable package for the latest release
+    # (mirrors immich in hosts/rpi5/media/immich.nix).
     # + visit tools (list, update, merge, bulk status) for its MCP, whose upstream is read-only.
     package = unstablePkgs.dawarich.overrideAttrs (old: {
       patches = (old.patches or [ ]) ++ [ ../../../pkgs/services/dawarich-mcp-visit-tools.patch ];
@@ -68,9 +51,9 @@ in
       APPLICATION_HOSTS = lib.mkForce "127.0.0.1,::1,${tailnetFqdn},dawarich.home.arpa";
       # Single-process Puma (no forked workers) — saves ~50 MB on RPi5
       WEB_CONCURRENCY = "0";
-      # Puma threads, and the DB pool: embedded, the Sidekiq thread needs a
-      # connection of its own on top of Puma's two.
-      RAILS_MAX_THREADS = if embedded then "3" else "2";
+      # Puma threads, and the DB pool: the Sidekiq thread needs a connection of
+      # its own on top of Puma's two.
+      RAILS_MAX_THREADS = "3";
       # Limit jemalloc memory arenas
       MALLOC_ARENA_MAX = "2";
       # Override upstream's REDIS_URL (which has no DB index) to isolate
@@ -81,16 +64,16 @@ in
 
   # RPi5: PrivateUsers requires user namespaces, not supported on this kernel
   systemd.services.dawarich-web.serviceConfig.PrivateUsers = lib.mkForce false;
-  systemd.services.dawarich-sidekiq-all.serviceConfig.PrivateUsers = lib.mkForce false;
   systemd.services.dawarich-init-db.serviceConfig.PrivateUsers = lib.mkForce false;
   systemd.services.dawarich-init-credentials.serviceConfig.PrivateUsers = lib.mkForce false;
 
   # Memory limits, enforced since platform/memory.nix. RAM+swap measured
-  # 2026-12-02: web ~224 MiB, sidekiq ~339 MiB. Embedded, the web unit carries
-  # the jobs (imports peak higher than the idle figure).
-  systemd.services.dawarich-web.serviceConfig.MemoryMax = if embedded then "768M" else "384M";
-  systemd.services.dawarich-sidekiq-all.serviceConfig.MemoryMax = "512M";
-  systemd.services.dawarich-sidekiq-all.enable = !embedded;
+  # 2026-12-02: web ~224 MiB, sidekiq ~339 MiB. The web unit carries the
+  # jobs (imports peak higher than the idle figure).
+  systemd.services.dawarich-web.serviceConfig.MemoryMax = "768M";
+  # Sidekiq runs inside Puma (upstream's SIDEKIQ_EMBEDDED mode, below): one Ruby
+  # process instead of two.
+  systemd.services.dawarich-sidekiq-all.enable = false;
 
   # ── Socket-activated idle sleep (hosts/rpi5/lib/socket-activate.nix) ──────────
   # Cold start measured 2026-10-27: ~30 s on a quiet Pi, 4 min while swapping.
@@ -105,9 +88,6 @@ in
     readyProbe = {
       url = "http://127.0.0.1:${toString backendPort}/api/v1/health";
       timeoutSec = 300;
-    };
-    workers = lib.optionalAttrs (!embedded) {
-      "dawarich-sidekiq-all.service".policy = "sleepWith";
     };
   };
   # Upstream reruns migrations + seeds (20-35 s) on every web/sidekiq start, so on
@@ -126,21 +106,18 @@ in
   # auto-register: an unknown identity whose (verified) email matches an
   # account is asked for that account's password once, then linked.
   systemd.services.dawarich-web = {
-    environment =
-      lib.optionalAttrs embedded {
-        SIDEKIQ_EMBEDDED = "true";
-        # Shares the GVL with Puma: an import or a geocoding batch slows requests.
-        BACKGROUND_PROCESSING_CONCURRENCY = "1";
-      }
-      // {
-        OIDC_ISSUER = config.nic.sso.issuer;
-        OIDC_CLIENT_ID = "dawarich";
-        OIDC_REDIRECT_URI = "${dawarichUrl}/users/auth/openid_connect/callback";
-        OIDC_PROVIDER_NAME = "Pocket ID";
-        OIDC_AUTO_REGISTER = "false";
-        # SSO only: web and API password sign-in refused; api_key still works.
-        ALLOW_EMAIL_PASSWORD_LOGIN = "false";
-      };
+    environment = {
+      SIDEKIQ_EMBEDDED = "true";
+      # Shares the GVL with Puma: an import or a geocoding batch slows requests.
+      BACKGROUND_PROCESSING_CONCURRENCY = "1";
+      OIDC_ISSUER = config.nic.sso.issuer;
+      OIDC_CLIENT_ID = "dawarich";
+      OIDC_REDIRECT_URI = "${dawarichUrl}/users/auth/openid_connect/callback";
+      OIDC_PROVIDER_NAME = "Pocket ID";
+      OIDC_AUTO_REGISTER = "false";
+      # SSO only: web and API password sign-in refused; api_key still works.
+      ALLOW_EMAIL_PASSWORD_LOGIN = "false";
+    };
     after = [ "pocket-id-clients.service" ];
     wants = [ "pocket-id-clients.service" ];
   };
@@ -151,8 +128,6 @@ in
     secretGroup = "dawarich";
     envVar = "OIDC_CLIENT_SECRET";
   };
-  systemd.services.dawarich-sidekiq-all.serviceConfig.EnvironmentFile =
-    "/run/agenix/dawarich-geoapify";
 
   # Apple Health ride routes (FreeReps, ~1 Hz) and geotagged Immich photos →
   # Dawarich points. Root for `runuser -u postgres`: both DBs are read over the
@@ -192,7 +167,7 @@ in
   nic.services.dawarich = {
     backup = [ "postgres" ];
     postgresDatabases = [ "dawarich" ];
-    appUnits = lib.optional (!embedded) "dawarich-sidekiq-all.service" ++ [ "dawarich-web.service" ];
+    appUnits = [ "dawarich-web.service" ];
 
     public = {
       order = 30;
