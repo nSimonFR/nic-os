@@ -23,44 +23,9 @@ if (( $+commands[tailscale] )); then
   alias vpn-status='tailscale status | grep -E "(rpi5|exit node)" || echo "Exit node: disabled"'
 fi
 
-# Claude Code: routed through `claude-gated` (home/claude-aperture-shim.nix) so
-# interactive sessions get Aperture capture AND keep api.anthropic.com as their
-# base URL, which manual `/remote-control` requires. The shim re-targets
-# inference at Aperture underneath. If the shim is down, claude-gated degrades to
-# Aperture direct (no `/remote-control`) rather than hanging.
+# Claude Code goes to Aperture through the ANTHROPIC_BASE_URL default of the Nix
+# wrapper (home/claude.nix). `/remote-control` needs api.anthropic.com: use claude-direct.
 #
-# Everything else still gets the gate from the Nix wrapper's ANTHROPIC_BASE_URL
-# default (claude.nix) — headless rpi5 services, the desktop app, cron — so they
-# take on no dependency on the proxy. `command claude` bypasses this function for
-# the same reason. The ANTHROPIC_* prefixes on the aliases below win over that
-# default (--set-default yields to an explicitly set value).
-#
-# A function, not an alias, so it can inject env; a same-named alias would
-# shadow it. Remote Control is opt-in per session (`/remote-control`):
-# remoteControlAtStartup is false in claude-settings.json and no wrapper passes
-# --remote-control.
-# Port and CA path mirror home/claude-aperture-shim.nix — change both together.
-_claude_shim() {
-  local ca="$HOME/.claude-aperture-shim/mitmproxy-ca-cert.pem"
-  # Probe the port: HTTPS_PROXY pointing at a closed one makes Claude Code HANG
-  # rather than fail fast, so degrade to plain Aperture instead of wedging.
-  if [[ -f $ca ]] && zmodload zsh/net/tcp 2>/dev/null && ztcp 127.0.0.1 18888 2>/dev/null; then
-    ztcp -c $REPLY 2>/dev/null
-    ANTHROPIC_BASE_URL=https://api.anthropic.com \
-    HTTPS_PROXY=http://127.0.0.1:18888 \
-    NODE_EXTRA_CA_CERTS=$ca \
-      command claude "$@"
-  else
-    print -u2 "claude: Aperture shim unavailable — continuing WITHOUT /remote-control."
-    if [[ $OSTYPE == darwin* ]]; then
-      print -u2 "  restart it: launchctl kickstart -k gui/\$(id -u)/org.nix-community.home.claude-aperture-shim"
-    else
-      print -u2 "  restart it: systemctl --user restart claude-aperture-shim"
-    fi
-    command claude "$@"
-  fi
-}
-
 # `claude()` used to pass --dangerously-skip-permissions, putting every session
 # in bypassPermissions mode. Dropped — but NOT to hide the mode banner under the
 # input box, which was the original theory and is wrong. That row is
@@ -83,9 +48,8 @@ _claude_shim() {
 #
 # `cc`/`cr` never passed the flag, so they were already running this way.
 # shift+tab still reaches bypass by hand when a session genuinely needs it.
-claude() { _claude_shim "$@"; }
-cc()     { _claude_shim --continue "$@"; }
-cr()     { _claude_shim --resume "$@"; }
+cc() { claude --continue "$@"; }
+cr() { claude --resume "$@"; }
 
 # claude-local: Claude Code → oMLX on localhost:8000 (M3 Pro, MLX backend, Anthropic-native)
 # Qwen3.6-27B-4bit (~15 GB resident, reasoning model — replies via reasoning_content).
@@ -102,8 +66,8 @@ alias claude-direct='ANTHROPIC_BASE_URL=https://api.anthropic.com command claude
 
 # claude-asale: the session's models on Asale (tiny-llm-gate `anthropic.routes`),
 # GPT-6 Luna unless CLAUDE_ASALE_TIER=sol|astra. Haiku side calls stay on Anthropic.
-# Straight at Aperture, so no Remote Control: through the shim Claude Code sends
-# `thread: continue` deltas, which Asale 400s from the second turn.
+# At Aperture, not api.anthropic.com: there Claude Code sends `thread: continue`
+# deltas, which Asale 400s from the second turn.
 # ENABLE_TOOL_SEARCH: off api.anthropic.com every MCP schema goes inline (~570 KB/turn).
 claude-asale() {
   local m=asale-${CLAUDE_ASALE_TIER:-luna}

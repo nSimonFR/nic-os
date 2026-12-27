@@ -1,5 +1,5 @@
-//! TLS-intercepting proxy: the native replacement for the repo's two mitmdump
-//! daemons (tailnet-mitm on the Pi, claude-aperture-shim on every client).
+//! TLS-intercepting proxy: the native replacement for mitmdump behind
+//! tailnet-mitm on the Pi.
 
 mod arkose;
 mod ca;
@@ -8,7 +8,6 @@ mod files;
 mod net;
 mod openrouter;
 mod proxy;
-mod session_link;
 mod sumeria;
 mod tls;
 mod ws;

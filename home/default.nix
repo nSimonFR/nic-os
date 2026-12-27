@@ -12,7 +12,6 @@
     ./zsh.nix
     ./atuin.nix
     ./claude.nix
-    ./claude-aperture-shim.nix
     ./mac-clipboard.nix
     ./mcp.nix
     ./ssh.nix

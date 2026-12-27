@@ -1,5 +1,5 @@
-# native-mitm: the TLS-intercepting proxy behind hosts/rpi5/network/tailnet-mitm.nix
-# and home/claude-aperture-shim.nix, in place of two mitmdump daemons.
+# native-mitm: the TLS-intercepting proxy behind hosts/rpi5/network/tailnet-mitm.nix,
+# in place of mitmdump.
 {
   lib,
   stdenv,

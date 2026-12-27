@@ -5,7 +5,6 @@ pub const USAGE: &str = "usage: native-mitm --mode explicit|transparent --listen
   --confdir DIR            CA directory, in mitmproxy's layout (created if empty)
   --trusted-ca FILE        PEM bundle upstream certificates are verified against
   --allow-hosts REGEX      intercept matching `host:port` (repeatable); tunnel the rest
-  --aperture URL           api.anthropic.com inference -> URL, with session linking
   --openrouter-gate H:P    openrouter.ai API calls -> http://H:P
   --sumeria-tokens FILE    capture the Sumeria app's session headers
   --arkose-token FILE      capture the Arkose+ login token
@@ -25,7 +24,6 @@ pub struct Config {
     pub confdir: PathBuf,
     pub trusted_ca: PathBuf,
     pub allow: Vec<Regex>,
-    pub aperture: Option<Target>,
     pub openrouter_gate: Option<Target>,
     pub sumeria_tokens: Option<PathBuf>,
     pub arkose_token: Option<PathBuf>,
@@ -55,7 +53,7 @@ impl Config {
     pub fn from_args(args: impl Iterator<Item = String>) -> Result<Self, String> {
         let mut args = args;
         let (mut mode, mut listen, mut confdir, mut trusted_ca) = (None, None, None, None);
-        let (mut aperture, mut openrouter_gate) = (None, None);
+        let mut openrouter_gate = None;
         let (mut sumeria_tokens, mut arkose_token, mut fixed_dst) = (None, None, None);
         let mut allow = Vec::new();
         while let Some(flag) = args.next() {
@@ -81,7 +79,6 @@ impl Config {
                         .build()
                         .map_err(|e| format!("--allow-hosts {v}: {e}"))?,
                 ),
-                "--aperture" => aperture = Some(target(&v)?),
                 "--openrouter-gate" => openrouter_gate = Some(target(&v)?),
                 "--sumeria-tokens" => sumeria_tokens = Some(PathBuf::from(v)),
                 "--arkose-token" => arkose_token = Some(PathBuf::from(v)),
@@ -99,7 +96,6 @@ impl Config {
             confdir: confdir.ok_or("--confdir is required")?,
             trusted_ca: trusted_ca.ok_or("--trusted-ca is required")?,
             allow,
-            aperture,
             openrouter_gate,
             sumeria_tokens,
             arkose_token,

@@ -18,7 +18,6 @@ from pathlib import Path
 
 HOSTS = {
     "api.anthropic.com": "10.9.0.1",
-    "ai.gate-mintaka.ts.net": "10.9.0.2",
     "openrouter.ai": "10.9.0.3",
     "lc.lydia-app.com": "10.9.0.4",
     "plus.arkose.com": "10.9.0.5",
@@ -29,7 +28,7 @@ HOSTS = {
     # Nothing listens there.
     "dead.lydia-app.com": "10.9.0.9",
 }
-SHIM_PORT, TPROXY_PORT = 18888, 8889
+EXPLICIT_PORT, TPROXY_PORT = 18888, 8889
 
 
 def sh(cmd):
@@ -156,8 +155,8 @@ class Lab:
         return out[0]
 
     def start_proxies(self, which, repo: Path, native: str):
-        """The shim and tailnet-mitm, with the arguments their Nix modules give them."""
-        shim, state = self.tmp / "shim", Path("/var/lib/sumeria-mitm")
+        """tailnet-mitm with the arguments its Nix module gives it, and an explicit proxy."""
+        explicit, state = self.tmp / "explicit", Path("/var/lib/sumeria-mitm")
         state.mkdir()
         env = {
             **os.environ,
@@ -183,10 +182,14 @@ class Lab:
             (self.tmp / "sumeria.py").write_text(addon)
             trust = ["--set", f"ssl_verify_upstream_trusted_ca={ca}"]
             cmds = {
-                "shim": ["mitmdump", "--set", f"confdir={shim}", "--listen-host"]
-                + ["127.0.0.1", "-p", str(SHIM_PORT)]
+                "explicit": [
+                    "mitmdump",
+                    "--set",
+                    f"confdir={explicit}",
+                    "--listen-host",
+                ]
+                + ["127.0.0.1", "-p", str(EXPLICIT_PORT)]
                 + ["--set", r"allow_hosts=api\.anthropic\.com"]
-                + ["-s", str(repo / "home/claude-aperture-shim/aperture_shim.py")]
                 + trust,
                 "tailnet": ["mitmdump", "--mode", "transparent", "-p"]
                 + [str(TPROXY_PORT), "--allow-hosts"]
@@ -198,10 +201,9 @@ class Lab:
             }
         else:
             cmds = {
-                "shim": [native, "--mode", "explicit"]
-                + ["--listen", f"127.0.0.1:{SHIM_PORT}", "--confdir", str(shim)]
-                + ["--trusted-ca", str(ca), "--allow-hosts", r"api\.anthropic\.com"]
-                + ["--aperture", "https://ai.gate-mintaka.ts.net"],
+                "explicit": [native, "--mode", "explicit"]
+                + ["--listen", f"127.0.0.1:{EXPLICIT_PORT}", "--confdir", str(explicit)]
+                + ["--trusted-ca", str(ca), "--allow-hosts", r"api\.anthropic\.com"],
                 "tailnet": [native, "--mode", "transparent"]
                 + ["--listen", f"0.0.0.0:{TPROXY_PORT}"]
                 + ["--confdir", f"{state}/mitmproxy", "--trusted-ca", str(ca)]
@@ -217,10 +219,10 @@ class Lab:
             self.procs.append(p)
             self.pids[name] = p.pid
         self.cas = {
-            "shim": shim / "mitmproxy-ca-cert.pem",
+            "explicit": explicit / "mitmproxy-ca-cert.pem",
             "tailnet": state / "mitmproxy/mitmproxy-ca-cert.pem",
         }
-        for port, ca in ((SHIM_PORT, "shim"), (TPROXY_PORT, "tailnet")):
+        for port, ca in ((EXPLICIT_PORT, "explicit"), (TPROXY_PORT, "tailnet")):
             end = time.time() + 30
             while True:
                 try:
