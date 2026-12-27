@@ -41,7 +41,7 @@ IFS= read -r -d '' input
 # key (fast_mode, effort, agent, pr) would silently shift every later field left.
 # A non-whitespace IFS char preserves empty fields positionally.
 IFS=$'\037' read -r cwd model ctx_used ctx_size cost dur_ms added removed \
-  fast effort agent_name pr_num rl5h rl5h_at session_id session_name < <(
+  fast effort agent_name pr_num rl5h rl5h_at < <(
     printf '%s' "$input" | jq -r '
     [ .cwd // "",
       (.model.display_name // .model.id // ""),
@@ -59,9 +59,7 @@ IFS=$'\037' read -r cwd model ctx_used ctx_size cost dur_ms added removed \
       (.rate_limits.five_hour.resets_at // "" |
         if . == "" then "" else
           (sub("\\.[0-9]+";"") | sub("\\+00:00$";"Z") | fromdateiso8601 | strflocaltime("%H:%M"))
-        end),
-      (.session_id // ""),
-      (.session_name // "")
+        end)
     ] | map(tostring) | join("\u001f")' 2>/dev/null
   )
 [ -z "$cwd" ] && cwd="$PWD"
