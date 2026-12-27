@@ -129,6 +129,13 @@ let
       package = release "discord" discordVersion discordSrc;
       port = 29334;
       legacy = true;
+      # Go collects every 2 min even when idle, which pulled this heap back out of
+      # zram each time (66 GB in 8 days). GOGC=off leaves GC to the limit alone; the
+      # other bridges' heaps are too small to swap, and would grow up to it.
+      environment = {
+        GOGC = "off";
+        GOMEMLIMIT = "64MiB";
+      };
     };
   };
 
@@ -295,7 +302,10 @@ let
       requires = [ "matrix-appservices-setup.service" ];
       wants = [ "tuwunel.service" ];
       path = [ pkgs.ffmpeg-headless ]; # voice notes and stickers
-      environment.GOMEMLIMIT = "40MiB";
+      environment = {
+        GOMEMLIMIT = "40MiB";
+      }
+      // b.environment or { };
       restartTriggers = [ cfgFile ];
       serviceConfig = {
         User = "mautrix-${name}";

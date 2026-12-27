@@ -74,6 +74,14 @@ in
     enable = true;
     bind = redisHost;
     port = redisPort;
+    # Each snapshot rewrites the whole DB: the default (every 5 min after 10 changes)
+    # wrote 24 GB in 8 days. A crash loses at most an hour of cache and queued jobs.
+    save = [
+      [
+        3600
+        1
+      ]
+    ];
 
     # ── Memory tuning for 4 GiB RPi5 ──────────────────────────────────
     # Shared by Immich (DB 1), Dawarich (DB 3).

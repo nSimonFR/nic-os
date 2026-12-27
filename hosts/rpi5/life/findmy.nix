@@ -80,7 +80,7 @@ in
         "${home}/.config/findmy/owntracks.json"
         "${home}/.config/findmy/account.json"
       ];
-      # ~230 CPU s and 164 MiB per run: skipped while memory stalls (PSI full
+      # Up to ~190 MiB per run: skipped while memory stalls (PSI full
       # above 10 % over the last minute), the next tick catches up.
       ConditionMemoryPressure = "10%/1min";
     };

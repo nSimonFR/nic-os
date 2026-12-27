@@ -14,7 +14,7 @@
 # Socket-activated lazy-start (hosts/rpi5/lib/socket-activate.nix): gunicorn binds
 # 127.0.0.1:15051 and a proxy on 127.0.0.1:15050 (the Tailscale Serve backend for
 # 5050) starts gramps-web.service — plus the Celery worker (sleepWith) — on the
-# first connection. idleSec = null → no idle-stop, the units stay warm once woken.
+# first connection; both stop after 30 idle minutes (~400 MB, mostly swapped).
 # readyProbe gates the first request on /ready (unauthenticated 200) so a cold
 # gunicorn (slow Gramps GI import) isn't dropped.
 {
@@ -98,7 +98,7 @@ in
     realUnit = "gramps-web.service";
     listen = [ "127.0.0.1:${toString proxyPort}" ];
     backend = "127.0.0.1:${toString backendPort}";
-    idleSec = null; # ignore idle — lazy-start only, stays up once warm
+    idleSec = 1800;
     readyProbe = {
       url = "http://127.0.0.1:${toString backendPort}/ready";
       expectStatus = 200;

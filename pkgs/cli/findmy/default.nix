@@ -89,6 +89,11 @@ let
       substituteInPlace findmy/reports/account.py --replace-fail \
         '"X-MMe-Client-Info": self._anisette.client,' \
         '"X-MMe-Client-Info": self._anisette.client, "X-Apple-I-MD-M": cpd["X-Apple-I-MD-M"],'
+      # Two of the three keys derived per index are the same for 96 indices in a row;
+      # EC derivation was 80 % of `findmy push`.
+      substituteInPlace findmy/accessory.py \
+        --replace-fail 'import bisect' $'import bisect\nimport functools' \
+        --replace-fail '    def _get_keypair(' $'    @functools.lru_cache(maxsize=64)  # noqa: B019\n    def _get_keypair('
     '';
     build-system = with python3Packages; [
       setuptools
@@ -112,7 +117,7 @@ let
 in
 python3Packages.buildPythonApplication {
   pname = "findmy";
-  version = "0.4.0";
+  version = "0.5.0";
   format = "other";
   dontUnpack = true;
   # pyicloud: iCloud's Find My (icloud.com/find) for iPhones, Macs and AirPods.
