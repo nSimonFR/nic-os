@@ -1,6 +1,6 @@
 # hosts/rpi5/agents/t3code.nix
 #
-# T3 Code server, reached from the desktop/mobile/web apps through T3 Connect
+# T3 Code server (Ferrum, see shared/t3-server.nix), reached from the desktop/mobile/web apps through T3 Connect
 # (a cloudflared tunnel to 127.0.0.1:3773). On the tailnet it is reachable only as
 # Aperture's `t3` MCP connector (aperture-sync.nix), at :4120; every
 # request still needs a T3 credential.
@@ -112,7 +112,7 @@ in
       Group = config.users.users.${username}.group;
       WorkingDirectory = homeDir;
 
-      ExecStart = "${t3code}/bin/t3 serve --no-browser";
+      ExecStart = lib.getExe (import ../../../shared/t3-server.nix { inherit lib pkgs; });
       # OneCLI's proxy env (hosts/rpi5/security/onecli.nix), for the server and
       # every session: T3's own GitHub client and the skills hold placeholders
       # only. `-`: absent until the first bootstrap.
@@ -126,9 +126,10 @@ in
       KillMode = "mixed";
       Restart = "always";
       RestartSec = 5;
-      # Killing the server takes every session in this cgroup with it. Sessions
-      # still go first: T3 raises each agent to 800 at launch.
-      OOMScoreAdjust = -500;
+      # Ferrum's agents inherit this score (T3's own server raises its to 800), so the
+      # largest of them goes first: an agent, not the ~90 MB server, and before any
+      # other service. Below 0, psi-oom and the kernel would spare a runaway agent.
+      OOMScoreAdjust = 300;
       # SIGTERM exits 130, which would mark every clean stop as failed.
       SuccessExitStatus = 130;
 

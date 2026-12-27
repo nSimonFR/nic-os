@@ -233,10 +233,11 @@
       "minimumReleaseAge": "1 day"
     },
     {
-      "description": "t3code follows stable releases. The rpi5 server and the Mac app ship one version together (a mismatch loses sessions over T3 Connect). Merges itself once CI is green, including the fork release workflow that pins its hashes. No concurrency limit, so it is never rate-limited.",
+      "description": "t3code follows stable releases, up to the one Ferrum implements (pkgs/agents/ferrum, t3Version): raise allowedVersions with it. The rpi5 server and the Mac app ship one version together (a mismatch loses sessions over T3 Connect). Merges itself once CI is green, including the fork release workflow that pins its hashes. No concurrency limit, so it is never rate-limited.",
       "matchDepNames": [
         "pingdotgg/t3code"
       ],
+      "allowedVersions": "<=0.1.17",
       "automerge": true,
       "platformAutomerge": false,
       "minimumReleaseAge": "1 day",
