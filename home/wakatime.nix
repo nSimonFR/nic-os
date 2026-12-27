@@ -14,7 +14,8 @@
 
   # AI transcript sync (Claude, Codex, Hermes…) — off the Claude Code hook,
   # where it took >30s per tool call. Resumes from ai_logs_last_parsed_at:
-  # ~1s after a short gap, ~80s after 2h.
+  # ~1s after a short gap, ~80s after 2h. Hourly: each run wakes the rpi5's wakapi,
+  # which reads ~250 MB from the SSD to start and then stays up 10 minutes.
   systemd.user.services.wakatime-ai-sync = lib.mkIf pkgs.stdenv.isLinux {
     Unit.Description = "Sync AI agent activity to WakaTime/Wakapi";
     Service = {
@@ -28,7 +29,7 @@
     Unit.Description = "Periodic WakaTime AI activity sync";
     Timer = {
       OnBootSec = "5min";
-      OnUnitActiveSec = "15min";
+      OnUnitActiveSec = "1h";
     };
     Install.WantedBy = [ "timers.target" ];
   };
