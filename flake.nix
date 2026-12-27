@@ -641,6 +641,12 @@
               inherit (pkgs) wifivault;
               # `nix run .#native-mitm.compare` / `.bench`: against the real mitmdump.
               inherit (pkgs) native-mitm;
+              # The T3 server in Rust, and the script that starts it.
+              inherit (pkgs) ferrum;
+              t3-server = import ./shared/t3-server.nix {
+                inherit (pkgs) lib;
+                inherit pkgs;
+              };
               # `nix build .#romm-tender`: the Deck's RomM client (hosts/steamdeck/tender.nix).
               inherit (pkgs) romm-tender;
             }

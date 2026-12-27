@@ -23,6 +23,8 @@ inputs: final: _prev: {
   # T3 Code CLI/server. Consumers: hosts/rpi5/agents/t3code.nix (server) and
   # hosts/nbookpro/linear-t3-relay.nix (pairing codes on the Mac).
   t3code = final.callPackage ./agents/t3code.nix { };
+  # Its server in Rust. Consumer: shared/t3-server.nix.
+  ferrum = final.callPackage ./agents/ferrum { };
   t3code-desktop = final.callPackage ./agents/t3code-desktop.nix { };
 
   # Code Mode MCP in front of Aperture. Consumers: hosts/rpi5/agents/hermes/hermes.nix
