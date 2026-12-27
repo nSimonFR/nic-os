@@ -7,7 +7,6 @@
 { lib, pkgs, ... }:
 let
   internalPort = 13376;
-  proxyPort = 8510;
   server = pkgs.nicos-scripts.slim {
     name = "ryot-mcp-http";
     module = "ryot_mcp";
@@ -20,53 +19,26 @@ let
   };
 in
 {
-  systemd.services.ryot-mcp = {
+  nic.mcpServers.ryot = {
     description = "Ryot MCP server (Streamable HTTP)";
-    after = [
-      "network-online.target"
-      "mcp-tokens.service"
-      "ryot-bootstrap.service"
-    ];
-    wants = [ "network-online.target" ];
-    requires = [ "mcp-tokens.service" ];
+    inherit internalPort;
+    proxyPort = 8510;
+    publicPort = 4170;
+    order = 188;
+    token = true;
+    command = lib.getExe server;
     environment = {
       RYOT_MCP_HOST = "127.0.0.1";
       RYOT_MCP_PORT = toString internalPort;
       RYOT_URL = "http://127.0.0.1:13350";
     };
     serviceConfig = {
-      ExecStart = lib.getExe server;
-      DynamicUser = true;
       SupplementaryGroups = [ "ryot-api" ];
       EnvironmentFile = "/var/lib/ryot-v2/secrets/api.env";
-      LoadCredential = [ "token:/var/lib/mcp-tokens/ryot" ];
-      Restart = "on-failure";
-      RestartSec = "10s";
-      NoNewPrivileges = true;
-      PrivateTmp = true;
-      ProtectSystem = "strict";
-      ProtectHome = true;
     };
-  };
-
-  services.socketActivate.ryot-mcp = {
-    enable = true;
-    realUnit = "ryot-mcp.service";
-    listen = [ "127.0.0.1:${toString proxyPort}" ];
-    backend = "127.0.0.1:${toString internalPort}";
-    idleSec = 600;
-    readyProbe.url = "http://127.0.0.1:${toString internalPort}/health";
-  };
-
-  nic.services.ryot-mcp = {
-    backup = [ "none" ];
     backupNote = "stateless — the data lives in Ryot";
-    public = {
-      order = 188;
-      port = 4170;
-      backend = "http://127.0.0.1:${toString proxyPort}";
-      funnel = false;
-      authenticated = true;
-    };
   };
+
+  # Only ordered after it: a failed bootstrap keeps the key already written.
+  systemd.services.ryot-mcp.after = [ "ryot-bootstrap.service" ];
 }

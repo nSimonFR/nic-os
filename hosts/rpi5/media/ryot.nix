@@ -29,6 +29,7 @@
   lib,
   pgHost,
   pgPort,
+  tileStat,
   ...
 }:
 let
@@ -401,27 +402,12 @@ in
         group = "Life";
         description = "Media & life tracker";
         # homepage-stats reads ryotv2 directly; see RYOT_MEDIA_HOURS_SQL.
-        widget = {
-          type = "customapi";
-          url = "http://127.0.0.1:8087/ryot";
-          refreshInterval = 3600000;
-          mappings = [
-            {
-              field = "seen";
-              label = "Media seen";
-              format = "number";
-            }
-            {
-              field = "hours";
-              label = "Hours seen";
-              format = "number";
-              suffix = "h";
-            }
-            {
-              field = "workouts";
-              label = "Workouts";
-              format = "number";
-            }
+        stats = {
+          key = "ryot";
+          fields = [
+            (tileStat "seen" "Media seen" "number")
+            (tileStat "hours" "Hours seen" "number" // { suffix = "h"; })
+            (tileStat "workouts" "Workouts" "number")
           ];
         };
       };

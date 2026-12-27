@@ -27,6 +27,7 @@
   lib,
   pkgs,
   username,
+  tileStat,
   ...
 }:
 let
@@ -256,26 +257,12 @@ in
           icon = "pocket-id.svg";
           group = "Home & system";
           description = "SSO (passkeys)";
-          widget = {
-            type = "customapi";
-            url = "http://127.0.0.1:8087/pocketid";
-            refreshInterval = 3600000;
-            mappings = [
-              {
-                field = "users";
-                label = "Users";
-                format = "number";
-              }
-              {
-                field = "apps";
-                label = "Apps";
-                format = "number";
-              }
-              {
-                field = "sign_ins_7d";
-                label = "Sign-ins 7d";
-                format = "number";
-              }
+          stats = {
+            key = "pocketid";
+            fields = [
+              (tileStat "users" "Users" "number")
+              (tileStat "apps" "Apps" "number")
+              (tileStat "sign_ins_7d" "Sign-ins 7d" "number")
             ];
           };
         };

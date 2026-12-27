@@ -9,6 +9,7 @@
   apertureUrl,
   tailnetFqdn,
   telegramChatId,
+  tileStat,
   ...
 }:
 let
@@ -460,39 +461,15 @@ in
         icon = "maybe.svg";
         group = "Finance";
         description = "Personal finance";
-        widget = {
-          type = "customapi";
-          url = "http://127.0.0.1:8087/sure";
-          refreshInterval = 3600000;
-          # display stays BLOCK. homepage only renders a mapping's
-          # additionalField in its list branch, so the bracketed figures are
-          # folded into the value string by the fetcher instead — which keeps
-          # these tiles looking like every other one.
-          # Net worth moved to the Wealthfolio tile — that is the one that
-          # models the flat and the mortgage, so it is the only place the
-          # number is actually complete. This tile answers what Sure is for:
-          # what is left to spend, and how much has moved this month.
-          mappings = [
-            # Every value is pre-formatted text, brackets included — see the
-            # display note above for why they cannot be additionalFields.
-            #   Cash   total, then what is not tied up in the Livret A
-            #   Spent  the month so far, then what is left of the budget
-            #   Food   what has gone from the envelope, then what is left
-            {
-              field = "cash";
-              label = "Cash";
-              format = "text";
-            }
-            {
-              field = "spend";
-              label = "Spent";
-              format = "text";
-            }
-            {
-              field = "food";
-              label = "Food";
-              format = "text";
-            }
+        # Each value carries its second figure in brackets: cash (outside the Livret A),
+        # spent (left of the budget), food (left of the envelope). Net worth is on the
+        # Wealthfolio tile, which also models the flat and the mortgage.
+        stats = {
+          key = "sure";
+          fields = [
+            (tileStat "cash" "Cash" "text")
+            (tileStat "spend" "Spent" "text")
+            (tileStat "food" "Food" "text")
           ];
         };
       };

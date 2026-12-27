@@ -62,8 +62,6 @@ let
     serviceTiles ++ externalTiles
   );
 
-  statsPrefix = "http://127.0.0.1:8087/";
-
   # Icon names as homepage resolved them; mdi-/si- icons are monochrome and
   # are drawn as a CSS mask so they follow the text colour.
   iconOf =
@@ -105,16 +103,16 @@ let
       icon = i.src;
       inherit (i) mask;
       widget =
-        if (t.widget or null) == null then
+        if (t.stats or null) == null then
           null
         else
           {
-            key = lib.removePrefix statsPrefix t.widget.url;
-            inherit (t.widget) mappings;
+            inherit (t.stats) key;
+            mappings = t.stats.fields;
           };
     };
 
-  widgets = builtins.filter (w: w != null) (map (t: t.widget) allTiles);
+  stats = builtins.filter (s: s != null) (map (t: t.stats) allTiles);
   # Fetched by name on every request (stats.py LIVE_KEYS); the rest come from
   # the daily cache in one request.
   liveKeys = [
@@ -125,11 +123,8 @@ let
   refreshOf =
     keys:
     lib.foldl' lib.min 3600000 (
-      map (w: w.refreshInterval or 3600000) (
-        builtins.filter (w: builtins.elem (lib.removePrefix statsPrefix w.url) keys) widgets
-      )
+      map (s: s.refresh) (builtins.filter (s: builtins.elem s.key keys) stats)
     );
-  widgetKeys = map (w: lib.removePrefix statsPrefix w.url) widgets;
 
   quickLinks = [
     {
@@ -181,7 +176,7 @@ let
 
   pageConfig = {
     inherit groups liveKeys;
-    refresh = refreshOf (lib.subtractLists liveKeys widgetKeys);
+    refresh = refreshOf (lib.subtractLists liveKeys (map (s: s.key) stats));
     liveRefresh = refreshOf liveKeys;
     # The header band reads stats.py's agenda/yesterday keys, the bottom lines
     # its week/listening keys, at the liveRefresh pace; yesterday's entry links
@@ -216,11 +211,6 @@ let
 
 in
 {
-  assertions = map (w: {
-    assertion = w.type == "customapi" && lib.hasPrefix statsPrefix w.url;
-    message = "homepage tile widget ${w.url}: every widget must read homepage-stats (${statsPrefix}<key>)";
-  }) widgets;
-
   # Bound to localhost; Tailscale Serve proxies the tailnet port to it.
   services.nginx.virtualHosts.homepage = {
     listen = [
@@ -232,7 +222,7 @@ in
     ];
     root = page;
     locations."/".extraConfig = "add_header Cache-Control no-cache;";
-    locations."/stats/".proxyPass = statsPrefix;
+    locations."/stats/".proxyPass = "http://127.0.0.1:8087/";
   };
 
   # Oneshot: the API keys homepage-stats reads, generated from agenix secrets.

@@ -33,6 +33,7 @@
   redisHost,
   redisPort,
   tailnetFqdn,
+  tileStat,
   ...
 }:
 let
@@ -233,34 +234,13 @@ in
         # Queries Reactive Resume's Postgres directly (scram auth via agenix
         # password). Postgres isn't socket-activated, so this never wakes the Node
         # service either.
-        widget = {
-          type = "customapi";
-          url = "http://127.0.0.1:8087/reactiveresume";
-          refreshInterval = 3600000;
-          mappings = [
-            # `Users` was 2 and `Views` was 0 — nothing here has ever been published,
-            # so the view counter is unreachable and could never carry information.
-            # `Updated` is an AGE rather than a count-in-window because editing a CV
-            # is an every-few-months act: "edited in 30 days" reads 0 here and
-            # "in 90 days" reads all 14, so no fixed window fits. `Public` stays at 0
-            # deliberately — like beszel's Alerts it is an alarm, not a statistic:
-            # nothing should be on the public internet, and a 1 is worth seeing.
-            {
-              field = "resumes";
-              label = "Resumes";
-              format = "number";
-            }
-            {
-              field = "updated";
-              label = "Updated";
-              format = "number";
-              suffix = "d ago";
-            }
-            {
-              field = "public";
-              label = "Public";
-              format = "number";
-            }
+        # Public should stay at 0: it is an alarm, not a statistic.
+        stats = {
+          key = "reactiveresume";
+          fields = [
+            (tileStat "resumes" "Resumes" "number")
+            (tileStat "updated" "Updated" "number" // { suffix = "d ago"; })
+            (tileStat "public" "Public" "number")
           ];
         };
       };

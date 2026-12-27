@@ -19,6 +19,7 @@
   lib,
   unstablePkgs,
   apertureUrl,
+  tileStat,
   ...
 }:
 let
@@ -172,26 +173,12 @@ in
         icon = "mdi-notebook-outline";
         group = "Docs & media";
         description = "Markdown notes & wiki (OpenKnowledge)";
-        widget = {
-          type = "customapi";
-          url = "http://127.0.0.1:8087/openknowledge";
-          refreshInterval = 3600000;
-          mappings = [
-            {
-              field = "docs";
-              label = "Docs";
-              format = "number";
-            }
-            {
-              field = "edited_7d";
-              label = "Edited 7d";
-              format = "number";
-            }
-            {
-              field = "storage";
-              label = "Storage";
-              format = "bytes";
-            }
+        stats = {
+          key = "openknowledge";
+          fields = [
+            (tileStat "docs" "Docs" "number")
+            (tileStat "edited_7d" "Edited 7d" "number")
+            (tileStat "storage" "Storage" "bytes")
           ];
         };
       };

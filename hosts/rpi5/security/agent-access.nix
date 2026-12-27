@@ -41,20 +41,7 @@ let
   agentUnits =
     config.nic.appUnits
     ++ [ "journal-daily-redo.service" ] # memos.nix: rewrites the days nsimon lists
-    ++ [
-      "paperless-woob.service"
-      "paperless-ameli.service"
-      "paperless-amazon.service"
-      "paperless-cesu.service"
-      "paperless-navigo.service"
-      "paperless-sumeria.service"
-      "paperless-primeo.service"
-      "paperless-kereis.service"
-      "paperless-sfr.service"
-      "paperless-generali.service"
-      "paperless-sogessur.service"
-      "paperless-openai.service"
-    ] # paperless.nix: monthly timers; nsimon may start a run by hand
+    ++ config.nic.agentUnits
     ++ lib.concatMap (n: [
       "${n}-proxy.service"
       "${n}-proxy.socket"

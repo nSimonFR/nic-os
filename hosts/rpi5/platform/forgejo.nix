@@ -3,6 +3,7 @@
   pkgs,
   lib,
   tailnetFqdn,
+  tileStat,
   ...
 }:
 let
@@ -400,31 +401,13 @@ in
         icon = "forgejo.svg";
         group = "Dev & AI";
         description = "Git hosting";
-        widget = {
-          type = "customapi";
-          url = "http://127.0.0.1:8087/forgejo";
-          refreshInterval = 3600000;
-          mappings = [
-            # `Issues` and `PRs` were both structurally 0 — of 167 repositories 68
-            # are mirrors and the rest are personal pushes, so no tracker here has
-            # ever been used. What this instance is FOR is mirroring, so the second
-            # field now asks whether the mirrors are running. It earned itself on
-            # the first fetch: all 68 are overdue, newest sync 2026-08-11.
-            {
-              field = "repositories";
-              label = "Repos";
-              format = "number";
-            }
-            {
-              field = "stale_mirrors";
-              label = "Overdue";
-              format = "number";
-            }
-            {
-              field = "size";
-              label = "Size";
-              format = "bytes";
-            }
+        # Overdue: mirrors that stopped syncing, which is what this instance is for.
+        stats = {
+          key = "forgejo";
+          fields = [
+            (tileStat "repositories" "Repos" "number")
+            (tileStat "stale_mirrors" "Overdue" "number")
+            (tileStat "size" "Size" "bytes")
           ];
         };
       };

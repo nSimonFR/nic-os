@@ -20,6 +20,7 @@
   config,
   lib,
   tailnetFqdn,
+  tileStat,
   ...
 }:
 let
@@ -132,26 +133,12 @@ in
         icon = "https://cdn.jsdelivr.net/gh/johanohly/AirTrail@v3.13.0/static/favicon.svg";
         group = "Life";
         description = "Personal flight tracker";
-        widget = {
-          type = "customapi";
-          url = "http://127.0.0.1:8087/airtrail";
-          refreshInterval = 3600000;
-          mappings = [
-            {
-              field = "flights";
-              label = "Flights";
-              format = "number";
-            }
-            {
-              field = "countries";
-              label = "Countries";
-              format = "number";
-            }
-            {
-              field = "hours";
-              label = "Hours";
-              format = "number";
-            }
+        stats = {
+          key = "airtrail";
+          fields = [
+            (tileStat "flights" "Flights" "number")
+            (tileStat "countries" "Countries" "number")
+            (tileStat "hours" "Hours" "number")
           ];
         };
       };

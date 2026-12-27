@@ -18,6 +18,7 @@
   redisHost,
   redisPort,
   tailnetFqdn,
+  tileStat,
   ...
 }:
 let
@@ -563,31 +564,13 @@ in
         # Was the native `nextcloud` widget, which always renders four stats
         # (freespace/activeusers/numfiles/numshares) and re-authenticates against
         # serverinfo on every page load. The aggregator holds the NC-Token instead.
-        widget = {
-          type = "customapi";
-          url = "http://127.0.0.1:8087/nextcloud";
-          refreshInterval = 3600000;
-          # `Active users` (serverinfo's activeUsers.last24hours) and `Shares` were
-          # two thirds of this tile and neither could move: one user exists, and
-          # nothing has ever been shared. Contacts and bytes-held replaced them —
-          # what this instance actually does is back Calino and the phone's CardDAV
-          # sync. Files stays; it is the one original field that grows.
-          mappings = [
-            {
-              field = "files";
-              label = "Files";
-              format = "number";
-            }
-            {
-              field = "contacts";
-              label = "Contacts";
-              format = "number";
-            }
-            {
-              field = "storage";
-              label = "Storage";
-              format = "bytes";
-            }
+        # Files, contacts and bytes held: one user and no shares, so those never move.
+        stats = {
+          key = "nextcloud";
+          fields = [
+            (tileStat "files" "Files" "number")
+            (tileStat "contacts" "Contacts" "number")
+            (tileStat "storage" "Storage" "bytes")
           ];
         };
       };

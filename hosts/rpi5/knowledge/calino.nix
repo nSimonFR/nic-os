@@ -53,7 +53,12 @@
 #     origin is tailnet-only (`public.port` below is served, never funnelled),
 #     whereas Nextcloud is the bare-URL target of the PUBLIC 443 funnel
 #     (front-proxy.nix). Work-calendar data stays on the tailnet by construction.
-{ config, pkgs, ... }:
+{
+  config,
+  pkgs,
+  tileStat,
+  ...
+}:
 let
   internalPort = 13347;
 
@@ -336,26 +341,12 @@ in
         # it renders, i.e. Nextcloud's CalDAV. See fetch_calino for why all three
         # are counts obtained with a server-side filter rather than computed from
         # oc_calendarobjects (recurrence).
-        widget = {
-          type = "customapi";
-          url = "http://127.0.0.1:8087/calino";
-          refreshInterval = 3600000;
-          mappings = [
-            {
-              field = "today";
-              label = "Today";
-              format = "number";
-            }
-            {
-              field = "week";
-              label = "7 days";
-              format = "number";
-            }
-            {
-              field = "tasks";
-              label = "Tasks due";
-              format = "number";
-            }
+        stats = {
+          key = "calino";
+          fields = [
+            (tileStat "today" "Today" "number")
+            (tileStat "week" "7 days" "number")
+            (tileStat "tasks" "Tasks due" "number")
           ];
         };
       };
