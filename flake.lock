@@ -405,27 +405,6 @@
         "type": "github"
       }
     },
-    "flake-parts_10": {
-      "inputs": {
-        "nixpkgs-lib": [
-          "sure-nix",
-          "nixpkgs"
-        ]
-      },
-      "locked": {
-        "lastModified": 1772408722,
-        "narHash": "sha256-rHuJtdcOjK7rAHpHphUb1iCvgkU3GpfvicLMwwnfMT0=",
-        "owner": "hercules-ci",
-        "repo": "flake-parts",
-        "rev": "f20dc5d9b8027381c474144ecabc9034d6a839a3",
-        "type": "github"
-      },
-      "original": {
-        "owner": "hercules-ci",
-        "repo": "flake-parts",
-        "type": "github"
-      }
-    },
     "flake-parts_2": {
       "inputs": {
         "nixpkgs-lib": [
@@ -571,16 +550,16 @@
     "flake-parts_9": {
       "inputs": {
         "nixpkgs-lib": [
-          "ryot-nix",
+          "sure-nix",
           "nixpkgs"
         ]
       },
       "locked": {
-        "lastModified": 1782949081,
-        "narHash": "sha256-vp6Y/Grm98ESt6ceOkWiHWyZRDV3J1RID4w+6NWK9yA=",
+        "lastModified": 1772408722,
+        "narHash": "sha256-rHuJtdcOjK7rAHpHphUb1iCvgkU3GpfvicLMwwnfMT0=",
         "owner": "hercules-ci",
         "repo": "flake-parts",
-        "rev": "17c9d6cdfc60c64f4ee8d306f9bc0b4ccb51481e",
+        "rev": "f20dc5d9b8027381c474144ecabc9034d6a839a3",
         "type": "github"
       },
       "original": {
@@ -1755,7 +1734,6 @@
         "rex": "rex",
         "romm-tender-src": "romm-tender-src",
         "rtk-src": "rtk-src",
-        "ryot-nix": "ryot-nix",
         "showmycards-src": "showmycards-src",
         "sure-nix": "sure-nix",
         "tiny-llm-gate": "tiny-llm-gate",
@@ -1826,49 +1804,6 @@
         "type": "github"
       }
     },
-    "rust-overlay_3": {
-      "inputs": {
-        "nixpkgs": [
-          "ryot-nix",
-          "nixpkgs"
-        ]
-      },
-      "locked": {
-        "lastModified": 1783834461,
-        "narHash": "sha256-FCmrs1StAghJDKfqy56KM96KZtxpYzgeq6zM3QO8wjA=",
-        "owner": "oxalica",
-        "repo": "rust-overlay",
-        "rev": "a286e5b998e852297a403786f063fb2c9fe7f57a",
-        "type": "github"
-      },
-      "original": {
-        "owner": "oxalica",
-        "repo": "rust-overlay",
-        "type": "github"
-      }
-    },
-    "ryot-nix": {
-      "inputs": {
-        "flake-parts": "flake-parts_9",
-        "nixpkgs": [
-          "nixpkgs"
-        ],
-        "rust-overlay": "rust-overlay_3"
-      },
-      "locked": {
-        "lastModified": 1798283362,
-        "narHash": "sha256-7GXZKMP063N5eO3PFDYGT59eNdWUNVoVt22dBLVgfPs=",
-        "owner": "nSimonFR",
-        "repo": "ryot-nix",
-        "rev": "ad641ad82199a54c3e7784e6dd4ac093df9f7ad2",
-        "type": "github"
-      },
-      "original": {
-        "owner": "nSimonFR",
-        "repo": "ryot-nix",
-        "type": "github"
-      }
-    },
     "showmycards-src": {
       "flake": false,
       "locked": {
@@ -1888,7 +1823,7 @@
     },
     "sure-nix": {
       "inputs": {
-        "flake-parts": "flake-parts_10",
+        "flake-parts": "flake-parts_9",
         "nixpkgs": [
           "nixpkgs"
         ]

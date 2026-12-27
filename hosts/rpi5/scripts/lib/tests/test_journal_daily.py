@@ -32,8 +32,6 @@ class FakePg:
         screens=(),
         rides=(),
         steps=(),
-        v1_games=(),
-        v1_artists=(),
     ):
         self.workouts, self.points, self.place, self.areas = (
             workouts,
@@ -47,7 +45,6 @@ class FakePg:
             rides,
             steps,
         )
-        self.v1_games, self.v1_artists = v1_games, v1_artists
         self.tracks, self.music, self.games, self.activity = (
             tracks,
             music,
@@ -71,10 +68,6 @@ class FakePg:
             rows = self.workouts
         elif "FROM health_metrics" in sql:
             rows = self.activity
-        elif "FROM seen" in sql:
-            rows = self.v1_games
-        elif "FROM metadata m" in sql:
-            rows = self.v1_artists
         elif "'video-game'" in sql:
             rows = self.games
         elif "'music'" in sql:
@@ -1225,7 +1218,7 @@ def test_games_section_after_music(tmp_path):
         "\n\n___________"
     ) in text and text.index("### 🎵 Musique") < text.index("### 🎮 Jeux")
     assert text.rstrip().endswith("#bike #music #gaming")
-    sql = next(s for s in pg.sql if "video_game" in s)
+    sql = next(s for s in pg.sql if "'video-game'" in s)
     _, hi = wm.day_bounds(date(2026, 10, 19))
     assert f"to_timestamp({hi + 86400})" in sql
 
@@ -1412,17 +1405,16 @@ def test_work_notes_read_the_owners_file_and_are_cached(tmp_path):
     )
 
 
-def test_music_keeps_replays_and_fills_missing_artists_from_v1(tmp_path):
+def test_music_keeps_replays(tmp_path):
     lo, _ = wm.day_bounds(date(2026, 10, 19))
     pg = FakePg(
         [],
         [],
         music=[
             ("Club", "Lomepal", 250, lo + 3600, "aaa"),
-            ("Trop beau", "", 244, lo + 7200, "bbb"),
+            ("Trop beau", "Lomepal", 244, lo + 7200, "bbb"),
             ("Club", "Lomepal", 250, lo + 9000, "aaa"),
         ],
-        v1_artists=[("bbb", "Lomepal")],
     )
     music = wm.day_music(cfg(tmp_path), pg, date(2026, 10, 19), print)
     assert music == ("3 titres · 12 min", ["- **Lomepal** · Club (2), Trop beau"])
@@ -1461,14 +1453,16 @@ def test_music_marks_an_artist_heard_three_days_running(tmp_path):
     assert music == ("1 titre · 4 min", ["- **Lomepal** · Club · 🔥 3ᵉ jour d'affilée"])
 
 
-def test_games_merge_v11_and_v1_playtime_a_day_late(tmp_path):
+def test_an_untimed_push_counts_for_the_day_before(tmp_path):
     lo, _ = wm.day_bounds(date(2026, 10, 19))
     push = lo + 86400 + 3000  # 04:50 the next morning
     pg = FakePg(
         [],
         [],
-        games=[(push, "Stardew Valley", 3600, "f", "f")],
-        v1_games=[(push, "Hades", 600)],
+        games=[
+            (push, "Stardew Valley", 3600, "f", "f"),
+            (push, "Hades", 600, "f", "f"),
+        ],
     )
     assert wm.day_games(cfg(tmp_path), pg, date(2026, 10, 19), print) == (
         "1 h 10",
@@ -1509,7 +1503,10 @@ def test_a_full_sync_is_not_a_day_of_play(tmp_path):
     pg = FakePg(
         [],
         [],
-        v1_games=[(push, "Path of Exile 2", 19242 * 60), (push, "Portal", 212 * 60)],
+        games=[
+            (push, "Path of Exile 2", 19242 * 60, "f", "f"),
+            (push, "Portal", 212 * 60, "f", "f"),
+        ],
     )
     logs = []
     assert wm.day_games(cfg(tmp_path), pg, date(2026, 7, 22), logs.append) is None

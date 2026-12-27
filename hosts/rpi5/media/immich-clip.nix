@@ -9,7 +9,7 @@
 #
 # Everything about HOW it works now lives in github:nSimonFR/immich-clip-filter —
 # the sidecar, the WASM plugin, the pending queue, the drainer, and 169 unit plus
-# 36 contract tests. Same arrangement as sure-nix / airtrail-nix / ryot-nix: a
+# 36 contract tests. Same arrangement as sure-nix / airtrail-nix: a
 # flake input plus a thin module holding only this host's configuration.
 #
 # The two facts worth keeping in front of whoever reads this file next:

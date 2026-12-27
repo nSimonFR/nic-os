@@ -8,18 +8,13 @@
 # migration baseline (2026-10-18, 2026-10-24), so a V2 database cannot follow a
 # newer pre-release image. Do not bump `image` until V11 ships.
 #
-# Fallback: the V1 database `ryot` is left untouched at cutover. `ryot-seed`
-# copies it into `ryotv2` once, before V2's first start, and V2's startup
-# migration converts that copy. Rolling back = revert this file (ryot-nix is
-# still imported, just disabled) and V1 resumes on its own database.
-#
 # Sleeps when idle: 127.0.0.1:13350 is a socket-activated proxy that wakes the
 # container (a cold start measured ~95 s on 2026-11-11) and stops it after 10 min
 # without a connection. Clients must outwait that (nicos_scripts.ryot.RYOT_WAKE_TIMEOUT).
 #
 # Tailnet-only on :3710. The client bundle hard-codes root paths (/assets,
-# /api/auth, /oauth/login), so the /ryot/ sub-path V1 used on the 443 mux
-# cannot work with a prebuilt image.
+# /api/auth, /oauth/login), so a sub-path on the 443 mux cannot work with a
+# prebuilt image.
 #
 # The app runs as the image's uid 1001 (host: nsimon), confined to the
 # container's mount and PID namespaces.
@@ -88,17 +83,17 @@ let
     ];
     text = ''
       umask 077
-      v1() { grep -m1 "^$1=" /run/agenix/ryot-env | cut -d= -f2- | sed -E "s/^['\"]//; s/['\"]$//"; }
+      secret() { grep -m1 "^$1=" /run/agenix/ryot-env | cut -d= -f2- | sed -E "s/^['\"]//; s/['\"]$//"; }
       q() { jq -rn --arg k "$1" --arg v "$2" '"\($k)=\($v | @sh)"'; }
       pw=$(jq -rn --rawfile p /run/agenix/ryot-pg-password '$p | rtrimstr("\n") | @uri')
       {
         q DATABASE_URL "postgres://ryot:$pw@${pgHost}:${toString pgPort}/ryotv2"
-        q SERVER_ADMIN_ACCESS_TOKEN "$(v1 SERVER_ADMIN_ACCESS_TOKEN)"
-        q RYOT_PLUGIN__RYOT__MEDIA__TMDB_ACCESS_TOKEN "$(v1 MOVIES_AND_SHOWS_TMDB_ACCESS_TOKEN)"
-        q RYOT_PLUGIN__RYOT__MEDIA__SPOTIFY_CLIENT_ID "$(v1 MUSIC_SPOTIFY_CLIENT_ID)"
-        q RYOT_PLUGIN__RYOT__MEDIA__SPOTIFY_CLIENT_SECRET "$(v1 MUSIC_SPOTIFY_CLIENT_SECRET)"
-        q RYOT_PLUGIN__RYOT__MEDIA__TWITCH_CLIENT_ID "$(v1 VIDEO_GAMES_TWITCH_CLIENT_ID)"
-        q RYOT_PLUGIN__RYOT__MEDIA__TWITCH_CLIENT_SECRET "$(v1 VIDEO_GAMES_TWITCH_CLIENT_SECRET)"
+        q SERVER_ADMIN_ACCESS_TOKEN "$(secret SERVER_ADMIN_ACCESS_TOKEN)"
+        q RYOT_PLUGIN__RYOT__MEDIA__TMDB_ACCESS_TOKEN "$(secret MOVIES_AND_SHOWS_TMDB_ACCESS_TOKEN)"
+        q RYOT_PLUGIN__RYOT__MEDIA__SPOTIFY_CLIENT_ID "$(secret MUSIC_SPOTIFY_CLIENT_ID)"
+        q RYOT_PLUGIN__RYOT__MEDIA__SPOTIFY_CLIENT_SECRET "$(secret MUSIC_SPOTIFY_CLIENT_SECRET)"
+        q RYOT_PLUGIN__RYOT__MEDIA__TWITCH_CLIENT_ID "$(secret VIDEO_GAMES_TWITCH_CLIENT_ID)"
+        q RYOT_PLUGIN__RYOT__MEDIA__TWITCH_CLIENT_SECRET "$(secret VIDEO_GAMES_TWITCH_CLIENT_SECRET)"
         # Optional: without it Ryot starts with password login only.
         oidc=$(cat ${config.nic.sso.clients.ryot.secretFile} 2>/dev/null || true)
         if [ -n "$oidc" ]; then
@@ -107,29 +102,6 @@ let
           q SERVER_OIDC_CLIENT_ID ryot
         fi
       } > ${envFile}
-    '';
-  };
-
-  # One-time copy of V1 into ryotv2, built under a temporary name and renamed in
-  # one step, so a failed copy never leaves a half-filled ryotv2 that later
-  # starts would skip. Extensions are created as postgres first; ryot can't.
-  seed = pkgs.writeShellApplication {
-    name = "ryot-v2-seed";
-    runtimeInputs = [
-      config.services.postgresql.package
-      pkgs.gnugrep
-    ];
-    text = ''
-      sql() { psql -X -q "$@"; }
-      if sql -Atc "select 1 from pg_database where datname = 'ryotv2'" | grep -q 1; then
-        exit 0
-      fi
-      sql -c "drop database if exists ryotv2_seed"
-      sql -c "create database ryotv2_seed owner ryot"
-      sql -d ryotv2_seed -c 'create extension if not exists "uuid-ossp"' -c 'create extension if not exists pg_trgm'
-      { echo 'SET ROLE ryot;'; pg_dump --no-owner --no-acl --exclude-extension='*' ryot; } \
-        | sql -v ON_ERROR_STOP=1 --single-transaction -d ryotv2_seed
-      sql -c "alter database ryotv2_seed rename to ryotv2"
     '';
   };
 
@@ -205,16 +177,12 @@ let
   ];
 in
 {
-  # Shared by V1 (rollback source) and V2: same role and password.
   nic.pgRole.ryot = {
-    db = "ryot";
+    db = "ryotv2";
     user = "ryot";
     passwordFile = "/run/agenix/ryot-pg-password";
     privateUsers = false;
   };
-
-  # V1 stays importable for rollback; nothing of it runs.
-  services.ryot.enable = false;
 
   # Dedicated Redis: V2's job queue (BullMQ) needs noeviction, and the shared
   # instance runs allkeys-lru (databases.nix).
@@ -230,24 +198,6 @@ in
     };
   };
 
-  systemd.services.ryot-seed = {
-    description = "Ryot V2: one-time copy of the V1 database";
-    after = [
-      "postgresql.service"
-      "ryot-pg-setup.service"
-    ];
-    requires = [
-      "postgresql.service"
-      "ryot-pg-setup.service"
-    ];
-    serviceConfig = {
-      Type = "oneshot";
-      RemainAfterExit = true;
-      User = "postgres";
-      ExecStart = lib.getExe seed;
-    };
-  };
-
   nic.sso.clients.ryot = {
     name = "Ryot";
     callbackUrls = [ "${publicUrl}/api/auth/callback/oidc" ]; # the redirect_uri V11 sends
@@ -260,7 +210,7 @@ in
     wantedBy = [ "multi-user.target" ];
     after = [
       "network-online.target"
-      "ryot-seed.service"
+      "ryot-pg-setup.service"
       "redis-ryot-v2.service"
       "pocket-id-clients.service"
     ];
@@ -269,7 +219,7 @@ in
       "pocket-id-clients.service"
     ];
     requires = [
-      "ryot-seed.service"
+      "ryot-pg-setup.service"
       "redis-ryot-v2.service"
     ];
     serviceConfig = {
@@ -383,11 +333,7 @@ in
 
   nic.services.ryot = {
     backup = [ "postgres" ];
-    # `ryot` stays backed up while it is the rollback source.
-    postgresDatabases = [
-      "ryotv2"
-      "ryot"
-    ];
+    postgresDatabases = [ "ryotv2" ];
     appUnits = [ "ryot.service" ];
 
     public = {

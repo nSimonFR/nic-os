@@ -299,30 +299,6 @@ class Listen:
     track: str = ""  # Spotify track id
 
 
-def music_tracks(run, ids, db="ryot", runuser="runuser", psql="psql"):
-    """{spotify track id: artists} from Ryot V1's metadata: V11 has artists
-    only for the tracks it has finished populating (516 of 1744 on 2026-10-26)."""
-    safe = [i for i in ids if i.isalnum()]  # Spotify ids are base62
-    if not safe:
-        return {}
-    rows = psql_rows(
-        run,
-        f"""
-        SELECT m.identifier,
-               coalesce((SELECT string_agg(p.name, ', ' ORDER BY p.name)
-                         FROM metadata_to_person mp JOIN person p ON p.id = mp.person_id
-                         WHERE mp.metadata_id = m.id AND mp.role = 'Artist'), '')
-        FROM metadata m
-        WHERE m.lot = 'music' AND m.source = 'spotify'
-          AND m.identifier IN ({", ".join(f"'{i}'" for i in sorted(set(safe)))})
-    """,
-        db,
-        runuser,
-        psql,
-    )
-    return {r[0]: r[1] for r in rows if r[1]}
-
-
 def with_artists(listens, found):
     """`listens`, each one without an artist given `found[its track id]`."""
     return [
@@ -522,15 +498,15 @@ STEAM_TIMED_FROM = 1793325600  # 2026-10-30 03:00 Europe/Paris
 STEAM_UNTIMED_ON = "Steam (non daté)"  # steam.UNTIMED_ON
 
 
-def game_plays(run, lo, hi, db="ryotv2", v1_db="ryot", runuser="runuser", psql="psql"):
+def game_plays(run, lo, hi, db="ryotv2", runuser="runuser", psql="psql"):
     """[(epoch s, title, seconds, timed)] of the playtime played in [lo, hi).
     steam-to-ryot pushes the playtime grown since its last run at 04:50. A push
     written from STEAM_TIMED_FROM occurs when the game was quit (`timed`, epoch
     = the end of the play); the older ones occurred at the run and stand for the
     journal day before it. A play logged `consumedOn` STEAM_UNTIMED_ON (growth
-    no session explains) keeps its day but not its hours. V11 holds the pushes since the switch (timeSpent
-    in minutes); the V1 migration folded each game's earlier sessions into one
-    event (marked by its startedOn), so the days before come from V1's seens."""
+    no session explains) keeps its day but not its hours. timeSpent is in
+    minutes. Days before the V11 switch (2026-10-25) are gone: its migration
+    folded each game's sessions into one event, marked by its startedOn."""
     lo, hi = int(lo), int(hi)
     rows = psql_rows(
         run,
@@ -556,25 +532,6 @@ def game_plays(run, lo, hi, db="ryotv2", v1_db="ryot", runuser="runuser", psql="
         )
         for r in rows
     ]
-    if v1_db:
-        # Keyed on started_on (the push); finished_on is when Ryot completed it,
-        # which for seens completed by hand is days later.
-        plays += [
-            (float(r[0]) - 86400, r[1], int(r[2]), False)
-            for r in psql_rows(
-                run,
-                f"""
-            SELECT extract(epoch FROM coalesce(s.started_on, s.finished_on)), m.title, s.manual_time_spent::bigint
-            FROM seen s JOIN metadata m ON m.id = s.metadata_id
-            WHERE m.lot = 'video_game' AND s.manual_time_spent > 0
-              AND coalesce(s.started_on, s.finished_on) >= to_timestamp({lo + 86400})
-              AND coalesce(s.started_on, s.finished_on) < to_timestamp({hi + 86400})
-        """,
-                v1_db,
-                runuser,
-                psql,
-            )
-        ]
     return sorted(p for p in plays if lo <= p[0] < hi)
 
 

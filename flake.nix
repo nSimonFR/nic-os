@@ -120,20 +120,12 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    # Ryot — self-hosted media & life tracker (IgnisDa/ryot), built from source
-    # by nSimonFR/ryot-nix (its own Renovate bumps the version). The heavy
-    # compile runs in CI (`build rpi5` → nsimon-nicos), not on the Pi.
-    ryot-nix = {
-      url = "github:nSimonFR/ryot-nix";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-
     # CLIP content filter for Immich Workflows — the sidecar, the WASM plugin and
     # the drainer that used to live in this repo. Extracted so it is installable
     # by anyone (Docker first, Nix second) and testable against a real Immich:
     # 169 unit tests, plus a contract suite that asserts Immich's internal schema
     # and REST routes still match, which is the early warning for an upgrade.
-    # Same pattern as sure-nix / airtrail-nix / ryot-nix.
+    # Same pattern as sure-nix / airtrail-nix.
     immich-clip-filter = {
       url = "github:nSimonFR/immich-clip-filter";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -656,10 +648,6 @@
           {
             aarch64-linux.reactive-resume =
               self.nixosConfigurations.${rpiconfig}.config.services.reactive-resume.package;
-            # Expose Ryot as a standalone target (`nix build .#ryot`) so its heavy
-            # Rust LTO + Node build can be isolated/pinned and optionally pushed to
-            # a binary cache (Cachix/attic). See hosts/rpi5/media/ryot.nix.
-            aarch64-linux.ryot = self.nixosConfigurations.${rpiconfig}.config.services.ryot.package;
             # ShowMyCards — `nix build .#showmycards` to isolate its Go (cgo) +
             # SvelteKit compile from a full rebuild and validate/pin it first
             # (no prebuild cache). Pulls the exact rpi5 derivation via the overlay.
@@ -741,7 +729,6 @@
           inputs.airtrail-nix.nixosModules.airtrail
           inputs.reactive-resume-nix.nixosModules.reactive-resume
           inputs.gramps-web-nix.nixosModules.gramps-web
-          inputs.ryot-nix.nixosModules.ryot
           inputs.immich-clip-filter.nixosModules.default
           {
             home-manager = {
