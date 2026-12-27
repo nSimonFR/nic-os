@@ -36,13 +36,13 @@ FILES = [
 ]
 
 
-def api(calls):
+def api(calls, login=""):
     def call(path, token=None, body=None):
         calls.append((path, token, body))
         if path.endswith("/login/jwt"):
             return json.dumps({"token": "jwt"}).encode()
         if path.endswith("/file"):
-            return json.dumps(FILES).encode()
+            return json.dumps([f | {"ouid": f["ouid"] + login} for f in FILES]).encode()
         return b"%PDF-" + path.encode()
 
     return call
@@ -68,6 +68,19 @@ def test_documents_are_filed_once_with_their_types(tmp_path):
     assert len(client.uploads) == 3
 
 
+def test_new_ids_at_the_next_login_upload_nothing_again(tmp_path):
+    client = FakePaperless()
+    env = {"PAPERLESS_PRIMEO_STATE_DIR": str(tmp_path)}
+    for login in ("-monday", "-tuesday"):
+        calls = []
+        site = pb.Primeo("me@example.org", "pw", api(calls, login))
+        assert pb.main(env, client, site, log=lambda m: None) == 0
+        assert len(client.uploads) == 3
+        downloads = [p for p, *_ in calls if p.endswith("/content")]
+        assert all(login in p for p in downloads)
+        assert len(downloads) == (3 if login == "-monday" else 0)
+
+
 def test_a_non_pdf_answer_is_skipped():
     site = pb.Primeo("a", "b", lambda path, token=None, body=None: b'{"token": "t"}')
-    assert site.download_document(pb.Doc("b1", None, "x", "BILL")) is None
+    assert site.download_document(pb.Doc("F1.pdf", None, "x", "BILL", "b1")) is None

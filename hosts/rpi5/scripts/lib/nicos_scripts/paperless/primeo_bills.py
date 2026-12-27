@@ -5,7 +5,8 @@ email and password give a JWT (POST /api/v1/login/jwt), and with it
 /api/private/v1/file lists every document and /file/<ouid>/content returns the
 PDF. No 2FA and no bot wall: plain HTTP. Bills, credit notes, payment
 schedules, the contract and SEPA mandates are filed; woob_bills.run() does the
-uploads, dedup (sent.json) and the exit code.
+uploads, dedup (sent.json) and the exit code. Every login gets new ouids, so
+the dedup goes by file name; an ouid only serves to download.
 
 Env: PRIMEO_VAULT_ITEM, PRIMEO_DOCUMENT_TYPE (bills), PRIMEO_CONTRACT_TYPE,
 PRIMEO_MANDATE_TYPE, PAPERLESS_PRIMEO_STATE_DIR, PAPERLESS_PRIMEO_DRY=1, plus
@@ -53,6 +54,7 @@ class Doc:
     date: dt.date
     label: str
     type: str
+    ouid: str  # another one at each login
 
 
 class Primeo:
@@ -80,10 +82,10 @@ class Primeo:
                 if kind in ("BILL", "CREDIT_NOTE")
                 else LABELS[kind]
             )
-            yield Doc(f["ouid"], day, label, kind)
+            yield Doc(f.get("fileName") or f["ouid"], day, label, kind, f["ouid"])
 
     def download_document(self, doc):
-        data = self.call(f"/api/private/v1/file/{doc.id}/content", self.token)
+        data = self.call(f"/api/private/v1/file/{doc.ouid}/content", self.token)
         return data if data[:4] == b"%PDF" else None
 
 
