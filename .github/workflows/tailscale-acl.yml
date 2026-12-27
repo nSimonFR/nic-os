@@ -11,29 +11,29 @@ on:
   pull_request:
     branches: [main]
     paths: [shared/tailscale-acl.json5]
-  # Manual trigger — run against any branch to test or apply a WIP policy on
-  # demand (push/PR only fire on shared/tailscale-acl.json5 changes). Pick the
-  # branch via the "Use workflow from" ref in the Actions UI, or:
-  #   gh workflow run "Sync Tailscale ACL" --ref <branch> -f action=test
-  # Defaults to test (dry-run); choose apply to push a WIP branch to the tailnet.
+  # Manual run: a dry run of any branch, or `apply` to re-apply main.
+  #   gh workflow run "Sync Tailscale ACL" --ref <branch>
   workflow_dispatch:
     inputs:
       action:
-        description: "GitOps action: test (dry-run) or apply (push to tailnet)"
+        description: "test (dry-run) or apply (main only)"
         type: choice
         options: [test, apply]
         default: test
+
+permissions:
+  contents: read
 
 jobs:
   acls:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: tailscale/gitops-acl-action@v1
+      - uses: tailscale/gitops-acl-action@5a4a17f5708e9bf96f4ee915a95e9f83c2eebe1a # v1.5.2
         with:
           oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
           oauth-secret:    ${{ secrets.TS_OAUTH_SECRET }}
           tailnet:         nsimonfr.github
-          # workflow_dispatch → chosen input; PR → test (dry-run); push/schedule → apply.
-          action:          ${{ github.event_name == 'workflow_dispatch' && inputs.action || github.event_name == 'pull_request' && 'test' || 'apply' }}
+          # Only main applies: a branch, whatever the chosen input, gets the dry run.
+          action:          ${{ github.ref == 'refs/heads/main' && (github.event_name != 'workflow_dispatch' || inputs.action == 'apply') && 'apply' || 'test' }}
           policy-file:     shared/tailscale-acl.json5

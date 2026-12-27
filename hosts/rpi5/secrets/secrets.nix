@@ -15,6 +15,11 @@ in
     nsimon-ed25519
     rpi5-host
   ];
+  "home-address.age".publicKeys = [
+    nsimon-age
+    nsimon-ed25519
+    rpi5-host
+  ];
   "supervisor-token.age".publicKeys = [
     nsimon-age
     nsimon-ed25519

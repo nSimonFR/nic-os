@@ -9,10 +9,7 @@
 // Applied by .github/workflows/tailscale-acl.yml:
 //   - push to main (this file changed) -> apply (pushes to the tailnet)
 //   - pull request                     -> test  (dry-run validation only)
-//   - manual run (workflow_dispatch)   -> test or apply, your choice, any branch
-// To apply/test a WIP branch on demand without merging:
-//   gh workflow run "Sync Tailscale ACL" --ref <branch> -f action=apply
-// (or the Actions UI -> Run workflow -> pick branch + action).
+//   - manual run (workflow_dispatch)   -> test any branch, or re-apply main
 {
 	"acls": [
 		{

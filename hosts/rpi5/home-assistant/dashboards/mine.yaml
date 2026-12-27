@@ -102,7 +102,7 @@ views:
           stat_types:
           - change
           entities:
-          - linky:07233719170885
+          - linky:@LINKY_PRM@
           grid_options:
             columns: 24
             rows: auto

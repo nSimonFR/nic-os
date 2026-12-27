@@ -520,6 +520,18 @@ in
         Type = "oneshot";
         RemainAfterExit = true;
       };
+      # No comments inside the heredoc: it is unquoted, so root's shell would run
+      # their backticks.
+      # - LINEAR_DIRECT_WEBHOOKS, CYRUS_HOST_EXTERNAL: Linear and GitHub post here
+      #   directly; without them cyrus checks signatures the hosted-proxy way (401).
+      # - GITHUB_BOT_USERNAME: only comments that mention the bot, never its own.
+      # - AGENT_BROWSER_EXECUTABLE_PATH: its own Chrome cannot run on NixOS. Do not set
+      #   AGENT_BROWSER_ENGINE: it names a protocol, and "chromium" is rejected.
+      # - AGENT_BROWSER_SOCKET_DIR: a system user has no XDG_RUNTIME_DIR.
+      # - AGENT_BROWSER_SKILLS_DIR: the staged SKILL.md only points at this data.
+      # - AGENT_BROWSER_ARGS: without it the renderer dies on large pages (/dev/shm).
+      # - AGENT_BROWSER_IDLE_TIMEOUT_MS: the default hour keeps ~500 MB resident; the
+      #   daemon also keeps the first caller's cwd for relative screenshot paths.
       script = ''
         mkdir -p /run/cyrus
         # gh stores its token under cyrus's HOME; without HOME set, gh looks
@@ -529,10 +541,6 @@ in
         LINEAR_CLIENT_ID=$(cat ${config.age.secrets.cyrus-linear-client-id.path})
         LINEAR_CLIENT_SECRET=$(cat ${config.age.secrets.cyrus-linear-client-secret.path})
         LINEAR_WEBHOOK_SECRET=$(cat ${config.age.secrets.cyrus-linear-webhook-secret.path})
-        # We self-host the OAuth/webhook endpoint (Tailscale Funnel), so Linear
-        # POSTs directly. Without this flag cyrus defaults to "proxy mode" and
-        # verifies signatures against CYRUS_API_KEY (the hosted proxy.atcyrus.com
-        # path), which we don't use — every webhook would 401.
         LINEAR_DIRECT_WEBHOOKS=true
         CYRUS_BASE_URL=${cfg.baseUrl}
         CYRUS_SERVER_PORT=${toString cfg.port}
@@ -540,73 +548,16 @@ in
         ANTHROPIC_BASE_URL=${cfg.anthropicBaseUrl}
         CLAUDE_CODE_OAUTH_TOKEN=$(cat ${config.age.secrets.claude-token-perso.path})
         NODE_ENV=production
-        # ── GitHub bot identity ──
-        # GITHUB_BOT_USERNAME drives two behaviours in EdgeWorker.ts:
-        #   1. Filters incoming PR comments to those that @mention the bot.
-        #   2. Skips comments authored by the bot itself (loop prevention).
-        # When unset, cyrus's tip text defaults to the literal "@cyrusagent"
-        # (its hosted SaaS bot, irrelevant here), so the tip becomes a lie.
         GITHUB_BOT_USERNAME=nSimonFR-ai
         GITHUB_TOKEN=$GH_TOKEN
-        # CYRUS_HOST_EXTERNAL=true + GITHUB_WEBHOOK_SECRET puts cyrus into
-        # "signature verification" mode (verifies X-Hub-Signature-256 against
-        # this secret directly). Without these, cyrus expects forwarded
-        # webhooks via cyrus's hosted proxy and rejects ours.
         CYRUS_HOST_EXTERNAL=true
         GITHUB_WEBHOOK_SECRET=$(cat ${config.age.secrets.cyrus-github-webhook-secret.path})
         ${lib.optionalString cfg.enableBrowserUse ''
-          # ── Browser use ──
-          # CYRUS_BROWSER_USE_ENABLED is the only knob cyrus reads; everything
-          # below configures the `agent-browser` CLI the addendum tells the agent
-          # to call. See RunnerConfigBuilder.ts → appendBrowserUseAddendum().
           CYRUS_BROWSER_USE_ENABLED=true
-          # agent-browser's own `install` subcommand fetches a Chrome for Testing
-          # build — a generic dynamically-linked ELF that cannot execve on NixOS.
-          # Point it at nixpkgs' chromium instead and never run `install`.
-          # Note: do NOT also set AGENT_BROWSER_ENGINE=chromium. The engine is a
-          # protocol selector, not a browser name, and its only values are
-          # `chrome` (CDP, the default) and `lightpanda` — "chromium" is rejected
-          # outright and every invocation dies with "Unknown engine". Chromium is
-          # a chrome-engine browser; the path below is the whole configuration.
           AGENT_BROWSER_EXECUTABLE_PATH=${pkgs.chromium}/bin/chromium
-          # SOCKET_DIR otherwise falls back to XDG_RUNTIME_DIR, which a system
-          # user under systemd does not have; the daemon then has nowhere to put
-          # its control socket. /tmp is private to the service (PrivateTmp=true)
-          # and shares the browser daemon's lifetime, which is what we want.
           AGENT_BROWSER_SOCKET_DIR=/tmp/agent-browser
-          # Without this, `agent-browser skills …` dies with "Skills directory not
-          # found. Set AGENT_BROWSER_SKILLS_DIR or reinstall via npm" — it looks
-          # for the data relative to an npm install prefix we do not have. That
-          # matters more than it sounds: the SKILL.md we stage into
-          # ~/.claude/skills is only a discovery *stub* whose entire job is to
-          # send the agent to `agent-browser skills get core` for the real
-          # 516-line usage guide. Unset, the stub is a dead end and the agent
-          # falls back to guessing at the CLI.
           AGENT_BROWSER_SKILLS_DIR=${agent-browser}/share/agent-browser/skill-data
-          # AGENT_BROWSER_SCREENSHOT_DIR is deliberately NOT set. Its default is
-          # $HOME/.agent-browser/tmp/screenshots, which is writable here, and
-          # pinning it anywhere else would fight the addendum's own advice to the
-          # agent — write screenshots into the workspace so cyrus's attachment
-          # upload flow finds them, which the agent does by passing an explicit
-          # relative path. An env default cannot express "the current worktree".
-          # Chromium's default /dev/shm sizing assumptions do not hold inside a
-          # hardened unit — without this the renderer dies on large pages.
           AGENT_BROWSER_ARGS="--disable-dev-shm-usage --disable-gpu"
-          # agent-browser leaves its daemon (and the Chromium it owns) resident
-          # for an hour of inactivity by default. That is a fine trade on a
-          # workstation and a bad one here: ~500MB idling on a 4GB box between
-          # Linear issues. Five minutes still covers a single agent session's
-          # bursty back-and-forth, and the next command just starts a fresh
-          # daemon.
-          #
-          # It also bounds a sharp edge worth knowing about: the daemon inherits
-          # its cwd from whichever invocation first started it, and every
-          # *relative* path an agent later passes to `screenshot` resolves
-          # against that cwd — not the caller's. In normal operation the first
-          # call comes from the agent's worktree, so the addendum's advice to
-          # write ./screenshot.png does land in the workspace. But a daemon that
-          # outlived the previous session would silently write into the previous
-          # worktree, and once that worktree is gone, into a read-only /.
           AGENT_BROWSER_IDLE_TIMEOUT_MS=300000
         ''}
         ENVEOF

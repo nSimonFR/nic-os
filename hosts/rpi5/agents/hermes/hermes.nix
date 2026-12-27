@@ -258,9 +258,9 @@ let
     };
     # The same gateway, holding only apertureSendTools (they act as Nico). Trusted at
     # the server level: plugins/send-guard asks him on Telegram per call (and lets a
-    # calendar write with no attendees through). If that plugin fails to load these
-    # tools run unasked: its tools.json and a "send-guard" line in the gateway log
-    # are the check after a deploy.
+    # calendar write with no attendees through; without its tools.json it asks for all).
+    # If the plugin itself fails to load these tools run unasked: a "send-guard" line
+    # in the gateway log is the check after a deploy.
     mcp_servers.aperture-send = {
       url = "${apertureUrl}/v1/mcp";
       connect_timeout = 120;

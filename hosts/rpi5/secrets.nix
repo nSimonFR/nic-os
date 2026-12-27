@@ -18,6 +18,11 @@
     agent-brokered-env = {
       file = ./secrets/agent-brokered-env.age;
     };
+    # Hermes' event-departure-planning skill reads it.
+    home-address = {
+      file = ./secrets/home-address.age;
+      owner = "nsimon";
+    };
     telegram-bot-token = {
       file = ../../shared/telegram-bot-token.age;
       owner = "nsimon";

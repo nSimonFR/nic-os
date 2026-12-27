@@ -45,7 +45,15 @@
     wheelNeedsPassword = false;
   };
 
-  services.openssh.enable = true;
+  services.openssh = {
+    enable = true;
+    # Port 22 is open on the LAN (nixos-fw). Keys only; root uses sudo or the console.
+    settings = {
+      PermitRootLogin = "no";
+      PasswordAuthentication = false;
+      KbdInteractiveAuthentication = false;
+    };
+  };
   services.resolved.enable = true;
 
   programs.gnupg.agent = {
