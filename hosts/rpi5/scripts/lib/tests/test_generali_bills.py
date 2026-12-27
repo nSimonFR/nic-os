@@ -52,7 +52,7 @@ class FakeTab:
             return True
         state = self.states.pop(0)
         if state == "navigating":
-            raise gb.NavigoError("page script failed")
+            raise gb.BrowserError("page script failed")
         return state
 
     def js(self, expr):

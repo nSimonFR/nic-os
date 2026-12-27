@@ -43,6 +43,15 @@ class Paperless:
         self.timeout = timeout
         self.sleep = sleep
 
+    @classmethod
+    def from_env(cls, env):
+        with open(env["PAPERLESS_PASSWORD_FILE"]) as f:
+            return cls(
+                env.get("PAPERLESS_URL", "http://127.0.0.1:8220"),
+                env.get("PAPERLESS_USER", "nsimon"),
+                f.read().strip(),
+            )
+
     def _req(self, method, path, payload=None):
         data, headers = None, dict(self.headers)
         if payload is not None:

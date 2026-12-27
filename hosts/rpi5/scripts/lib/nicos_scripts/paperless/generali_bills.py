@@ -30,7 +30,7 @@ from types import SimpleNamespace
 
 from . import mail_otp
 from . import woob_bills as wb
-from .navigo_bills import Browser, NavigoError, pdf_of
+from .cdp import Browser, BrowserError, pdf_of
 
 SITE = "https://www.acces-clients.com"
 LETTERS = f"{SITE}/b2b2c/epargne/CoeConAve"
@@ -98,7 +98,7 @@ def page_state(tab, timeout=60, sleep=time.sleep):
     while time.monotonic() < deadline:
         try:
             return tab.wait(STATE, max(1, deadline - time.monotonic()))
-        except NavigoError:
+        except BrowserError:
             sleep(2)
     return None
 
@@ -226,12 +226,6 @@ class Generali:
         return data
 
 
-def vault_login(env):
-    from ..vaultwarden.agents import open_agent
-
-    return open_agent(env).credentials(env["GENERALI_VAULT_ITEM"])[:2]
-
-
 def main(env=os.environ, client=None):
     state = Path(env.get("PAPERLESS_GENERALI_STATE_DIR", "/var/lib/paperless-generali"))
     backend = wb.Backend(
@@ -246,12 +240,7 @@ def main(env=os.environ, client=None):
         },
     )
     if client is None:
-        with open(env["PAPERLESS_PASSWORD_FILE"]) as f:
-            client = wb.Paperless(
-                env.get("PAPERLESS_URL", "http://127.0.0.1:8220"),
-                env.get("PAPERLESS_USER", "nsimon"),
-                f.read().strip(),
-            )
+        client = wb.Paperless.from_env(env)
     browser = Browser(env["GENERALI_BROWSER"], state / "profile")
     try:
 
@@ -259,7 +248,7 @@ def main(env=os.environ, client=None):
             tab = browser.tab()
             login(
                 tab,
-                lambda: vault_login(env),
+                lambda: wb.vault_login(env, "GENERALI_VAULT_ITEM"),
                 lambda since: mail_otp.read_code("generali", since, env),
             )
             return Generali(tab)

@@ -134,12 +134,7 @@ def main(env=os.environ, client=None, site=None, log=print):
         return Kereis(email, password, agent.totp_secret(item))
 
     if client is None:
-        with open(env["PAPERLESS_PASSWORD_FILE"]) as f:
-            client = wb.Paperless(
-                env.get("PAPERLESS_URL", "http://127.0.0.1:8220"),
-                env.get("PAPERLESS_USER", "nsimon"),
-                f.read().strip(),
-            )
+        client = wb.Paperless.from_env(env)
     return wb.run(
         [backend],
         client,

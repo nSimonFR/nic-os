@@ -103,7 +103,7 @@ class Statements:
 
 def drive_code(proc, env, tab=None, read=mail_otp.read_code, sleep=time.sleep):
     """While ameli-cli runs, pass Ameli's emailed-code step for it, once."""
-    from .navigo_bills import Tab
+    from .cdp import Tab
 
     asked = None
     while proc.poll() is None:
@@ -168,12 +168,7 @@ def main(
     config = state_dir / "config.toml"
     config.write_text(config_toml(state_dir))
     if client is None:
-        with open(env["PAPERLESS_PASSWORD_FILE"]) as f:
-            client = wb.Paperless(
-                env.get("PAPERLESS_URL", "http://127.0.0.1:8220"),
-                env.get("PAPERLESS_USER", "nsimon"),
-                f.read().strip(),
-            )
+        client = wb.Paperless.from_env(env)
 
     def build(_backend):
         cmd = [

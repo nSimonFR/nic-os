@@ -114,10 +114,7 @@ def main(env=os.environ, client=None, today=None, get=http_get, log=print):
         log("sumeria: token expired; the next app open runs this again")
         return 0
     if client is None:
-        with open(env["PAPERLESS_PASSWORD_FILE"]) as f:
-            client = wb.Paperless(
-                env["PAPERLESS_URL"], env["PAPERLESS_USER"], f.read().strip()
-            )
+        client = wb.Paperless.from_env(env)
     backend = wb.Backend(
         "sumeria", "sumeria", {}, "Sumeria", env.get("SUMERIA_DOCUMENT_TYPE", "")
     )
