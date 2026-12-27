@@ -709,11 +709,15 @@ async fn linked(
     let Some((new, root)) = linked else {
         return done(parts, raw);
     };
+    let Ok(root) = HeaderValue::from_str(&root) else {
+        log!("[shim] unusable root session id, session link skipped");
+        return done(parts, raw);
+    };
     let h = &mut parts.headers;
     h.remove(header::CONTENT_ENCODING);
     h.remove(header::TRANSFER_ENCODING);
     h.insert(header::CONTENT_LENGTH, new.len().into());
-    h.insert("x-claude-code-session-id", root.parse().expect("a uuid"));
+    h.insert("x-claude-code-session-id", root);
     done(parts, new.into())
 }
 

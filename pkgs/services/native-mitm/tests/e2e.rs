@@ -1353,6 +1353,35 @@ async fn an_unwritable_state_dir_does_not_fail_inference() {
 }
 
 #[tokio::test]
+async fn a_corrupt_link_file_does_not_fail_inference() {
+    let ca = ServerCa::new();
+    let api = "api.anthropic.com";
+    let (real, _) = start_origin(Some(ca.config(&[api], &["http/1.1"]))).await;
+    let (gw, log) = start_origin(Some(ca.config(&["localhost"], &["http/1.1"]))).await;
+    let aperture = format!("https://localhost:{}", gw.port());
+    let dir = Dir::new();
+    let conf = dir.0.join("conf");
+    fs::create_dir_all(&conf).unwrap();
+    // A root no header can carry.
+    let links = format!("{{\"{B}\": \"a\\nb\"}}");
+    fs::write(conf.join("session-links.json"), links).unwrap();
+    let args = explicit(&[&ANTHROPIC[..], &["--aperture", &aperture]].concat());
+    let p = Proxy::start_in(dir, &ca, &args);
+    let to = format!("localhost:{}", real.port());
+    let mut c = p.http(Some(&to), api, &["http/1.1"]).await;
+    let body = messages(B, None);
+    let r = c
+        .request("/v1/messages")
+        .method("POST")
+        .body(full(body.clone()))
+        .unwrap();
+    let r = c.send(r).await.unwrap();
+    assert_eq!(r.status(), 200);
+    text(r).await;
+    assert_eq!(log.last().body, body);
+}
+
+#[tokio::test]
 async fn aperture_down_is_a_502_not_a_bypass() {
     let ca = ServerCa::new();
     let api = "api.anthropic.com";
