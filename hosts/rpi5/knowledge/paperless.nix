@@ -171,6 +171,7 @@ in
       let
         paperless-weasyprint = ps.buildPythonPackage {
           pname = "paperless-weasyprint";
+          # no-renovate: the patch below is made for this commit.
           version = "0.2.0";
           pyproject = true;
           src = pkgs.fetchFromGitHub {
