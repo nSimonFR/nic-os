@@ -202,39 +202,6 @@ def http_get(url, params=None, retries=MAX_RETRIES, silent=False):
     error_exit(msg)
 
 
-def http_get_text(url, params=None, retries=MAX_RETRIES, silent=False):
-    """
-    Like http_get but returns raw text instead of parsed JSON.
-    Useful for APIs that may return non-JSON responses.
-    """
-    if params:
-        url = url + "?" + urllib.parse.urlencode(params)
-
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-
-    last_error = None
-    for attempt in range(1, retries + 1):
-        try:
-            with urllib.request.urlopen(req, timeout=15) as resp:
-                return resp.read().decode("utf-8")
-        except urllib.error.HTTPError as exc:
-            last_error = f"HTTP {exc.code}: {exc.reason} for {url}"
-            if exc.code in {429, 503, 502, 504}:
-                time.sleep(RETRY_DELAY * attempt)
-            else:
-                if silent:
-                    raise RuntimeError(last_error)
-                error_exit(last_error)
-        except urllib.error.URLError as exc:
-            last_error = f"URL error: {exc.reason}"
-            time.sleep(RETRY_DELAY * attempt)
-
-    msg = f"Request failed after {retries} attempts. Last error: {last_error}"
-    if silent:
-        raise RuntimeError(msg)
-    error_exit(msg)
-
-
 def http_post(url, data_str, retries=MAX_RETRIES):
     """
     Perform an HTTP POST with a plain-text body (for Overpass QL).

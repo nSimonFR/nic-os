@@ -92,7 +92,7 @@ A tagged GitHub source is a `flake = false` input read through `pkgs/pins.nix`
 needs a `# renovate:` marker or `# no-renovate: <reason>` (the `hashes` check
 fails otherwise): "Tracking a pin with Renovate".
 
-Need a newer nixpkgs package? Move the pin, don't override: if `nixpkgs` (26.05) or
+Need a newer nixpkgs package? Move the pin, don't override: if `nixpkgs` (26.11) or
 `nixpkgs-unstable` has the version, bump that input (`nix flake update <input>`) and
 take the package from it (`pkgs.unstablePkgs.<pkg>` or `inherit (unstablePkgs) <pkg>`
 in `hosts/rpi5/overlays.nix`). A version `overrideAttrs` is only for a version no pin

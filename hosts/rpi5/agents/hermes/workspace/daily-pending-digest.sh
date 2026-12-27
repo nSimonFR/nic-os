@@ -86,8 +86,6 @@ one_line() {
 telegram_token() {
   if [ -n "${TELEGRAM_BOT_TOKEN:-}" ]; then
     printf '%s' "$TELEGRAM_BOT_TOKEN"
-  elif [ -n "${PICOCLAW_CHANNELS_TELEGRAM_TOKEN:-}" ]; then
-    printf '%s' "$PICOCLAW_CHANNELS_TELEGRAM_TOKEN"
   elif [ -r /run/agenix/telegram-bot-token ]; then
     tr -d '\n' </run/agenix/telegram-bot-token
   else

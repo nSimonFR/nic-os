@@ -6,9 +6,7 @@
 # out through the read-only Nextcloud archive, the API and MCP. The web UI is
 # for the occasional fix.
 #
-# 3.x is needed for the native AI features, and 26.11 ships 2.20: the package and
-# its module both come from nixpkgs-unstable (the module carries the v3 secret-key
-# and Tantivy-index handling the stable one lacks).
+# The package and its module both come from nixpkgs-unstable, so they always match.
 #
 # Storage: Postgres DB on the SSD (dumped nightly); originals, archive PDFs and
 # thumbnails on the HDD under /mnt/data/paperless (restic). dataDir on the SSD

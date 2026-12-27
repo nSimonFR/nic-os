@@ -127,13 +127,9 @@ let
   };
   documentsSource = ./documents;
 
-  # Workspace scripts the cron jobs shell out to (daily pending digest, weekly
-  # job-alerts). These were agent-authored under the retired PicoClaw's
-  # ~/.picoclaw/workspace and lived only there (untracked runtime); versioning
-  # them here + seeding into ~/.hermes/workspace makes the cron jobs reproducible
-  # and removes the last dependency on the retired agent's home. Runtime state
-  # (job-alerts/.seen_jobs.json, scratch tmp/) is deliberately NOT tracked and
-  # survives restarts because the seed rsync below omits --delete.
+  # Workspace scripts the cron jobs shell out to (daily pending digest,
+  # weekly events). Runtime state is deliberately NOT tracked and survives
+  # restarts because the seed rsync below omits --delete.
   workspaceSource = ./workspace;
 
   # The `send` seam (shared/notify.nix): one-shot events with no resolved state.
@@ -468,7 +464,7 @@ let
       "${sendGuardPlugin}/" "${hermesHome}/plugins/send-guard/"
 
     # Cron workspace scripts (executable). Same NO --delete rule: the workspace
-    # also holds live runtime state (kanban.db, sandboxes, job-alerts/.seen_jobs.json)
+    # also holds live runtime state (kanban.db, sandboxes)
     # that must survive restarts, so only add/refresh the tracked scripts.
     ${pkgs.rsync}/bin/rsync -aL --checksum --chmod=Du+rwx,Dgo+rx,Fu+rwx,Fgo+rx \
       "${workspaceSource}/" "${hermesHome}/workspace/"

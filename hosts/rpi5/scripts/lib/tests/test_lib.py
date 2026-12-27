@@ -143,56 +143,11 @@ def test_read_secret_strips_the_trailing_newline(tmp_path):
 # ── ryot ──────────────────────────────────────────────────────────────────────
 
 
-def test_metadata_item_always_carries_reviews_and_collections():
-    # Non-optional in ImportOrExportMetadataItem: omitting either makes Ryot's
-    # strict deserialize drop the whole item, silently.
-    item = ryot.metadata_item("music", "spotify", "id", "name", [])
-    assert item["reviews"] == []
-    assert item["collections"] == []
-
-
-def test_seen_omits_manual_time_spent_unless_given():
-    assert "manual_time_spent" not in ryot.seen("2026-08-06T00:00:00+00:00")
-    timed = ryot.seen("2026-08-06T00:00:00+00:00", manual_time_spent="600")
-    assert timed["manual_time_spent"] == "600"
-    assert timed["progress"] == 100
-
-
-def test_post_export_wraps_metadata_in_a_complete_export_body():
-    op = FakeOpener([json_reply({}, 202)])
-    status, _ = ryot.post_export("http://ryot/_i/slug", [{"lot": "music"}], opener=op)
-    assert status == 202
-    assert op.body_of() == {"metadata": [{"lot": "music"}]}
-
-
-@pytest.mark.parametrize(
-    ("status", "ok"),
-    [(200, True), (201, True), (202, True), (204, False), (500, False)],
-)
-def test_is_ok_accepts_the_three_statuses_ryot_uses(status, ok):
-    assert ryot.is_ok(status) is ok
-
-
-def test_graphql_returns_data_and_sends_bearer_token():
-    op = FakeOpener([json_reply({"data": {"createOrUpdateUserMeasurement": "ts"}})])
-    data = ryot.graphql("http://ryot/graphql", "tok", "mutation{}", {"i": 1}, opener=op)
-    assert data == {"createOrUpdateUserMeasurement": "ts"}
-    assert op.last.get_header("Authorization") == "Bearer tok"
-    assert op.body_of() == {"query": "mutation{}", "variables": {"i": 1}}
-
-
-def test_graphql_raises_on_graphql_level_errors():
-    # GraphQL errors come back inside a 200 — a status check alone reports success.
-    op = FakeOpener([json_reply({"errors": [{"message": "nope"}]})])
-    with pytest.raises(RuntimeError, match="nope"):
-        ryot.graphql("http://ryot/graphql", "tok", "q", {}, opener=op)
-
-
 def test_ryot_clients_outwait_a_slow_start():
     # A client that gives up first turns a slow start into a silently lost push.
     readyprobe_budget = 180
     assert ryot.RYOT_WAKE_TIMEOUT > readyprobe_budget
 
-    for fn in (ryot.post_export, ryot.graphql):
+    for fn in (ryot.api_post, ryot.api_request):
         default = inspect.signature(fn).parameters["timeout"].default
         assert default == ryot.RYOT_WAKE_TIMEOUT, fn.__name__

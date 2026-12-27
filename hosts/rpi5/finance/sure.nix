@@ -80,25 +80,8 @@ let
     # gpt-5.6 has ample context; 8192 gives 7424 input budget.
     LLM_CONTEXT_WINDOW = "8192";
   };
-
-  embedded = config.nic.sidekiqEmbedded.sure;
 in
 {
-  # Sidekiq runs inside sure-web's Puma (./sure-puma-embedded.rb), so one Ruby
-  # process instead of two (2026-12-02: web ~410 MiB + worker ~420 MiB RAM+swap).
-  # Rollback: set false, which restores the separate sure-worker unit exactly.
-  # TODO(2026-12-20): after two weeks of stable embedded mode, drop the option and
-  # the separate-worker path.
-  imports = [
-    {
-      options.nic.sidekiqEmbedded.sure = lib.mkOption {
-        type = lib.types.bool;
-        default = true;
-        description = "Run Sure's Sidekiq inside the sure-web Puma process instead of sure-worker.";
-      };
-    }
-  ];
-
   # ── for-sure: Swile + Sumeria + DVF property value, Lunchflow API
   # Single service on port 8340; Sure connects to http://127.0.0.1:8340/api/v1
   services.sumeria-mitm = {
@@ -162,12 +145,7 @@ in
   # web + worker). Rails cold start is ~30s → readyProbe against /up
   # (Rails 7.1+ health check) is required.
   #
-  # Embedded, the jobs live in sure-web and sleep with it. Otherwise
-  # sure-worker is sleepWith: Sidekiq stops alongside Puma. The companion
-  # tweak to sumeria-sync-trigger below routes the path trigger through
-  # sure-web (not sure-worker), so both tiers wake together; otherwise the
-  # plan's "PartOf wakes the web" claim doesn't hold — PartOf only
-  # propagates stops.
+  # The jobs live in sure-web and sleep with it.
   services.socketActivate.sure = {
     enable = true;
     realUnit = "sure-web.service";
@@ -181,15 +159,11 @@ in
       expectStatus = 200;
       timeoutSec = 60;
     };
-    workers = lib.optionalAttrs (!embedded) {
-      "sure-worker.service".policy = "sleepWith";
-    };
   };
 
   # ── Keep Sure awake while Sidekiq still has work ─────────────────────────────
-  # `sleepWith` above ties sure-worker's lifetime to the WEB tier: the proxy
-  # exits after idleSec without an HTTP connection, StopWhenUnneeded stops
-  # sure-web, and PartOf takes the worker with it — with Sidekiq's queue depth
+  # Sidekiq lives inside sure-web: the proxy exits after idleSec without an HTTP
+  # connection and StopWhenUnneeded stops sure-web — with Sidekiq's queue depth
   # invisible to all of it. So the worker gets killed mid-backlog and only
   # revives when a human next opens the UI.
   #
@@ -240,27 +214,17 @@ in
   # Keep Sidekiq small and limit glibc malloc arenas to curb RSS on a 4 GB RPi5.
   # jemalloc as Dawarich runs it (its upstream module preloads it). An earlier
   # test saw higher RSS, with YJIT on; YJIT is off now. Before, on glibc:
-  # sure-web ~410 MiB, sure-worker ~420 MiB RAM+swap (2026-12-02).
-  systemd.services.sure-worker.environment = {
-    # Sure >= 0.7.6 sidekiq.yml: default capsule = RAILS_MAX_THREADS - RAILS_AI_MAX_THREADS
-    # (AI capsule, default 1). 1 made it 0 and Sidekiq refused to start; 2 = 1 job + 1 AI thread.
-    RAILS_MAX_THREADS = "2";
-    RAILS_AI_MAX_THREADS = "1";
-    MALLOC_ARENA_MAX = "2";
-    LD_PRELOAD = "${pkgs.jemalloc}/lib/libjemalloc.so";
-    RUBY_YJIT_ENABLE = "0"; # YJIT JIT-compiles into memory; not worth it for low-traffic personal app
-    RAILS_RELATIVE_URL_ROOT = "/sure"; # match sure-web so job/mailer URLs prefix /sure
-  }
-  // sureLlmEnv;
+  # ~410 MiB RAM+swap for the web process alone (2026-12-02).
   systemd.services.sure-web.serviceConfig.EnvironmentFile = lib.mkForce [
     config.services.sure.environmentFile
     config.age.secrets.sure-mcp-env.path
     "-${config.nic.sso.clients.sure.envFile}" # OIDC_CLIENT_SECRET
   ];
-  systemd.services.sure-worker.enable = !embedded;
-  systemd.services.sure-web.serviceConfig.ExecStart = lib.mkIf embedded (
-    lib.mkForce "${config.services.sure.package}/bin/sure-web -C ${./sure-puma-embedded.rb}"
-  );
+  # Sidekiq runs inside sure-web's Puma: one Ruby process instead of two
+  # (2026-12-02: web ~410 MiB + worker ~420 MiB RAM+swap).
+  systemd.services.sure-worker.enable = false;
+  systemd.services.sure-web.serviceConfig.ExecStart =
+    lib.mkForce "${config.services.sure.package}/bin/sure-web -C ${./sure-puma-embedded.rb}";
   systemd.services.sure-web.after = [ "pocket-id-clients.service" ];
   systemd.services.sure-web.wants = [ "pocket-id-clients.service" ];
 
@@ -277,7 +241,6 @@ in
   };
   systemd.services.sure-web.environment = {
     WEB_CONCURRENCY = "0"; # single-process Puma (no forked workers) — saves ~80 MB on RPi5
-    RAILS_MAX_THREADS = "3"; # default 5; 3 is plenty for single-user
     MALLOC_ARENA_MAX = "2";
     LD_PRELOAD = "${pkgs.jemalloc}/lib/libjemalloc.so";
     RUBY_YJIT_ENABLE = "0";
@@ -292,9 +255,8 @@ in
     OIDC_REDIRECT_URI = sureOidcCallback;
     OIDC_BUTTON_LABEL = "Pocket ID";
     AUTH_JIT_MODE = "link_only";
-  }
-  // lib.optionalAttrs embedded {
-    # Same job threads as sure-worker had (1 default + 1 AI capsule). They share
+
+    # Two job threads (1 default + 1 AI capsule). They share
     # the GVL with Puma: a bank sync or an AI batch slows page loads meanwhile.
     PUMA_MAX_THREADS = "2";
     SIDEKIQ_EMBEDDED_CONCURRENCY = "1";
@@ -402,10 +364,8 @@ in
 
   systemd.services.sumeria-sync-trigger = {
     description = "Trigger Sure sync after Sumeria token refresh";
-    after = [ "sure-web.service" ] ++ lib.optional (!embedded) "sure-worker.service";
-    # Requires sure-web (not just sure-worker) so that under socket-activate
-    # both tiers wake together — sure-worker has wantedBy=sure-web from the
-    # socket-activate module, so pulling in web pulls in worker too.
+    after = [ "sure-web.service" ];
+    # The jobs run inside sure-web.
     requires = [ "sure-web.service" ];
     serviceConfig = {
       Type = "oneshot";
@@ -482,7 +442,7 @@ in
   nic.services.sure = {
     backup = [ "postgres" ];
     postgresDatabases = [ "sure_production" ];
-    appUnits = lib.optional (!embedded) "sure-worker.service" ++ [ "sure-web.service" ];
+    appUnits = [ "sure-web.service" ];
 
     # Passed through the path-mux UNCHANGED (no prefix strip): config.ru mounts
     # the app under RAILS_RELATIVE_URL_ROOT=/sure via Rack::URLMap, which does the

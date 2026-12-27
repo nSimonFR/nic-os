@@ -6,7 +6,7 @@ This allows centralized and reproductable management of:
 
 - My linux computer management with NixOS
 - Dotfiles and custom configurations for programs
-- **TODO:** management of MacOS settings too (With [nix-darwin](https://github.com/LnL7/nix-darwin))
+- MacOS settings, with [nix-darwin](https://github.com/nix-darwin/nix-darwin)
 
 All that, via a declarative and functional approach _("os-management-as-code")_ thanks to;
 
@@ -23,7 +23,8 @@ All that, via a declarative and functional approach _("os-management-as-code")_ 
 
 ```sh
 sudo su
-nix-shell -p nixFlakes git
+nix-shell -p git
+export NIX_CONFIG="experimental-features = nix-command flakes"
 ```
 
 ### Configuration
@@ -102,7 +103,8 @@ Uses [nixos-raspberrypi](https://github.com/nvmd/nixos-raspberrypi) for vendor k
 
 ### Build installer image
 
-Requires `boot.binfmt.emulatedSystems = [ "aarch64-linux" ]` on BeAsT.
+Build it on an aarch64 machine, or on one with
+`boot.binfmt.emulatedSystems = [ "aarch64-linux" ]` set for the occasion.
 
 ```sh
 nix build 'github:nvmd/nixos-raspberrypi#installerImages.rpi5' --accept-flake-config
@@ -177,24 +179,18 @@ builds `main` locally when CI hasn't delivered it within 30 min.
 
 ### Raspberry Pi 5
 
-Builds on the Pi itself to avoid cross-compilation, then activates remotely:
+Merging to `main` deploys it: CI builds, pushes to Cachix and the Pi's agent
+activates (`deploy-rpi5.yml`). Do not build or evaluate it on the Pi: 3.9 GB is
+not enough. By hand, from a machine that can build aarch64:
 
 ```sh
-nixos-rebuild switch --flake path:.#rpi5 --build-host nsimon@rpi5.local --target-host nsimon@rpi5.local --use-remote-sudo
+nixos-rebuild switch --flake path:.#rpi5 --target-host nsimon@rpi5 --sudo
 ```
 
 ## Update packages
 
-```sh
-nix flake update
-nix-channel --update
-nix-env -u
-```
-
-Then, re-apply local updates depending of your implementation !
-
-After all that, you can cleanup your install with;
+Renovate opens the update PRs. By hand, one input at a time:
 
 ```sh
-nix-collect-garbage -d
+nix flake update <input>
 ```

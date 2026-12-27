@@ -17,7 +17,6 @@ AIRBNB_RULES, AIRBNB_STATE, AIRBNB_TODAY (YYYY-MM-DD, for a hand run).
 """
 
 import argparse
-import base64
 import json
 import os
 import sys
@@ -81,10 +80,6 @@ class Config:
 
 
 # ── I/O ──────────────────────────────────────────────────────────────────────
-
-
-def _auth(cfg):
-    return "Basic " + base64.b64encode(f"{cfg.user}:{cfg.password}".encode()).decode()
 
 
 def fetch_text(url, opener=None):

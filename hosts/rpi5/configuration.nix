@@ -233,11 +233,7 @@ in
     };
   };
 
-  # Cyrus — Linear coding-agent. Placeholder secrets are committed (cyrus
-  # itself will reject Linear OAuth until they're replaced), but the build +
-  # service + funnel pipeline is exercised end-to-end. Replace the three
-  # cyrus-linear-*.age files with real values from the Linear OAuth app and
-  # `systemctl restart cyrus`.
+  # Cyrus — Linear coding-agent.
   # Model (opus), ultracode mode, and the managed repository set are configured
   # as defaults in ./agents/cyrus.nix (single-host bespoke module). Override there.
   services.cyrus.enable = true;

@@ -359,9 +359,7 @@
         homepageUrl = "https://${tailnetFqdn}:${toString homepagePort}/";
         inherit beastHost immichVersion;
         beastOllamaUrl = "http://${beastHost}:11434";
-        # Tailscale Aperture AI gateway — observability layer in front of tiny-llm-gate.
-        # Set to the Aperture hostname after provisioning at aperture.tailscale.com.
-        # Until then, points at tiny-llm-gate directly (no-op passthrough).
+        # Tailscale Aperture AI gateway, in front of tiny-llm-gate.
         apertureUrl = "http://ai.gate-mintaka.ts.net";
         tinyLlmGateUrl = "http://127.0.0.1:4001";
       };
@@ -418,9 +416,7 @@
         host = hosts.${name};
       };
 
-      # nixpkgs-unstable for a given system. Four of the five `unstablePkgs`
-      # spellings below were byte-identical modulo the system string; the fifth
-      # (BeAsT's) needs an overlay and is beastUnstablePkgs below.
+      # nixpkgs-unstable for a given system.
       unstableFor =
         system:
         import nixpkgs-unstable {
@@ -470,6 +466,15 @@
         {
           inherit (self.packages.${system}) nicos-scripts;
           formatting = (treefmtFor system).config.build.check self;
+          # The merge gate's decision logic.
+          review-gate =
+            pkgs.runCommand "review-gate-tests"
+              { nativeBuildInputs = [ (pkgs.python3.withPackages (ps: [ ps.pytest ])) ]; }
+              ''
+                cp ${./.github/scripts}/*review_gate.py .
+                pytest -q -p no:cacheprovider
+                touch $out
+              '';
           # The Claude Code → Aperture shim's session linking (home/claude-aperture-shim/).
           claude-aperture-shim =
             pkgs.runCommand "claude-aperture-shim-tests"
@@ -632,8 +637,6 @@
       # `.#reactive-resume` — the EXACT rpi5 Reactive Resume derivation (same
       # nixpkgs + appBasePath as the running system). Exposed as a standalone
       # build target so its ~20-min pnpm/turbo compile can be isolated/pinned.
-      # (Was prebuilt by garnix CI — DEPRECATED, garnix shut down 2026-07-15;
-      # now built locally, or push to Cachix/attic if a cache is wanted.)
       packages =
         nixpkgs.lib.recursiveUpdate
           (nixpkgs.lib.genAttrs [ "aarch64-linux" "x86_64-linux" "aarch64-darwin" ] (
@@ -662,8 +665,7 @@
               self.nixosConfigurations.${rpiconfig}.config.services.reactive-resume.package;
             # Expose Ryot as a standalone target (`nix build .#ryot`) so its heavy
             # Rust LTO + Node build can be isolated/pinned and optionally pushed to
-            # a binary cache (Cachix/attic). Built locally on the Pi by default —
-            # there is no prebuild CI cache (garnix is deprecated). See hosts/rpi5/media/ryot.nix.
+            # a binary cache (Cachix/attic). See hosts/rpi5/media/ryot.nix.
             aarch64-linux.ryot = self.nixosConfigurations.${rpiconfig}.config.services.ryot.package;
             # ShowMyCards — `nix build .#showmycards` to isolate its Go (cgo) +
             # SvelteKit compile from a full rebuild and validate/pin it first

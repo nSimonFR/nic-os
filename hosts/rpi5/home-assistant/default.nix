@@ -190,14 +190,6 @@ in
     ];
   };
 
-  # One-shot migration: chown /var/lib/hass from the Docker-era owner to hass.
-  # Safe to leave in place — idempotent after the first rebuild.
-  system.activationScripts.hassMigrateOwnership.text = ''
-    if [ -d /var/lib/hass ]; then
-      chown -R hass:hass /var/lib/hass
-    fi
-  '';
-
   # Ensure editor-created automations saved to automations.yaml are actually
   # loaded by Home Assistant. Existing user configuration is preserved; we only
   # append the include if it is missing.

@@ -1,6 +1,6 @@
 # 0007 — The bridge config dir owns account 1's Claude credentials
 
-**Date:** 2026-08-06 · **Status:** Accepted
+**Date:** 2026-08-06 · **Status:** Reversed (2026-12-08, see the last update)
 
 ## Context
 
