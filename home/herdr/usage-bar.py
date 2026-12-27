@@ -46,11 +46,11 @@ WEEKLY_RESET_PCT = 95
 # api.anthropic.com/api/oauth/usage answers 429 when polled hard, and a 429 is
 # indistinguishable on screen from "no data". So the fetch interval is decoupled
 # from herdr's render interval: herdr may call this every 60s, we only go to the
-# network every CLAUDE_TTL. Codex is a local process spawn, but still not worth
-# doing every minute.
+# network every CLAUDE_TTL. Codex spawns a 488 MB binary: on rpi5, where herdr runs
+# the bar even with no client attached, one spawn reads ~120 MB back from disk.
 CACHE_PATH = os.path.expanduser("~/.cache/herdr/usage-bar.json")
 CLAUDE_TTL = 900
-CODEX_TTL = 180
+CODEX_TTL = 180 if sys.platform == "darwin" else 3600
 # Past this, a cached reading is dropped rather than shown with a stale marker.
 MAX_STALE = 6 * 3600
 # After a failed fetch, do not try again until this has passed. The usage
