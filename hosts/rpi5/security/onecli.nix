@@ -19,6 +19,7 @@
   config,
   lib,
   pkgs,
+  tileStat,
   ...
 }:
 let
@@ -346,26 +347,13 @@ in
         icon = "mdi-shield-key";
         group = "Home & system";
         description = "Agents' API keys";
-        widget = {
-          type = "customapi";
-          url = "http://127.0.0.1:8087/onecli";
-          refreshInterval = 300000;
-          mappings = [
-            {
-              field = "brokered";
-              label = "Keys used";
-              format = "text";
-            }
-            {
-              field = "errors";
-              label = "Errors";
-              format = "text";
-            }
-            {
-              field = "credentials";
-              label = "Credentials";
-              format = "number";
-            }
+        stats = {
+          key = "onecli";
+          refresh = 300000;
+          fields = [
+            (tileStat "brokered" "Keys used" "text")
+            (tileStat "errors" "Errors" "text")
+            (tileStat "credentials" "Credentials" "number")
           ];
         };
       };

@@ -3,9 +3,7 @@
 # (aperture-sync.nix).
 # Socket-activated: 0 at rest; the child server starts on the first request.
 #
-# A bridge with `token = true` requires a bearer token, generated once into
-# /var/lib/mcp-tokens/<name> by mcp-tokens.service and handed to Aperture by
-# aperture-config-sync.
+# Units, ports and bearer tokens come from lib/mcp-server.nix.
 {
   config,
   pkgs,
@@ -15,8 +13,6 @@
   ...
 }:
 let
-  tokenDir = "/var/lib/mcp-tokens";
-
   mcpEmailServer = pkgs.callPackage ../../../pkgs/agents/mcp-email-server.nix { };
   mtgMcp = pkgs.callPackage ../../../pkgs/agents/mtg-mcp.nix { };
   karakeepMcp = pkgs.callPackage ../../../pkgs/agents/karakeep-mcp.nix { };
@@ -226,9 +222,7 @@ let
       publicPort = 4140;
       order = 187;
       token = true;
-      units = [ ];
       command = [ "${paperlessMcpRun}" ];
-      exclude = [ ];
       include = [
         "list_documents"
         "query_documents"
@@ -250,7 +244,6 @@ let
       serviceConfig.LoadCredential = [
         "password:${config.age.secrets.paperless-admin-password.path}"
       ];
-      backup = [ "none" ];
       backupNote = "stateless — the documents live in Paperless";
     };
     mail = {
@@ -260,7 +253,6 @@ let
       publicPort = 4050;
       order = 178;
       token = true;
-      units = [ ];
       command = [
         "${mcpEmailServer}/bin/mcp-email-server"
         "stdio"
@@ -284,7 +276,6 @@ let
           "gmail:/run/agenix/gmail-app-password"
         ];
       };
-      backup = [ "none" ];
       backupNote = "mail stays on Proton and Gmail; the state dir is a cache";
     };
     # Public Magic: The Gathering data: no token.
@@ -294,17 +285,12 @@ let
       proxyPort = 8430;
       publicPort = 4070;
       order = 179;
-      token = false;
-      units = [ ];
       command = [ "${mtgMcp}/bin/mtg-mcp" ];
-      exclude = [ ];
-      environment = { };
       # It writes mtg-commander-server.log to its cwd and exits if it cannot.
       serviceConfig = {
         RuntimeDirectory = "mtg-mcp";
         WorkingDirectory = "/run/mtg-mcp";
       };
-      backup = [ "none" ];
       backupNote = "stateless — Scryfall, EDHREC, Moxfield and Archidekt live";
     };
     karakeep = {
@@ -325,7 +311,6 @@ let
       # karakeep's socket-activate proxy (karakeep.nix): a call wakes it.
       environment.KARAKEEP_API_ADDR = "http://127.0.0.1:8210";
       serviceConfig.LoadCredential = [ "apikey:${karakeepKeyFile}" ];
-      backup = [ "none" ];
       backupNote = "stateless — the bookmarks live in Karakeep";
     };
     nextcloud = {
@@ -335,7 +320,6 @@ let
       publicPort = 4090;
       order = 182;
       token = true;
-      units = [ ];
       # Only the apps this instance runs; the others' tools would only fail.
       command = [
         "${nextcloudMcpRun}"
@@ -398,7 +382,6 @@ let
         WorkingDirectory = "/run/nextcloud-mcp";
         LoadCredential = [ "password:/run/agenix/nextcloud-homepage-password" ];
       };
-      backup = [ "none" ];
       backupNote = "stateless — the files, calendars and contacts live in Nextcloud";
     };
     # Read-only: IMMICH_PROFILE refuses every write, whatever the key may do.
@@ -409,9 +392,7 @@ let
       publicPort = 4100;
       order = 183;
       token = true;
-      units = [ ];
       command = [ "${immichMcpRun}" ];
-      exclude = [ ];
       include = immichTools;
       environment = {
         # Immich's socket-activate proxy: a call wakes it.
@@ -431,7 +412,6 @@ let
         CacheDirectory = "immich-mcp";
         LoadCredential = [ "apikey:/run/agenix/immich-api-key" ];
       };
-      backup = [ "none" ];
       backupNote = "stateless — the photos live in Immich";
     };
     # Read-only tools. The hub's own superuser, whose password is already in
@@ -448,7 +428,6 @@ let
         "${beszelMcp}/bin/beszel-mcp"
         "--stdio"
       ];
-      exclude = [ ];
       environment = {
         BESZEL_URL = "http://127.0.0.1:8090";
         BESZEL_EMAIL = "homepage@nic-os.local";
@@ -460,7 +439,6 @@ let
         RuntimeDirectory = "beszel-mcp";
         WorkingDirectory = "/run/beszel-mcp";
       };
-      backup = [ "none" ];
       backupNote = "stateless — the metrics live in the Beszel hub";
     };
     # Everything the gh skills do, as the bot. Merging and approving stay out.
@@ -471,16 +449,13 @@ let
       publicPort = 4150;
       order = 186;
       token = true;
-      units = [ ];
       command = [ "${githubMcpRun}" ];
-      exclude = [ ];
       include = githubTools;
       environment.HOME = "/run/github-mcp";
       serviceConfig = {
         RuntimeDirectory = "github-mcp";
         LoadCredential = [ "ghtoken:/run/agenix/github-ai-token" ];
       };
-      backup = [ "none" ];
       backupNote = "stateless — the repositories live on GitHub";
     };
     # Google Maps Platform. Billed per call, so only the tools the goplaces and maps skills
@@ -495,9 +470,7 @@ let
       publicPort = 4160;
       order = 189;
       token = true;
-      units = [ ];
       command = [ "${placesMcpRun}" ];
-      exclude = [ ];
       include = [
         "maps_search_places"
         "maps_search_nearby"
@@ -511,7 +484,6 @@ let
         LoadCredential = [ "env:/run/agenix/agent-brokered-env" ];
         ExecStartPre = "+${placesKeyPrep}";
       };
-      backup = [ "none" ];
       backupNote = "stateless — Google Maps Platform";
     };
   };
@@ -526,116 +498,49 @@ let
   };
 
   mkBridge =
-    name: b:
-    let
-      unit = "${name}-mcp";
-      deps = b.units ++ lib.optional b.token "mcp-tokens.service";
-    in
-    {
-      systemd.services.${unit} = {
-        inherit (b) description;
-        after = [ "network-online.target" ] ++ deps;
-        wants = [ "network-online.target" ];
-        requires = deps;
-        environment = b.environment // {
-          MCP_BRIDGE_HOST = "127.0.0.1";
-          MCP_BRIDGE_PORT = toString b.internalPort;
-        };
-        serviceConfig = lib.mkMerge [
-          {
-            ExecStart = lib.escapeShellArgs (
-              [ (lib.getExe bridge) ]
-              ++ lib.concatMap (t: [
-                "--exclude"
-                t
-              ]) b.exclude
-              ++ lib.concatMap (t: [
-                "--include"
-                t
-              ]) (b.include or [ ])
-              ++ lib.concatMap (a: [
-                "--alias"
-                (builtins.toJSON a)
-              ]) (b.aliases or [ ])
-              ++ [ "--" ]
-              ++ b.command
-            );
-            DynamicUser = true;
-            Restart = "on-failure";
-            RestartSec = "10s";
-            NoNewPrivileges = true;
-            PrivateTmp = true;
-            ProtectSystem = "strict";
-            ProtectHome = true;
-          }
-          (lib.mkIf b.token { LoadCredential = [ "token:${tokenDir}/${name}" ]; })
-          b.serviceConfig
-        ];
-      };
-
-      services.socketActivate.${unit} = {
-        enable = true;
-        realUnit = "${unit}.service";
-        listen = [ "127.0.0.1:${toString b.proxyPort}" ];
-        backend = "127.0.0.1:${toString b.internalPort}";
-        idleSec = 600;
-        readyProbe.url = "http://127.0.0.1:${toString b.internalPort}/health";
-      };
-
-      nic.services.${unit} = {
-        inherit (b) backup backupNote;
-        public = {
-          inherit (b) order;
-          port = b.publicPort;
-          backend = "http://127.0.0.1:${toString b.proxyPort}";
-          funnel = false;
-          # Tailnet-only; a token-less bridge serves public data only.
-          authenticated = b.token;
-        };
+    b:
+    removeAttrs b [
+      "aliases"
+      "exclude"
+      "include"
+    ]
+    // {
+      command = lib.escapeShellArgs (
+        [ (lib.getExe bridge) ]
+        ++ lib.concatMap (t: [
+          "--exclude"
+          t
+        ]) (b.exclude or [ ])
+        ++ lib.concatMap (t: [
+          "--include"
+          t
+        ]) (b.include or [ ])
+        ++ lib.concatMap (a: [
+          "--alias"
+          (builtins.toJSON a)
+        ]) (b.aliases or [ ])
+        ++ [ "--" ]
+        ++ b.command
+      );
+      environment = (b.environment or { }) // {
+        MCP_BRIDGE_HOST = "127.0.0.1";
+        MCP_BRIDGE_PORT = toString b.internalPort;
       };
     };
 in
 {
-  config = lib.mkMerge (
-    lib.mapAttrsToList mkBridge bridges
-    ++ [
-      {
-        systemd.services.karakeep-mcp-key = {
-          description = "Karakeep API key for its MCP server";
-          after = [ "karakeep-init.service" ];
-          serviceConfig = {
-            # No RemainAfterExit: it re-checks the key before each karakeep-mcp start.
-            Type = "oneshot";
-            User = "karakeep";
-            Group = "karakeep";
-            ExecStart = "${pkgs.nicos-scripts}/bin/karakeep-mcp-key";
-          };
-          environment.KEY_FILE = karakeepKeyFile;
-        };
+  nic.mcpServers = lib.mapAttrs (_: mkBridge) bridges;
 
-        # One random bearer per token-protected MCP server, kept across boots.
-        systemd.services.mcp-tokens = {
-          description = "Bearer tokens for the token-protected MCP servers";
-          wantedBy = [ "multi-user.target" ];
-          serviceConfig = {
-            # No RemainAfterExit: it re-runs before each dependent starts, so a
-            # name added here gets its token without a manual restart. With it,
-            # the unit stayed active across a switch and the new name was never
-            # written (nextcloud, 2026-11-17).
-            Type = "oneshot";
-            StateDirectory = "mcp-tokens";
-            StateDirectoryMode = "0700";
-            UMask = "0077";
-          };
-          script = ''
-            # messaging is in messaging/messaging-mcp.nix, the rest here.
-            for name in mail messaging karakeep nextcloud immich beszel codemode-direct paperless github places ryot; do
-              f=${tokenDir}/$name
-              [ -s "$f" ] || ${pkgs.openssl}/bin/openssl rand -hex 32 > "$f"
-            done
-          '';
-        };
-      }
-    ]
-  );
+  systemd.services.karakeep-mcp-key = {
+    description = "Karakeep API key for its MCP server";
+    after = [ "karakeep-init.service" ];
+    serviceConfig = {
+      # No RemainAfterExit: it re-checks the key before each karakeep-mcp start.
+      Type = "oneshot";
+      User = "karakeep";
+      Group = "karakeep";
+      ExecStart = "${pkgs.nicos-scripts}/bin/karakeep-mcp-key";
+    };
+    environment.KEY_FILE = karakeepKeyFile;
+  };
 }

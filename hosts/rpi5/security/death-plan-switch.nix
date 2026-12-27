@@ -22,6 +22,7 @@
   pkgs,
   tailnetFqdn,
   username,
+  tileStat,
   ...
 }:
 let
@@ -210,26 +211,12 @@ in
         description = "Dead man's switch";
         deepLink = "/index.php?p=contacts";
         # homepage-stats reads the switch's JSON files (daily cache).
-        widget = {
-          type = "customapi";
-          url = "http://127.0.0.1:8087/switch";
-          refreshInterval = 3600000;
-          mappings = [
-            {
-              field = "status";
-              label = "Status";
-              format = "text";
-            }
-            {
-              field = "next_due";
-              label = "Check-in";
-              format = "text";
-            }
-            {
-              field = "contacts";
-              label = "Contacts";
-              format = "text";
-            }
+        stats = {
+          key = "switch";
+          fields = [
+            (tileStat "status" "Status" "text")
+            (tileStat "next_due" "Check-in" "text")
+            (tileStat "contacts" "Contacts" "text")
           ];
         };
       };

@@ -170,6 +170,8 @@ in
     readyProbe.url = "http://127.0.0.1:${toString directInternalPort}/health";
   };
 
+  nic.mcpTokens = [ "codemode-direct" ];
+
   nic.services.aperture-codemode-direct = {
     backup = [ "none" ];
     backupNote = "stateless — the connectors' tool lists, in aperture-codemode's state (re-fetched)";

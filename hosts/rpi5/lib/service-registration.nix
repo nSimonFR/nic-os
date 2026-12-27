@@ -104,6 +104,32 @@ let
 
   muxPaths = map (e: e.muxPath) (lib.filter (e: e.muxPath != null) publicEntries);
 
+  # One stat of a tile; `// { suffix = "h"; }` (or prefix) adds a unit.
+  tileStat = field: label: format: { inherit field label format; };
+
+  statsModule = lib.types.submodule {
+    options = {
+      key = lib.mkOption {
+        type = lib.types.str;
+        description = "homepage-stats key (nicos_scripts/homepage/stats.py).";
+        example = "paperless";
+      };
+      refresh = lib.mkOption {
+        type = lib.types.int;
+        default = 3600000;
+        description = "How often the page re-reads it, in milliseconds.";
+      };
+      fields = lib.mkOption {
+        type = lib.types.listOf (lib.types.attrsOf lib.types.str);
+        description = ''
+          The stats, each built with the `tileStat` module argument: field,
+          label and format (number, float, bytes or text).
+        '';
+        example = lib.literalExpression ''[ (tileStat "documents" "Documents" "number") ]'';
+      };
+    };
+  };
+
   # A dashboard tile. Optional on `public`: routed-but-hidden services (the
   # front proxy itself, the MCP gateway, the notify aggregator, the Epic captcha
   # portal, homepage) simply omit it.
@@ -169,19 +195,15 @@ let
         '';
       };
 
-      widget = lib.mkOption {
-        type = lib.types.nullOr lib.types.attrs;
+      stats = lib.mkOption {
+        type = lib.types.nullOr statsModule;
         default = null;
         description = ''
-          Stats shown on the tile, in homepage's `customapi` shape (asserted):
-          `url = "http://127.0.0.1:8087/<key>"` names a homepage-stats key
-          (nicos_scripts/homepage/stats.py), `mappings` lists `field`, `label`,
-          `format` (number, float, bytes or text) and an optional `suffix`, and
-          `refreshInterval` is how often the static page re-reads it. The
-          aggregator fetches once a day and holds whatever API key or DB path
-          the service needs, so no credential appears here and polling never
-          wakes a socket-activated service. Three stats per tile, so no tile is
-          taller than its neighbours.
+          Stats shown on the tile, read from homepage-stats. The aggregator
+          fetches once a day and holds whatever API key or DB path the service
+          needs, so no credential appears here and polling never wakes a
+          socket-activated service. Three stats per tile, so no tile is taller
+          than its neighbours.
         '';
       };
     };
@@ -518,6 +540,15 @@ in
     '';
   };
 
+  options.nic.agentUnits = lib.mkOption {
+    type = lib.types.listOf lib.types.str;
+    default = [ ];
+    description = ''
+      Units outside `nic.services.*.appUnits` that nsimon may start and stop
+      (agent-access.nix).
+    '';
+  };
+
   options.nic.backupUnits = lib.mkOption {
     type = lib.types.listOf lib.types.str;
     readOnly = true;
@@ -574,6 +605,8 @@ in
   };
 
   config = {
+    _module.args = { inherit tileStat; };
+
     services.postgresqlBackup.databases = lib.concatMap (s: s.postgresDatabases) (lib.attrValues cfg);
 
     assertions =

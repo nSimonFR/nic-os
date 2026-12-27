@@ -42,6 +42,7 @@
   pkgs,
   lib,
   tailnetFqdn,
+  tileStat,
   ...
 }:
 let
@@ -214,31 +215,13 @@ in
         # Reads ShowMyCards' SQLite directly rather than its HTTP API: :8330 is the
         # only thing that wakes the service, so an API-backed widget would pin it
         # awake permanently.
-        widget = {
-          type = "customapi";
-          url = "http://127.0.0.1:8087/showmycards";
-          refreshInterval = 3600000;
-          # "value" is EUR, computed foil-aware from the Scryfall prices in the local
-          # catalogue (which self-updates daily at 03:00) — NOT ShowMyCards' own
-          # total_collection_value, which is a different currency or blend and could
-          # not be reproduced.
-          mappings = [
-            {
-              field = "cards";
-              label = "Cards";
-              format = "number";
-            }
-            {
-              field = "decks";
-              label = "Decks";
-              format = "number";
-            }
-            {
-              field = "value";
-              label = "Value";
-              format = "float";
-              prefix = "€";
-            }
+        # Value: EUR, foil-aware, from the local Scryfall catalogue; not the app's own total.
+        stats = {
+          key = "showmycards";
+          fields = [
+            (tileStat "cards" "Cards" "number")
+            (tileStat "decks" "Decks" "number")
+            (tileStat "value" "Value" "float" // { prefix = "€"; })
           ];
         };
       };

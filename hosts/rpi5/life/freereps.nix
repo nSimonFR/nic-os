@@ -52,6 +52,7 @@
   lib,
   pgHost,
   pgPort,
+  tileStat,
   ...
 }:
 let
@@ -241,30 +242,12 @@ in
         # "today" figure would be a partial day frozen for 24h. Weight is the
         # last weigh-in, routinely weeks old and shown as-is, because weigh-ins
         # are far too sparse for any per-period figure.
-        widget = {
-          type = "customapi";
-          url = "http://127.0.0.1:8087/freereps";
-          refreshInterval = 3600000;
-          mappings = [
-            # float, not number: these carry a decimal (210.4 km, 78.4 kg) and
-            # `number` would drop it — same reason wakapi's hour fields are float.
-            {
-              field = "km";
-              label = "This month";
-              format = "float";
-              suffix = " km";
-            }
-            {
-              field = "steps";
-              label = "Steps";
-              format = "number";
-            }
-            {
-              field = "weight";
-              label = "Weight";
-              format = "float";
-              suffix = " kg";
-            }
+        stats = {
+          key = "freereps";
+          fields = [
+            (tileStat "km" "This month" "float" // { suffix = " km"; })
+            (tileStat "steps" "Steps" "number")
+            (tileStat "weight" "Weight" "float" // { suffix = " kg"; })
           ];
         };
       };

@@ -111,6 +111,7 @@
   pkgs,
   lib,
   username,
+  tileStat,
   ...
 }:
 let
@@ -253,49 +254,15 @@ in
         icon = "https://cdn.jsdelivr.net/gh/wealthfolio/wealthfolio@v3.6.3/apps/frontend/public/logo.svg";
         group = "Finance";
         description = "Investment portfolio tracker";
-        widget = {
-          type = "customapi";
-          url = "http://127.0.0.1:8087/wealthfolio";
-          refreshInterval = 3600000;
-          # display stays BLOCK. homepage only renders a mapping's
-          # additionalField in its list branch, so the bracketed figures are
-          # folded into the value string by the fetcher instead — which keeps
-          # these tiles looking like every other one.
-          # No gain AMOUNT here on purpose. In HOLDINGS tracking mode — which
-          # is what the Sure mirror uses — Wealthfolio returns
-          # `amountStatus: "unavailable"`, because external cash flows are
-          # inferred from snapshot deltas rather than observed, and a transfer
-          # out of an account is indistinguishable from a loss. Deriving one
-          # anyway produced -€21k for a month that returned +3.75%. The percent
-          # is the app's own `returns.valueReturn` and is trustworthy.
-          #
-          # `format = "text"` and NOT "percent": homepage's percent formatter is
-          # Intl percent-style applied to (value / 100), so the two cancel and it
-          # renders the number unchanged at zero decimal places — the API's
-          # 0.0224 displayed as "0%". The fetcher formats to two places and the
-          # suffix supplies the sign.
-          mappings = [
-            # Carries the investments total — net worth is mostly the flat, so
-            # the bracket says how much of it is actually market-exposed.
-            {
-              field = "net_worth";
-              label = "Net Worth";
-              format = "text";
-            }
-            # Carries "(+€9,783)" — market value less cost basis.
-            {
-              field = "invested";
-              label = "Invested";
-              format = "text";
-            }
-            # Carries "2.24% (+€881)" — the euro figure is that percentage
-            # restated against the portfolio value 30 days ago, not a separate
-            # claim. See fetch_wealthfolio.
-            {
-              field = "return_30d";
-              label = "30d";
-              format = "text";
-            }
+        # Text, brackets included: net worth (investments), invested (gain), 30-day return.
+        # The return is the app's own `returns.valueReturn`: in HOLDINGS mode it gives no
+        # amount, and deriving one from snapshots was wrong. See fetch_wealthfolio.
+        stats = {
+          key = "wealthfolio";
+          fields = [
+            (tileStat "net_worth" "Net Worth" "text")
+            (tileStat "invested" "Invested" "text")
+            (tileStat "return_30d" "30d" "text")
           ];
         };
       };

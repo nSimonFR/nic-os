@@ -3,6 +3,7 @@
   pkgs,
   tailnetFqdn,
   username,
+  tileStat,
   ...
 }:
 # Vaultwarden — self-hosted Bitwarden-compatible password manager.
@@ -153,29 +154,13 @@ in
         # No native homepage widget exists, so this reads Vaultwarden's SQLite
         # directly — the daily poll never wakes the socket-activated service and
         # needs no API key.
-        widget = {
-          type = "customapi";
-          url = "http://127.0.0.1:8087/vaultwarden";
-          refreshInterval = 3600000;
-          mappings = [
-            # `Users` was 2 and a two-person vault does not gain users. On a
-            # password manager the figure that moves — and that says whether
-            # anything is being rotated — is how many items changed this month.
-            {
-              field = "items";
-              label = "Items";
-              format = "number";
-            }
-            {
-              field = "changed_30d";
-              label = "Changed";
-              format = "number";
-            }
-            {
-              field = "devices";
-              label = "Devices";
-              format = "number";
-            }
+        # Changed: items edited in the last 30 days.
+        stats = {
+          key = "vaultwarden";
+          fields = [
+            (tileStat "items" "Items" "number")
+            (tileStat "changed_30d" "Changed" "number")
+            (tileStat "devices" "Devices" "number")
           ];
         };
       };

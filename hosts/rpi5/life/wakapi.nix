@@ -11,6 +11,7 @@
   pkgs,
   lib,
   tailnetFqdn,
+  tileStat,
   ...
 }:
 let
@@ -230,29 +231,12 @@ in
         description = "Coding stats (WakaTime-compatible)";
         # Coding hours, from wakapi's own `durations` table — heartbeat/language/user
         # row counts said nothing about how much was actually coded.
-        widget = {
-          type = "customapi";
-          url = "http://127.0.0.1:8087/wakapi";
-          refreshInterval = 3600000;
-          mappings = [
-            {
-              field = "today";
-              label = "Today";
-              format = "float";
-              suffix = "h";
-            }
-            {
-              field = "last_30d";
-              label = "30 days";
-              format = "float";
-              suffix = "h";
-            }
-            {
-              field = "total";
-              label = "All time";
-              format = "float";
-              suffix = "h";
-            }
+        stats = {
+          key = "wakapi";
+          fields = [
+            (tileStat "today" "Today" "float" // { suffix = "h"; })
+            (tileStat "last_30d" "30 days" "float" // { suffix = "h"; })
+            (tileStat "total" "All time" "float" // { suffix = "h"; })
           ];
         };
       };

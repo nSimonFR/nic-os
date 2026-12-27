@@ -22,6 +22,7 @@
   redisHost,
   redisPort,
   tailnetFqdn,
+  tileStat,
   ...
 }:
 let
@@ -130,26 +131,12 @@ in
         description = "Genealogy";
         # Reads the per-tree SQLite directly, summed across trees, so the daily
         # poll never wakes the service.
-        widget = {
-          type = "customapi";
-          url = "http://127.0.0.1:8087/grampsweb";
-          refreshInterval = 3600000;
-          mappings = [
-            {
-              field = "people";
-              label = "People";
-              format = "number";
-            }
-            {
-              field = "families";
-              label = "Families";
-              format = "number";
-            }
-            {
-              field = "events";
-              label = "Events";
-              format = "number";
-            }
+        stats = {
+          key = "grampsweb";
+          fields = [
+            (tileStat "people" "People" "number")
+            (tileStat "families" "Families" "number")
+            (tileStat "events" "Events" "number")
           ];
         };
       };

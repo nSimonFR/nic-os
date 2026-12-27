@@ -129,6 +129,7 @@ in
     ./lib/socket-activate.nix
     ./lib/service-registration.nix
     ./lib/pg-role.nix
+    ./lib/mcp-server.nix
     ./secrets.nix
     ./home-assistant
     ./platform

@@ -15,6 +15,7 @@
   tinyLlmGateUrl,
   telegramChatId,
   username,
+  tileStat,
   ...
 }:
 let
@@ -251,26 +252,12 @@ in
         group = "Life";
         description = "Work journal";
         # homepage-stats reads journal-daily's state on each request; see fetch_memos.
-        widget = {
-          type = "customapi";
-          url = "http://127.0.0.1:8087/memos";
-          refreshInterval = 3600000;
-          mappings = [
-            {
-              field = "days";
-              label = "Days";
-              format = "number";
-            }
-            {
-              field = "agenda";
-              label = "Agenda";
-              format = "number";
-            }
-            {
-              field = "activity";
-              label = "Activity";
-              format = "text";
-            }
+        stats = {
+          key = "memos";
+          fields = [
+            (tileStat "days" "Days" "number")
+            (tileStat "agenda" "Agenda" "number")
+            (tileStat "activity" "Activity" "text")
           ];
         };
       };

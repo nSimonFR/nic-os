@@ -1,4 +1,4 @@
-{ lib, ... }:
+{ lib, tileStat, ... }:
 let
   # Keep Yahoo Finance provider reachable for Ghostfolio.
   # Must be listed under every group in clientGroupsBlock to override its denylist.
@@ -31,26 +31,13 @@ in
         icon = "blocky.svg";
         group = "Home & system";
         description = "DNS + ad blocking";
-        widget = {
-          type = "customapi";
-          url = "http://127.0.0.1:8087/blocky";
-          refreshInterval = 300000;
-          mappings = [
-            {
-              field = "queries";
-              label = "Queries";
-              format = "text";
-            }
-            {
-              field = "blocked";
-              label = "Blocked";
-              format = "text";
-            }
-            {
-              field = "failed";
-              label = "Failed";
-              format = "number";
-            }
+        stats = {
+          key = "blocky";
+          refresh = 300000;
+          fields = [
+            (tileStat "queries" "Queries" "text")
+            (tileStat "blocked" "Blocked" "text")
+            (tileStat "failed" "Failed" "number")
           ];
         };
       };

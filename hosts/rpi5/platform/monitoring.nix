@@ -4,6 +4,7 @@
   lib,
   telegramChatId,
   tailnetFqdn,
+  tileStat,
   ...
 }:
 let
@@ -365,36 +366,13 @@ in
         # pinning the tile to one systemId). The aggregator reads Beszel's
         # PocketBase SQLite read-only instead — the homepage@nic-os.local
         # superuser created above is no longer used by this tile.
-        widget = {
-          type = "customapi";
-          url = "http://127.0.0.1:8087/beszel";
-          refreshInterval = 3600000;
-          # `Systems` was a 2 fixed by the fleet being rpi5 + beast, so it went in
-          # favour of the hottest the CPU has been in 24h. Beszel samples
-          # cpu_thermal every minute already and the dashboard never showed it,
-          # which on a Pi 5 whose documented failure mode is thermal throttling
-          # into an OOM/watchdog reset is the wrong thing to omit. `Up` still
-          # carries the fleet size implicitly — it reads 1 whenever beast is
-          # suspended, which is normal and most of the time.
-          mappings = [
-            {
-              field = "up";
-              label = "Up";
-              format = "number";
-            }
-            {
-              field = "alerts";
-              label = "Alerts";
-              format = "number";
-            }
-            # float + suffix, not `number`: this carries a decimal (56.0 °C) and
-            # `number` would drop it — same reason freereps' km/kg are floats.
-            {
-              field = "peak_temp";
-              label = "Peak 24h";
-              format = "float";
-              suffix = " °C";
-            }
+        # Up reads 1 while beast is suspended (normal). Peak 24h: the Pi throttles on heat.
+        stats = {
+          key = "beszel";
+          fields = [
+            (tileStat "up" "Up" "number")
+            (tileStat "alerts" "Alerts" "number")
+            (tileStat "peak_temp" "Peak 24h" "float" // { suffix = " °C"; })
           ];
         };
       };

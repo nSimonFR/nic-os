@@ -7,6 +7,7 @@
   redisPort,
   beastHost,
   immichVersion,
+  tileStat,
   ...
 }:
 let
@@ -302,26 +303,12 @@ in
         icon = "immich.svg";
         group = "Docs & media";
         description = "Photo management";
-        widget = {
-          type = "customapi";
-          url = "http://127.0.0.1:8087/immich";
-          refreshInterval = 3600000;
-          mappings = [
-            {
-              field = "photos";
-              label = "Photos";
-              format = "number";
-            }
-            {
-              field = "videos";
-              label = "Videos";
-              format = "number";
-            }
-            {
-              field = "usage";
-              label = "Storage";
-              format = "bytes";
-            }
+        stats = {
+          key = "immich";
+          fields = [
+            (tileStat "photos" "Photos" "number")
+            (tileStat "videos" "Videos" "number")
+            (tileStat "usage" "Storage" "bytes")
           ];
         };
       };
