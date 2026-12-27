@@ -464,7 +464,7 @@
           inherit (nixpkgs) lib;
         in
         {
-          inherit (self.packages.${system}) nicos-scripts;
+          inherit (self.packages.${system}) nicos-scripts native-mitm;
           formatting = (treefmtFor system).config.build.check self;
           # The merge gate's decision logic.
           review-gate =
@@ -656,6 +656,8 @@
               inherit (pkgs) findmy;
               # `nix run .#wifivault`: Wi-Fi passwords <-> Vaultwarden.
               inherit (pkgs) wifivault;
+              # `nix run .#native-mitm.compare` / `.bench`: against the real mitmdump.
+              inherit (pkgs) native-mitm;
               # `nix build .#romm-tender`: the Deck's RomM client (hosts/steamdeck/tender.nix).
               inherit (pkgs) romm-tender;
             }
