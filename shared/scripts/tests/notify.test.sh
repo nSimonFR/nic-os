@@ -146,6 +146,7 @@ bash "$send" --photo "$tmp/pic.jpg" "a caption" >/dev/null
 has "photo posts sendPhoto" "/sendPhoto"
 has "photo attached" "photo=@$tmp/pic.jpg"
 has "text becomes the caption" "caption=a caption"
+has "an HTML caption is not read as a file" "--form-string"
 
 bash "$send" --location 48.8566,-2.3522 >/dev/null </dev/null
 has "location posts sendLocation" "/sendLocation"

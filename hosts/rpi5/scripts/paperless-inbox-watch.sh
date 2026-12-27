@@ -45,9 +45,12 @@ while IFS= read -r -d '' f; do
     continue
   fi
   grep -q "^$sha " "$STATE" && continue # queued, not filed yet
+  # Two folders can hold the same name: do not replace a file still waiting there.
+  name=$base
+  [ ! -e "$DEST/$name" ] || name="${sha:0:8}-$base"
   # A dotfile, so the consumer ignores it until the rename.
   tmp="$DEST/.incoming-$sha"
-  if cp -f "$f" "$tmp" && chown paperless:paperless "$tmp" && mv -f "$tmp" "$DEST/$base"; then
+  if cp -f "$f" "$tmp" && chown paperless:paperless "$tmp" && mv -f "$tmp" "$DEST/$name"; then
     echo "$sha $base" >>"$STATE"
     echo "queued: $base ($sha)"
     queued=$((queued + 1))

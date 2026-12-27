@@ -48,10 +48,18 @@ jobs:
       - name: Scan
         run: |
           set -o pipefail
-          # Exit 2 = findings; anything else non-zero is a real failure.
-          nix run --inputs-from . nixpkgs#vulnix -- --json \
-            -w hosts/rpi5/vulnix-whitelist.toml "${{ steps.drv.outputs.drv }}" \
-            > vulnix.json || [ $? -eq 2 ]
+          # Exit 2 = findings; anything else non-zero is a real failure, retried
+          # because NVD often times out.
+          for try in 1 2 3; do
+            rc=0
+            nix run --inputs-from . nixpkgs#vulnix -- --json \
+              -w hosts/rpi5/vulnix-whitelist.toml "${{ steps.drv.outputs.drv }}" \
+              > vulnix.json || rc=$?
+            if [ "$rc" -eq 0 ] || [ "$rc" -eq 2 ]; then exit 0; fi
+            echo "::warning::vulnix exited $rc (try $try of 3)"
+            sleep 60
+          done
+          exit "$rc"
 
       - uses: actions/cache/restore@v6
         with:

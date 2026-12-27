@@ -2274,6 +2274,7 @@ def journal_day(
         "files": [f[0] for f in files],
         "spend": spending,
         **({"summary": summary, "summary_src": src_hash} if summary else {}),
+        **({"sent": True} if prev and prev.get("sent") else {}),
     }
     log(
         f"{key}: {name} ({len(ws)} workouts, {len(day_trips)} trips, {len(photos)} photos)"

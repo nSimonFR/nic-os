@@ -309,6 +309,10 @@ class Config:
         return os.path.join(self.state_dir, "stats.json")
 
 
+# Above the slowest wake of a sleeping service (Paperless: 600 s ready probe).
+RUN_TIMEOUT = 660
+
+
 def shell_runner(argv, env=None):
     """The production `run`: execute a command, return its stdout as text.
 
@@ -317,10 +321,14 @@ def shell_runner(argv, env=None):
     `-H x-api-key`, a login body) — logged and served in stats.json as the error.
     """
     try:
-        return subprocess.check_output(argv, env=env).decode()
+        return subprocess.check_output(argv, env=env, timeout=RUN_TIMEOUT).decode()
     except subprocess.CalledProcessError as e:
         raise RuntimeError(
             f"{os.path.basename(argv[0])} exited {e.returncode}"
+        ) from None
+    except subprocess.TimeoutExpired:
+        raise RuntimeError(
+            f"{os.path.basename(argv[0])} timed out after {RUN_TIMEOUT}s"
         ) from None
 
 
@@ -2721,6 +2729,7 @@ LIVE_TTL = {
     "onecli": 60,
 }
 _live_at = {}
+_live_locks = {key: threading.Lock() for key in LIVE_KEYS}
 
 FETCHERS = {
     "sure": fetch_sure,
@@ -2885,7 +2894,9 @@ def refresh(
             return last_fetched
 
 
-def make_handler(stats, cfg=None, run=None):
+def make_handler(stats, cfg=None, run=None, log=None):
+    log = log or (lambda m: print(m, file=sys.stderr))
+
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
             # One branch per service used to be spelled out here, which meant adding
@@ -2910,9 +2921,11 @@ def make_handler(stats, cfg=None, run=None):
                 return
             key = self.path.strip("/")
             if key in LIVE_KEYS and cfg:
-                if time.monotonic() - _live_at.get(key, -1e9) >= LIVE_TTL.get(key, 0):
-                    run_fetcher(cfg, run, stats, key)
-                    _live_at[key] = time.monotonic()
+                with _live_locks[key]:
+                    age = time.monotonic() - _live_at.get(key, -1e9)
+                    if age >= LIVE_TTL.get(key, 0):
+                        run_fetcher(cfg, run, stats, key, log=log)
+                        _live_at[key] = time.monotonic()
             data = stats.get(key) if key in stats else stats.snapshot()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
@@ -2925,7 +2938,7 @@ def make_handler(stats, cfg=None, run=None):
     return Handler
 
 
-def main(env=None, run=None, server_class=http.server.HTTPServer):
+def main(env=None, run=None, server_class=http.server.ThreadingHTTPServer):
     cfg = Config.from_env(env)
     run = run or shell_runner
     stats = Stats()

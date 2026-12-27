@@ -66,11 +66,13 @@ GH_RAW="$TMPDIR/daily_pending_digest_gh_raw.json"
 GH_ITEMS="$TMPDIR/daily_pending_digest_gh_items.json"
 GH_INCLUDED_IDS="$TMPDIR/daily_pending_digest_included_ids.txt"
 BW_RAW="$TMPDIR/daily_pending_digest_blogwatcher.out"
+BW_INCLUDED_IDS="$TMPDIR/daily_pending_digest_blogwatcher_ids.txt"
 MSG_TXT="$TMPDIR/daily_pending_digest_message.txt"
 MSG_RICH="$TMPDIR/daily_pending_digest_message.rich.html"
 RICH_JSON="$TMPDIR/daily_pending_digest_rich_message.json"
 MARK_LOG="$TMPDIR/daily_pending_digest_mark_read.log"
 : >"$GH_INCLUDED_IDS"
+: >"$BW_INCLUDED_IDS"
 : >"$MARK_LOG"
 
 html_escape() {
@@ -266,6 +268,9 @@ format_blogwatcher() {
       printf '• none\n'
       return 0
     fi
+    jq -r --argjson max "$MAX_BW" \
+      '(if type=="array" then . else (.articles // .items // []) end)[:$max][] | .id // empty' \
+      "$BW_RAW" >"$BW_INCLUDED_IDS"
     jq -r --argjson max "$MAX_BW" '
       (if type=="array" then . else (.articles // .items // []) end) as $items |
       $items[:$max][] |
@@ -276,11 +281,12 @@ format_blogwatcher() {
     fi
   else
     # Parse current blogwatcher human output into compact bullets.
-    awk -v max="$MAX_BW" '
+    awk -v max="$MAX_BW" -v ids="$BW_INCLUDED_IDS" '
       BEGIN { shown=0; total=0 }
       /^[[:space:]]*\[[0-9]+\]/ {
         if (title != "") emit()
         line=$0
+        id=$0; sub(/^[[:space:]]*\[/, "", id); sub(/\].*/, "", id)
         sub(/^[[:space:]]*\[[0-9]+\][[:space:]]+\[[^]]+\][[:space:]]+/, "", line)
         title=line; blog=""; url=""; published=""; next
       }
@@ -295,6 +301,7 @@ format_blogwatcher() {
           if (url != "") printf " — %s", url
           if (published != "") printf " — Published: %s", published
           printf "\n"
+          print id > ids
           shown++
         }
         title=""; blog=""; url=""; published=""
@@ -400,12 +407,16 @@ mark_read() {
     done <"$GH_INCLUDED_IDS"
   fi
 
-  if command -v blogwatcher >/dev/null 2>&1; then
-    if blogwatcher read-all --yes >/dev/null 2>&1; then
-      printf 'blogwatcher read-all: ok\n' >>"$MARK_LOG"
-    else
-      printf 'blogwatcher read-all --yes: failed\n' >>"$MARK_LOG"
-    fi
+  # Only what the message showed: the rest comes back tomorrow.
+  if [ -s "$BW_INCLUDED_IDS" ] && command -v blogwatcher >/dev/null 2>&1; then
+    while IFS= read -r id; do
+      [ -n "$id" ] || continue
+      if blogwatcher read "$id" >/dev/null 2>&1; then
+        printf 'blogwatcher read: %s\n' "$id" >>"$MARK_LOG"
+      else
+        printf 'blogwatcher read failed: %s\n' "$id" >>"$MARK_LOG"
+      fi
+    done <"$BW_INCLUDED_IDS"
   fi
 }
 
