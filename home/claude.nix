@@ -223,16 +223,8 @@ let
   # Built as a list rather than one backslash-continued heredoc so a host-gated
   # flag can be dropped without leaving a dangling continuation behind.
   claudeWrapperFlags =
-    # Make this Claude visible to herdr as an agent. herdr matches argv[0]'s
-    # basename against its detection manifest (id="claude"), but nix execs as
-    # `.claude-wrapped_`, so the pane never registers — agent_status stays
-    # "unknown" and it is absent from `herdr agent list`. (The integration hook
-    # only reports session identity; state comes from this process match.)
-    # HERDR_AGENT names the manifest directly and is the actual fix: cmux skips
-    # wrapper scripts it detects and execs deeper, resetting argv[0], but wrapper
-    # env still survives. --argv0 is hygiene only — it keeps `ps` readable.
+    # nix execs `.claude-wrapped_`; this keeps `ps` readable.
     [
-      "--set HERDR_AGENT claude"
       "--argv0 claude"
     ]
     ++ [ "--prefix PATH : /run/wrappers/bin" ]
@@ -409,48 +401,6 @@ in
           exec ${pkgs.bash}/bin/bash ${./scripts/claude-notify.sh} "$@"
         '';
         executable = true;
-      };
-
-      # herdr's agent-state hook: reports agent_session_id + agent_session_path on
-      # SessionStart, which is what lets `[session] resume_agents_on_restore` bring
-      # a pane back as its conversation instead of a bare shell. Registered in
-      # dotfiles/claude-settings.json.
-      #
-      # Vendored rather than installed by `herdr integration install claude`. That
-      # installer writes BOTH the script and a settings registration — and
-      # ~/.claude/settings.json is an out-of-store symlink to
-      # dotfiles/claude-settings.json, so "registering" means editing a tracked
-      # file in this repo. Running it at activation therefore dirtied the working
-      # tree on every switch and appended a duplicate SessionStart entry with a
-      # host-absolute path. The cost of vendoring is drift: the copy carries
-      # HERDR_INTEGRATION_VERSION, so check `herdr integration status
-      # --outdated-only` after a herdr bump and re-copy when it complains.
-      ".claude/hooks/herdr-agent-state.sh" = {
-        source = ./scripts/herdr-agent-state.sh;
-        executable = true;
-      };
-
-      # SessionStart hook: report `cc` as this pane's display agent, so herdr's
-      # agent panel shows the kind inline instead of on a row of its own.
-      ".claude/hooks/herdr-agent-code" = {
-        source = ./scripts/herdr-agent-code.sh;
-        executable = true;
-      };
-
-      # Spawned by the status line when the session name changes: /rename becomes
-      # the herdr workspace label, unless that label was set by hand.
-      ".claude/hooks/herdr-title-sync" = {
-        executable = true;
-        source = lib.getExe (
-          pkgs.writeShellApplication {
-            name = "herdr-title-sync";
-            runtimeInputs = [
-              pkgs.herdr-fork
-              pkgs.jq
-            ];
-            text = builtins.readFile ./scripts/herdr-title-sync.sh;
-          }
-        );
       };
 
       # PostToolUse hook on Bash: register each command with atuin under a
