@@ -221,6 +221,8 @@ in
     chown hass:hass /var/lib/hass/configuration.yaml /var/lib/hass/automations.yaml
   '';
 
+  system.activationScripts.hassVersionedDashboards.deps = [ "agenix" ]; # linky-prm
+
   # Versioned "Mine" dashboard: load the repo-tracked YAML dashboard in YAML
   # mode. The dashboard file is symlinked into the config dir at a stable path
   # so the store hash can change on rebuild without editing configuration.yaml,
@@ -234,7 +236,12 @@ in
     fi
 
     install -d -o hass -g hass /var/lib/hass/dashboards
-    ln -fns ${./dashboards/mine.yaml} /var/lib/hass/dashboards/mine.yaml
+    # Rendered, not symlinked: the Linky statistic id holds the meter number.
+    # A symlink left by an older generation is replaced by the rename.
+    install -m 0640 -o hass -g hass /dev/null /var/lib/hass/dashboards/.mine.yaml.tmp
+    ${pkgs.gnused}/bin/sed "s/@LINKY_PRM@/$(cat /run/agenix/linky-prm)/" ${./dashboards/mine.yaml} \
+      > /var/lib/hass/dashboards/.mine.yaml.tmp
+    mv -f /var/lib/hass/dashboards/.mine.yaml.tmp /var/lib/hass/dashboards/mine.yaml
 
     cfg=/var/lib/hass/configuration.yaml
     if [ -e "$cfg" ] && ! grep -q 'nic-os-managed: lovelace-dashboards' "$cfg"; then

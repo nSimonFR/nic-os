@@ -12,14 +12,29 @@ invitations as him.
 from __future__ import annotations
 
 import json
+import logging
 import re
 from pathlib import Path
 
-try:
-    TOOLS = frozenset(json.loads((Path(__file__).parent / "tools.json").read_text()))
-except Exception:  # fail loud in the log, never silently allow
-    TOOLS = frozenset()
+logger = logging.getLogger("hermes_plugins.send_guard")
 
+
+def load_tools(path):
+    """The guarded tools, or None when the list is missing, broken or empty."""
+    try:
+        tools = json.loads(path.read_text())
+        if tools and isinstance(tools, list) and all(isinstance(t, str) for t in tools):
+            return frozenset(tools)
+        problem = "not a non-empty list of names"
+    except (OSError, ValueError) as e:
+        problem = e
+    logger.error("tools.json: %s; every aperture-send call now asks", problem)
+    return None
+
+
+TOOLS = load_tools(Path(__file__).parent / "tools.json")
+
+SEND_SERVER = re.compile(r"aperture[-_]send(?![a-z])")
 OWN_CALENDAR = re.compile(r"nextcloud_nc_calendar_(create|update)_event$")
 
 
@@ -33,6 +48,10 @@ def _tool(name) -> str | None:
 
 
 def _verdict(name, args):
+    if TOOLS is None:
+        if SEND_SERVER.search(str(name or "")):
+            return f"{name}: send-guard has lost its tool list, so every call asks."
+        return None
     tool = _tool(name)
     if tool is None:
         return None

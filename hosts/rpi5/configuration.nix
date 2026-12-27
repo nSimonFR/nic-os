@@ -284,13 +284,6 @@ in
     fi
   '';
 
-  # Port 22 is open on the LAN (nixos-fw). Keys only; root uses sudo or the console.
-  services.openssh.settings = {
-    PermitRootLogin = "no";
-    PasswordAuthentication = false;
-    KbdInteractiveAuthentication = false;
-  };
-
   environment.systemPackages = with pkgs; [
     nicos-scripts # hand-run CLIs (immich-adopt, sure-derive-rules, …)
     vim

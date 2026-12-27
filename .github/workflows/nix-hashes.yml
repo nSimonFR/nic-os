@@ -79,7 +79,7 @@ jobs:
             echo "files=$files" >>"$GITHUB_OUTPUT"
           fi
 
-      - uses: DeterminateSystems/nix-installer-action@v23
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
         if: steps.changed.outputs.mode != 'skip'
 
       - name: Verify the pinned hashes

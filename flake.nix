@@ -516,6 +516,15 @@
                 pytest -q -p no:cacheprovider
                 touch $out
               '';
+          # The Hermes approval hook for the tools that act as Nico.
+          send-guard-plugin =
+            pkgs.runCommand "send-guard-plugin-tests"
+              { nativeBuildInputs = [ (pkgs.python3.withPackages (ps: [ ps.pytest ])) ]; }
+              ''
+                cp ${./hosts/rpi5/agents/hermes/plugins/send-guard}/{__init__,test_send_guard}.py .
+                pytest -q -p no:cacheprovider
+                touch $out
+              '';
           # Hermes cron workspaces that ship a unittest suite.
           hermes-workspaces =
             pkgs.runCommand "hermes-workspace-tests" { nativeBuildInputs = [ pkgs.python3 ]; }

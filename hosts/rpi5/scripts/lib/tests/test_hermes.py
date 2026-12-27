@@ -65,7 +65,7 @@ ALLDAY = (
 ZONED_INSTANCE = (
     "BEGIN:VEVENT\r\nUID:menage\r\nSUMMARY:Ménage\r\n"
     "DTSTART:20260826T140000Z\r\nDTEND:20260826T160000Z\r\n"
-    "LOCATION:82 Rue Alexandre Dumas\r\nEND:VEVENT\r\n"
+    "LOCATION:1 Rue Exemple\r\nEND:VEVENT\r\n"
 )
 FLOATING_INSTANCE = (
     "BEGIN:VEVENT\r\nUID:festnoz\r\nSUMMARY:Fest-Noz\r\n"
@@ -161,7 +161,7 @@ def test_build_digest_groups_by_day_in_french():
     out = cal.build_digest(events, date(2026, 8, 21), 14)
     assert "📅 Agenda personnel · 14 prochains jours" in out
     assert "mercredi 26 août" in out and "• 16:00–18:00 · Ménage" in out
-    assert "📍 82 Rue Alexandre Dumas" in out
+    assert "📍 1 Rue Exemple" in out
     assert "jeudi 27 août" in out and "• toute la journée · Rock en Seine 2026" in out
 
 
