@@ -129,19 +129,30 @@ def advertise_extended(sock, addr, adv, units, handle):
     return f"extended set {handle}"
 
 
-def advertise(sock, key, interval_ms):
+def advertising_sets(sock):
+    """Number of extended advertising sets, 0 when only legacy commands exist.
+
+    Ask once per start: on the rpi5 (no extended advertising) the kernel logs
+    "unexpected cc 0x203b" at error level for every such question.
+    """
+    status, ret = command(sock, OCF_READ_NUM_ADV_SETS)
+    if status == 0 and ret and ret[0]:
+        return ret[0]
+    if status == UNKNOWN_COMMAND:
+        return 0
+    raise RuntimeError(f"read advertising sets: HCI status {status:#04x}")
+
+
+def advertise(sock, key, interval_ms, sets):
     addr = bytearray(key[:6])
     addr[0] |= 0b11000000
     units = int(interval_ms / 0.625)  # LE advertising interval unit
     adv = payload(key)
-    status, ret = command(sock, OCF_READ_NUM_ADV_SETS)
-    if status == 0 and ret and ret[0]:
+    if sets:
         # The kernel numbers its sets from 1 up; the last one is the least likely to clash.
-        mode = advertise_extended(sock, bytes(addr[::-1]), adv, units, ret[0] - 1)
-    elif status == UNKNOWN_COMMAND:
-        mode = advertise_legacy(sock, bytes(addr[::-1]), adv, units)
+        mode = advertise_extended(sock, bytes(addr[::-1]), adv, units, sets - 1)
     else:
-        raise RuntimeError(f"read advertising sets: HCI status {status:#04x}")
+        mode = advertise_legacy(sock, bytes(addr[::-1]), adv, units)
     return f"{addr.hex(':')} ({mode})"
 
 
@@ -175,9 +186,13 @@ def main():
     )
     sock.bind((args.hci,))
     sock.settimeout(2)
+    sets = None
     while True:
         try:
-            print("advertising as", advertise(sock, key, args.interval_ms), flush=True)
+            if sets is None:
+                sets = advertising_sets(sock)
+            mode = advertise(sock, key, args.interval_ms, sets)
+            print("advertising as", mode, flush=True)
         except RuntimeError as e:
             print("error:", e, file=sys.stderr, flush=True)
             if args.refresh == 0:
