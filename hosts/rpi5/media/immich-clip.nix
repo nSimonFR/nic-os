@@ -71,6 +71,10 @@ in
 
     inherit stateDir;
 
+    # Each requeue wakes immich-server. At the default 1h, 12 assets that never
+    # embed did it 25 times in 26 h.
+    requeueEvery = "6h";
+
     # Ceiling on what a workflow step may ask to wait for. Immich's workflow queue
     # runs 5 jobs and the extism plugin pool holds 5 — an unbounded wait typed
     # into a config box could pin all of them during an import.

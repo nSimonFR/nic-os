@@ -36,6 +36,11 @@ from pathlib import Path
 CONFIG = Path.home() / ".config/findmy"
 # Master secrets of paired Apple accessories (FindMyAccessory JSON), one per file.
 ACCESSORIES = CONFIG / "accessories"
+# {accessory name: time of its last full search that found nothing} (cmd_push).
+SILENT = CONFIG / "silent.json"
+FULL_SEARCH_S = 86400
+# Keys in one Apple request, so the newest ~3 days of an accessory's keys.
+BATCH = 290
 # Apple session tokens, the emulated Mac's identity and the password: 0600 only.
 ACCOUNT = CONFIG / "account.json"
 ADID = Path(os.environ.get("MACOS_ADI_BINARY", CONFIG / "adid-26.7.1.x86_64"))
@@ -117,6 +122,35 @@ def load_accessories(only: str | None = None) -> dict[str, object]:
             continue
         out[name] = FindMyAccessory.from_json(blob["accessory"])
     return out
+
+
+def save_alignments(accessories: dict[str, object]) -> None:
+    """Store the key index each accessory was last seen at.
+
+    Without it every search restarts from the index of the original export.
+    """
+    aligned = {a.identifier: a.to_json() for a in accessories.values()}
+    for path in ACCESSORIES.glob("*.json"):
+        blob = json.loads(path.read_text())
+        old = blob["accessory"]
+        new = aligned.get(old.get("identifier"))
+        if not new or new["alignment_index"] == old.get("alignment_index"):
+            continue
+        for k in ("alignment_date", "alignment_index"):
+            old[k] = new[k]
+        # Atomic: the file holds the accessory's only copy of its master key here.
+        tmp = path.with_suffix(".tmp")
+        write_private(tmp, json.dumps(blob, indent=1))
+        os.replace(tmp, path)
+
+
+def newest_batch_only(accessory) -> None:
+    """Limit the next search to the newest BATCH keys: one request."""
+    full = accessory.get_min_index
+    now = datetime.now().astimezone()
+    accessory.get_min_index = lambda dt: max(
+        full(dt), accessory.get_max_index(now) - BATCH + 1
+    )
 
 
 def save(account) -> None:
@@ -249,6 +283,7 @@ def cmd_where(args) -> int:
     acc = account()
     try:
         history = acc.fetch_location_history([src for _, src in sources])
+        save_alignments(accessories)
     finally:
         save(acc)
     reports: dict[str, list] = {name: [] for name, _ in sources}
@@ -350,11 +385,28 @@ def cmd_push(args) -> int:
         check_adid()
         sources = [(n, k) for n, keys in devices.items() for k in keys]
         sources += list(accessories.items())
+        # An accessory nobody has seen for a week is searched in full (thousands of
+        # keys) once a day; in between, only where it would show up if it came back.
+        try:
+            silent = json.loads(SILENT.read_text())
+        except (OSError, ValueError):
+            silent = {}
+        now = time.time()
+        quick = {n for n in accessories if now - silent.get(n, 0) < FULL_SEARCH_S}
+        for n in quick:
+            newest_batch_only(accessories[n])
         acc = account(interactive=False)
         try:
             history = acc.fetch_location_history([src for _, src in sources])
+            save_alignments(accessories)
         finally:
             save(acc)
+        for n, src in accessories.items():
+            if history.get(src):
+                silent.pop(n, None)
+            elif n not in quick:
+                silent[n] = now
+        write_private(SILENT, json.dumps(silent))
         for name, src in sources:
             for r in history.get(src, []):
                 ts = int(r.timestamp.timestamp())
