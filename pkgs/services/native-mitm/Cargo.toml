@@ -17,7 +17,7 @@ rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "
 regex-lite = "0.1"
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["raw_value", "preserve_order"] }
+serde_json = { version = "1", features = ["preserve_order"] }
 socket2 = { version = "0.6", features = ["all"] }
 time = { version = "0.3", default-features = false, features = ["std"] }
 tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "sync", "time"] }

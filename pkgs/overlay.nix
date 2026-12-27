@@ -54,8 +54,7 @@ inputs: final: _prev: {
     inherit (inputs) hermes-agent;
   };
 
-  # native-mitm: TLS-intercepting proxy. Consumers: home/claude-aperture-shim.nix
-  # (every client) and hosts/rpi5/network/tailnet-mitm.nix.
+  # native-mitm: TLS-intercepting proxy. Consumer: hosts/rpi5/network/tailnet-mitm.nix.
   native-mitm = final.callPackage ./services/native-mitm { };
 
   # nicos-scripts — this repo's own Python: one package holding the shared

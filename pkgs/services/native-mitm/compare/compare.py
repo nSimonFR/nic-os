@@ -21,8 +21,6 @@ import time
 import zlib
 from pathlib import Path
 
-A = "4088e70f-11d7-44e8-9253-15d89fa975dc"
-B = "02dfeb2e-6872-4979-b08d-92db2f770899"
 SECRET = "synthetic-s3cr3t"
 RECORDS = {}
 LOCK = threading.Lock()
@@ -546,26 +544,8 @@ class H2:
         return list(out.values())
 
 
-def messages(sid, parent=None):
-    text = (
-        "This session is being continued from a previous conversation that ran out of context. "
-        f"… read the full transcript at: /x/{parent}.jsonl"
-        if parent
-        else "hé"
-    )
-    user = json.dumps({"device_id": "d", "session_id": sid})
-    return json.dumps(
-        {
-            "messages": [{"role": "user", "content": [{"type": "text", "text": text}]}],
-            "metadata": {"user_id": user},
-        },
-        ensure_ascii=False,
-        separators=(",", ":"),
-    ).encode()
-
-
 def run(which, repo, native):
-    from lab import HOSTS, SHIM_PORT, TPROXY_PORT, Lab
+    from lab import HOSTS, EXPLICIT_PORT, TPROXY_PORT, Lab
 
     out = {}
     with tempfile.TemporaryDirectory() as tmp:
@@ -580,19 +560,19 @@ def run(which, repo, native):
         lab.start_proxies(which, repo, native)
 
         def tunnel(target):
-            s = lab.connect("127.0.0.1", SHIM_PORT)
+            s = lab.connect("127.0.0.1", EXPLICIT_PORT)
             s.sendall(f"CONNECT {target} HTTP/1.1\r\nHost: {target}\r\n\r\n".encode())
             head = b""
             while not head.endswith(b"\r\n\r\n"):  # what follows belongs to the peer
                 head += s.recv(1) or b"\r\n\r\n"
             return s, head.decode().split("\r\n")[0]
 
-        def shim(
+        def explicit(
             host="api.anthropic.com", alpn=("h2", "http/1.1"), ca=None, target=None
         ):
             s, first = tunnel(target or f"{host}:443")
             assert first.split()[1] == "200", first
-            t = lab.client_tls(s, ca or lab.cas["shim"], host, list(alpn))
+            t = lab.client_tls(s, ca or lab.cas["explicit"], host, list(alpn))
             return (H2 if t.selected_alpn_protocol() == "h2" else H1)(t)
 
         def tail(host, alpn=("h2", "http/1.1"), ca=None, sni=True):
@@ -623,7 +603,7 @@ def run(which, repo, native):
         api, lyd, orr = "api.anthropic.com", "lc.lydia-app.com", "openrouter.ai"
         auth = [("Authorization", f"Bearer {SECRET}"), ("x-api-key", SECRET)]
         up = os.urandom(0) + bytes(range(256)) * 16384
-        for where, conn, host in (("shim", shim, api), ("tailnet", tail, lyd)):
+        for where, conn, host in (("explicit", explicit, api), ("tailnet", tail, lyd)):
             for p in (
                 "headers",
                 "gzip",
@@ -703,42 +683,6 @@ def run(which, repo, native):
 
             cases[f"{where}-concurrent"] = many
 
-        # Aperture
-        js = [
-            ("Content-Type", "application/json"),
-            ("X-Claude-Code-Session-Id", B),
-            *auth,
-        ]
-        for path in (
-            "/v1/messages?beta=true",
-            "/v1/messages/count_tokens",
-            "/v1/complete",
-        ):
-            simple(f"inference {path}", shim, api, "POST", path, js, messages(A))
-        simple("compacted", shim, api, "POST", "/v1/messages", js, messages(B, A))
-        simple("bad json", shim, api, "POST", "/v1/messages", js, b"{oops")
-        simple(
-            "compacted gzip",
-            shim,
-            api,
-            "POST",
-            "/v1/messages",
-            [*js, ("Content-Encoding", "gzip")],
-            gzip.compress(messages(B, A), mtime=0),
-        )
-        from compression import zstd
-
-        simple(
-            "compacted zstd",
-            shim,
-            api,
-            "POST",
-            "/v1/messages",
-            [*js, ("Content-Encoding", "zstd")],
-            zstd.compress(messages(B, A)),
-        )
-        simple("control plane", shim, api, "GET", "/api/claude_code/settings", auth)
-
         # OpenRouter
         for p in ("/api/v1/chat/completions", "/api/v1/models?x=1"):
             simple(
@@ -802,7 +746,7 @@ def run(which, repo, native):
             }
 
         cases["arkose ws"] = lambda: ws(False, tail, "plus.arkose.com", "arkose ws")
-        cases["shim ws"] = lambda: ws(True, shim, api, "shim ws")
+        cases["explicit ws"] = lambda: ws(True, explicit, api, "explicit ws")
 
         # Tunnels and failures
         def cert(sock, ca, host):
@@ -810,7 +754,7 @@ def run(which, repo, native):
             return dict(x[0] for x in t.getpeercert()["issuer"])["commonName"]
 
         origin_ca = f"{tmp}/origin-ca.pem"
-        cases["tunnel shim cert"] = lambda: cert(
+        cases["tunnel explicit cert"] = lambda: cert(
             tunnel("other.test:443")[0], origin_ca, "other.test"
         )
         cases["tunnel tailnet cert"] = lambda: cert(
@@ -844,7 +788,7 @@ def run(which, repo, native):
                 "GET", lyd, "/", [("X-Case", "no sni")]
             )
         )["headers"]
-        cases["sni not address"] = lambda: shim(target=f"{HOSTS[api]}:443").request(
+        cases["sni not address"] = lambda: explicit(target=f"{HOSTS[api]}:443").request(
             "GET", api, "/", [("X-Case", "sni not address")]
         )["body"]
 
@@ -856,7 +800,7 @@ def run(which, repo, native):
                 r = type(e).__name__
             return {"result": r, "under_3s": time.time() - t0 < 3}
 
-        cases["pinned shim"] = lambda: attempt(lambda: shim(ca=origin_ca))
+        cases["pinned explicit"] = lambda: attempt(lambda: explicit(ca=origin_ca))
         cases["pinned tailnet"] = lambda: attempt(lambda: tail(lyd, ca=origin_ca))
         cases["connect refused"] = lambda: attempt(
             lambda: tunnel("dead.lydia-app.com:443")[1].split()[1]
@@ -873,7 +817,7 @@ def run(which, repo, native):
             cases[f"upstream {h}"] = status(f"{h}.lydia-app.com")
 
         def early():
-            c = shim(alpn=("http/1.1",))
+            c = explicit(alpn=("http/1.1",))
             return attempt(
                 lambda: c.request("GET", api, "/early-close")["first"].split()[1]
             )
@@ -881,7 +825,7 @@ def run(which, repo, native):
         cases["upstream closes"] = early
 
         def plain():
-            c = H1(lab.connect("127.0.0.1", SHIM_PORT))
+            c = H1(lab.connect("127.0.0.1", EXPLICIT_PORT))
             return c.request(
                 "GET",
                 "other.test",
@@ -899,9 +843,6 @@ def run(which, repo, native):
 
         cases["direct to transparent port"] = direct
 
-        # Order matters for these two: a later request, without the summary.
-        first = {k: cases.pop(k) for k in ("compacted/h1", "compacted/h2")}
-
         def go(item):
             name, f = item
             try:
@@ -909,30 +850,11 @@ def run(which, repo, native):
             except Exception as e:
                 return name, {"exception": repr(e)}
 
-        for item in first.items():
-            out.update([go(item)])
         with cf.ThreadPoolExecutor(12) as ex:
             out |= dict(ex.map(go, cases.items()))
-        out |= dict(
-            [
-                go(
-                    (
-                        "later",
-                        lambda: shim(alpn=("http/1.1",)).request(
-                            "POST",
-                            api,
-                            "/v1/messages",
-                            [("X-Case", "later"), *js],
-                            messages(B),
-                        ),
-                    )
-                )
-            ]
-        )
         time.sleep(1)
         files = {}
         for f in (
-            Path(tmp) / "shim/session-links.json",
             Path("/var/lib/sumeria-mitm/tokens.json"),
             Path("/var/lib/arkose-sync/token.json"),
         ):
@@ -942,7 +864,9 @@ def run(which, repo, native):
                 else None
             )
             files[f.name] = [t, oct(f.stat().st_mode) if f.exists() else None]
-        logs = {n: (Path(tmp) / f"{n}.log").read_text() for n in ("shim", "tailnet")}
+        logs = {
+            n: (Path(tmp) / f"{n}.log").read_text() for n in ("explicit", "tailnet")
+        }
         lab.stop()
     leaks = {n: SECRET in t for n, t in logs.items()}
     json.dump(

@@ -18,7 +18,6 @@ from pathlib import Path
 
 MB = 1 << 20
 API, TAIL = "api.anthropic.com", "lc.lydia-app.com"
-APERTURE = "ai.gate-mintaka.ts.net"
 
 
 def nginx(tmp, hosts):
@@ -76,13 +75,13 @@ def sse_origin(ip, pem):
 
 
 def run(which, repo, native):
-    from lab import HOSTS, SHIM_PORT, Lab
+    from lab import HOSTS, EXPLICIT_PORT, Lab
 
     out = {}
     with tempfile.TemporaryDirectory() as t:
         tmp = Path(t)
         lab = Lab(tmp)
-        lab.procs.append(nginx(tmp, {h: HOSTS[h] for h in (API, TAIL, APERTURE)}))
+        lab.procs.append(nginx(tmp, {h: HOSTS[h] for h in (API, TAIL)}))
         sse = "openrouter.ai"
         sse_origin(HOSTS[sse], tmp / f"{sse}.pem")
         if which == "direct":
@@ -92,17 +91,10 @@ def run(which, repo, native):
             time.sleep(1)
             out["idle"] = {n: lab.memory(n)["VmRSS"] for n in lab.pids}
         body = tmp / "body.json"
-        user = json.dumps({"session_id": "4088e70f-11d7-44e8-9253-15d89fa975dc"})
-        text = "lorem ipsum " * 25000
-        body.write_text(
-            json.dumps(
-                {
-                    "messages": [{"role": "user", "content": text}],
-                    "metadata": {"user_id": user},
-                }
-            )
+        body.write_text(json.dumps({"text": "lorem ipsum " * 25000}))
+        explicit = (
+            [] if which == "direct" else ["-x", f"http://127.0.0.1:{EXPLICIT_PORT}"]
         )
-        shim = [] if which == "direct" else ["-x", f"http://127.0.0.1:{SHIM_PORT}"]
         # Direct tailnet traffic skips the REDIRECT by staying in the main namespace.
         ns = [] if which == "direct" else ["nsenter", "--net=/run/netns/client"]
 
@@ -125,10 +117,10 @@ def run(which, repo, native):
         out["keep-alive GET"] = oha("-n", "2000", "-c", "1")
         out["new connection GET"] = oha("-n", "300", "-c", "1", "--disable-keepalive")
         post = ("-m", "POST", "-D", str(body), "-T", "application/json")
-        out["300 kB inference POST"] = oha(
-            *("-n", "300", "-c", "1", *post, *shim),
+        out["300 kB POST"] = oha(
+            *("-n", "300", "-c", "1", *post, *explicit),
             via=[],
-            url=f"https://{APERTURE if which == 'direct' else API}/v1/messages",
+            url=f"https://{API}/v1/messages",
         )
 
         c = lab.client_tls(
@@ -159,9 +151,9 @@ def run(which, repo, native):
             "-c",
             "32",
             *post,
-            *shim,
+            *explicit,
             via=[],
-            url=f"https://{APERTURE if which == 'direct' else API}/v1/messages",
+            url=f"https://{API}/v1/messages",
         )
         out["32 MB downloads"] = oha("-n", "24", "-c", "4", url=f"https://{TAIL}/big")
         if which != "direct":
@@ -189,7 +181,7 @@ def main():
     d, m, x = (res[n] for n in names)
     print(f"\n{'':44}{'direct':>10}{'mitmproxy':>12}{'native':>10}")
     for k in ("idle", "after load", "peak"):
-        for n, what in (("tailnet", "tailnet-mitm"), ("shim", "claude shim")):
+        for n, what in (("tailnet", "tailnet-mitm"), ("explicit", "explicit")):
             row = f"{m[k][n] / 1024:>12.1f}{x[k][n] / 1024:>10.1f}"
             print(f"{f'RSS MiB, {k}, {what}':44}{'':>10}{row}")
     for k, v in d.items():

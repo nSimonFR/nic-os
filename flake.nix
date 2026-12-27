@@ -475,15 +475,6 @@
                 pytest -q -p no:cacheprovider
                 touch $out
               '';
-          # The Claude Code → Aperture shim's session linking (home/claude-aperture-shim/).
-          claude-aperture-shim =
-            pkgs.runCommand "claude-aperture-shim-tests"
-              { nativeBuildInputs = [ (pkgs.python3.withPackages (ps: [ ps.pytest ])) ]; }
-              ''
-                cp ${./home/claude-aperture-shim}/session_link.py ${./home/claude-aperture-shim}/test_session_link.py .
-                pytest -q -p no:cacheprovider
-                touch $out
-              '';
           # The shared T3 policy (shared/t3-policy.nix), as each host renders it: T3
           # refuses to start on an invalid one.
           t3-policy =

@@ -3,13 +3,12 @@ use crate::{
     ca::{Alpn, Ca},
     config::{Config, Target},
     log, net, openrouter,
-    session_link::SessionLinks,
     sumeria::TokenExtractor,
     tls::{Connector, First, Origin, Ready, Task, Upstreams, first_message, tunnel},
     ws::Tap,
 };
 use bytes::{Bytes, BytesMut};
-use http_body_util::{BodyExt, Either, Full};
+use http_body_util::{Either, Full};
 use hyper::{
     Method, Request, Response, StatusCode, Uri, Version,
     body::{Body, Frame, Incoming, SizeHint},
@@ -41,23 +40,12 @@ use tokio_rustls::StartHandshake;
 /// mitmproxy's tcp_timeout, applied to connections with no request in flight.
 const IDLE: Duration = Duration::from_secs(600);
 const HANDSHAKE: Duration = Duration::from_secs(60);
-/// Anthropic caps a request at 32 MB; past this a body is streamed unlinked.
-const MAX_LINKED: usize = 64 * 1024 * 1024;
-
-const ANTHROPIC: &str = "api.anthropic.com";
-/// Aperture serves inference only and 404s the control plane on the same host, which
-/// breaks sessions silently: hence an allowlist. A path missing here bypasses it.
-const INFERENCE: [&str; 2] = ["/v1/messages", "/v1/complete"];
-
-type BoxError = Box<dyn std::error::Error + Send + Sync>;
-type ReqBody = Either<Incoming, Either<Full<Bytes>, Prefixed>>;
-type HttpClient = Client<Connector, ReqBody>;
+type HttpClient = Client<Connector, Incoming>;
 
 pub struct App {
     cfg: Config,
     ca: Ca,
     up: Arc<Upstreams>,
-    links: Option<Mutex<SessionLinks>>,
     sumeria: Option<TokenExtractor>,
     arkose: Option<TokenStore>,
 }
@@ -69,10 +57,6 @@ impl App {
         Ok(App {
             ca,
             up: Arc::new(Upstreams::new(&cfg.trusted_ca)?),
-            links: cfg
-                .aperture
-                .is_some()
-                .then(|| Mutex::new(SessionLinks::load(cfg.confdir.join("session-links.json")))),
             sumeria: cfg
                 .sumeria_tokens
                 .clone()
@@ -92,7 +76,6 @@ struct Session {
     scheme: &'static str,
     origin: Arc<Origin>,
     main: HttpClient,
-    aperture: OnceLock<HttpClient>,
     gate: OnceLock<HttpClient>,
     requests: AtomicU64,
 }
@@ -110,13 +93,8 @@ fn client(origin: Arc<Origin>) -> HttpClient {
 }
 
 impl Session {
-    fn to(&self, slot: &'static str, t: &Target) -> &HttpClient {
-        let cell = if slot == "gate" {
-            &self.gate
-        } else {
-            &self.aperture
-        };
-        cell.get_or_init(|| {
+    fn to_gate(&self, t: &Target) -> &HttpClient {
+        self.gate.get_or_init(|| {
             client(Arc::new(Origin {
                 up: self.app.up.clone(),
                 tls: t.tls,
@@ -233,8 +211,7 @@ async fn explicit(app: Arc<App>, mut sock: TcpStream) -> Result<(), String> {
     let gone = |e: io::Error| format!("{host}:{port}: {e}");
 
     if app.cfg.allows(&host, port) {
-        // Nothing to dial yet when the ALPN is known: an inference-only connection
-        // goes to Aperture and never needs the origin.
+        // Nothing to dial yet when the ALPN is known: the requests may not need the origin.
         let known = [true, false]
             .iter()
             .any(|h2| app.up.known_alpn(&host, *h2).is_some());
@@ -404,7 +381,6 @@ async fn http<I>(
         scheme,
         main: client(origin.clone()),
         origin,
-        aperture: OnceLock::new(),
         gate: OnceLock::new(),
         requests: AtomicU64::new(0),
     });
@@ -473,7 +449,6 @@ fn host_of(req: &Request<Incoming>, fallback: &str) -> String {
 
 enum Route {
     Origin,
-    Aperture(Target),
     Gate(Target),
 }
 
@@ -513,15 +488,6 @@ async fn handle(
             .insert(header::HOST, host.expect("valid host"));
         log!("[openrouter-mitm] {} {path} -> gate", req.method());
         route = Route::Gate(t.clone());
-    } else if let Some(t) = &app.cfg.aperture
-        && host == ANTHROPIC
-        && INFERENCE.iter().any(|p| path_q.starts_with(p))
-    {
-        let host = HeaderValue::from_str(&t.host);
-        req.headers_mut()
-            .insert(header::HOST, host.expect("valid host"));
-        log!("[shim] {} {path} -> aperture", req.method());
-        route = Route::Aperture(t.clone());
     }
     if let Some(sumeria) = &app.sumeria {
         sumeria.request(&host, &path, req.headers());
@@ -543,12 +509,7 @@ async fn handle(
             };
             (&s.main, s.scheme, a, s.origin.is_h1.load(Ordering::Relaxed))
         }
-        Route::Aperture(t) | Route::Gate(t) => {
-            let slot = if matches!(route, Route::Gate(_)) {
-                "gate"
-            } else {
-                "aperture"
-            };
+        Route::Gate(t) => {
             let scheme = if t.tls { "https" } else { "http" };
             let default = if t.tls { 443 } else { 80 };
             let a = if t.port == default {
@@ -556,7 +517,7 @@ async fn handle(
             } else {
                 net::authority(&t.host, t.port)
             };
-            (s.to(slot, t), scheme, a, !t.tls)
+            (s.to_gate(t), scheme, a, !t.tls)
         }
     };
     let uri = Uri::builder()
@@ -573,18 +534,6 @@ async fn handle(
     if h2_client && h1 {
         join_cookies(req.headers_mut());
     }
-
-    let (parts, body) = req.into_parts();
-    let link = matches!(route, Route::Aperture(_)) && path.starts_with("/v1/messages");
-    let req = if link && !body.is_end_stream() {
-        match linked(app, parts, body).await {
-            Ok(r) => r,
-            // The client went away while sending.
-            Err(e) => return error(StatusCode::BAD_REQUEST, &e.to_string()),
-        }
-    } else {
-        Request::from_parts(parts, Either::Left(body))
-    };
 
     let mut resp = match client.request(req).await {
         Ok(r) => r,
@@ -648,88 +597,6 @@ fn chain(e: &dyn std::error::Error) -> String {
         e = s.source();
     }
     out
-}
-
-/// Read a /v1/messages body and point it at its root session. Whatever goes wrong
-/// with the linking, the request goes out as the client sent it.
-async fn linked(
-    app: &App,
-    mut parts: hyper::http::request::Parts,
-    mut body: Incoming,
-) -> Result<Request<ReqBody>, hyper::Error> {
-    let size = body.size_hint().lower().min(MAX_LINKED as u64) as usize;
-    let mut buf = BytesMut::with_capacity(size);
-    while let Some(f) = body.frame().await {
-        if let Ok(d) = f?.into_data() {
-            buf.extend_from_slice(&d);
-        }
-        if buf.len() > MAX_LINKED {
-            log!("[shim] body over {MAX_LINKED} bytes, session link skipped");
-            let rest = Prefixed {
-                first: Some(buf.freeze()),
-                rest: body,
-            };
-            return Ok(Request::from_parts(
-                parts,
-                Either::Right(Either::Right(rest)),
-            ));
-        }
-    }
-    let raw = buf.freeze();
-    let done = |parts, b| {
-        Ok(Request::from_parts(
-            parts,
-            Either::Right(Either::Left(Full::new(b))),
-        ))
-    };
-    let coding = parts
-        .headers
-        .get(header::CONTENT_ENCODING)
-        .map(|v| v.as_bytes().to_ascii_lowercase());
-    let plain = match coding.as_deref() {
-        None | Some(b"identity") => Some(raw.clone()),
-        Some(b"gzip") => gunzip(&raw),
-        _ => None,
-    };
-    let Some(plain) = plain else {
-        log!("[shim] undecodable body, session link skipped");
-        return done(parts, raw);
-    };
-    let links = app.links.as_ref();
-    let link = || {
-        links?
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .link(&plain)
-    };
-    let Ok(linked) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(link)) else {
-        log!("[shim] session link failed, request sent unlinked");
-        return done(parts, raw);
-    };
-    let Some((new, root)) = linked else {
-        return done(parts, raw);
-    };
-    let Ok(root) = HeaderValue::from_str(&root) else {
-        log!("[shim] unusable root session id, session link skipped");
-        return done(parts, raw);
-    };
-    let h = &mut parts.headers;
-    h.remove(header::CONTENT_ENCODING);
-    h.remove(header::TRANSFER_ENCODING);
-    h.insert(header::CONTENT_LENGTH, new.len().into());
-    h.insert("x-claude-code-session-id", root);
-    done(parts, new.into())
-}
-
-fn gunzip(b: &[u8]) -> Option<Bytes> {
-    use std::io::Read;
-    let mut out = Vec::new();
-    let max = MAX_LINKED as u64 + 1;
-    flate2::read::MultiGzDecoder::new(b)
-        .take(max)
-        .read_to_end(&mut out)
-        .ok()?;
-    (out.len() <= MAX_LINKED).then(|| out.into())
 }
 
 /// Relay an upgraded connection. `capture`: the negotiated WebSocket extensions, when
@@ -810,25 +677,5 @@ impl<B: Body + Unpin> Body for Tracked<B> {
     }
     fn size_hint(&self) -> SizeHint {
         self.body.size_hint()
-    }
-}
-
-/// Bytes already read, then the rest of the stream.
-struct Prefixed {
-    first: Option<Bytes>,
-    rest: Incoming,
-}
-
-impl Body for Prefixed {
-    type Data = Bytes;
-    type Error = BoxError;
-    fn poll_frame(
-        mut self: Pin<&mut Self>,
-        cx: &mut Context<'_>,
-    ) -> Poll<Option<Result<Frame<Bytes>, BoxError>>> {
-        if let Some(b) = self.first.take() {
-            return Poll::Ready(Some(Ok(Frame::data(b))));
-        }
-        Pin::new(&mut self.rest).poll_frame(cx).map_err(Into::into)
     }
 }
