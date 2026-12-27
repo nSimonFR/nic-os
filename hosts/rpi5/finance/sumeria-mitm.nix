@@ -14,9 +14,10 @@ let
   apiDomain = "lydia-app.com";
   # Account statements (PDFs) come from api.sumeria.eu (seen 2026-12-16).
   docsHost = "api.sumeria.eu";
-  # Regex for mitmproxy --allow-hosts, which matches against "host:port".
+  # Regex for --allow-hosts, which matches against "host:port".
   apiDomainRe = "lydia-app\\.com|sumeria\\.eu";
 
+  # The mitmproxy backend's addon; native-mitm's src/sumeria.rs does the same.
   # Intercepts requests to lydia-app.com and extracts the three static session
   # headers (auth_token / public_token / access-token) that Sumeria uses instead of OAuth.
   # Tokens are written atomically so the consumer picks them up without a restart.
@@ -96,6 +97,10 @@ in
       ];
       allowHosts = apiDomainRe;
       addon = "${tokenExtractor}";
+      nativeArgs = [
+        "--sumeria-tokens"
+        cfg.tokenFile
+      ];
       environment.SUMERIA_TOKEN_FILE = cfg.tokenFile;
       # lc.lydia-app.com has AAAA records since ~2026-10; without this, v6 clients bypass rpi5.
       ipv6 = true;

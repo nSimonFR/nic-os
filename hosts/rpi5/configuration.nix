@@ -253,6 +253,10 @@ in
     hosts = [ "openrouter.ai" ];
     allowHosts = "^openrouter\\.ai:";
     addon = "${./scripts/lib/nicos_scripts/mitm/openrouter.py}";
+    nativeArgs = [
+      "--openrouter-gate"
+      "127.0.0.1:4001"
+    ];
     ipv6 = true;
   };
 

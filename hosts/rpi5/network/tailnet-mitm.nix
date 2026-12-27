@@ -1,13 +1,14 @@
-# tailnet-mitm.nix — one transparent mitmproxy for tailnet devices, many targets.
+# tailnet-mitm.nix — one transparent TLS interceptor for tailnet devices, many targets.
 #
 # Each target's hostnames are advertised as subnet routes, so the listed clients'
-# traffic to them flows through rpi5; their :443 is REDIRECTed to mitmproxy, which
-# decrypts only the targets' hosts and runs each target's addon. Clients must trust
-# the CA in ${stateDir}/mitmproxy and accept subnet routes.
+# traffic to them flows through rpi5; their :443 is REDIRECTed to native-mitm
+# (pkgs/services/native-mitm), which decrypts only the targets' hosts. Clients must
+# trust the CA in ${stateDir}/mitmproxy and accept subnet routes.
 {
   config,
   lib,
   pkgs,
+  utils,
   ...
 }:
 let
@@ -89,6 +90,14 @@ let
 in
 {
   options.services.tailnet-mitm = {
+    backend = lib.mkOption {
+      type = lib.types.enum [
+        "native"
+        "mitmproxy"
+      ];
+      default = "native";
+      description = "Same CA, state files and behaviour; \"mitmproxy\" is the way back to mitmdump";
+    };
     port = lib.mkOption {
       type = lib.types.port;
       default = 8889;
@@ -114,11 +123,15 @@ in
             };
             allowHosts = lib.mkOption {
               type = lib.types.str;
-              description = "mitmproxy --allow-hosts regex (matched against host:port)";
+              description = "Regex of the hosts to decrypt (matched against host:port)";
             };
             addon = lib.mkOption {
               type = lib.types.str;
-              description = "Addon script path (mitmdump -s)";
+              description = "Addon script path (mitmdump -s), for the mitmproxy backend";
+            };
+            nativeArgs = lib.mkOption {
+              type = lib.types.listOf lib.types.str;
+              description = "native-mitm flags doing the addon's work";
             };
             environment = lib.mkOption {
               type = lib.types.attrsOf lib.types.str;
@@ -145,23 +158,47 @@ in
     systemd.tmpfiles.rules = [ "d ${stateDir} 0750 ${user} ${cfg.stateGroup} - -" ];
 
     systemd.services.tailnet-mitm = {
-      description = "Transparent mitmproxy for tailnet clients";
+      description = "Transparent TLS interceptor for tailnet clients";
       wantedBy = [ "multi-user.target" ];
       after = [ "network-online.target" ];
       wants = [ "network-online.target" ];
 
       serviceConfig = {
-        ExecStart = lib.concatStringsSep " " (
-          [
-            "${pkgs.mitmproxy}/bin/mitmdump"
-            "--mode transparent"
-            "-p ${toString cfg.port}"
-            "--allow-hosts '${lib.concatMapStringsSep "|" (t: "(${t.allowHosts})") targets}'"
-            "--set confdir=${stateDir}/mitmproxy"
-            "--set block_global=false"
-          ]
-          ++ map (t: "-s ${t.addon}") targets
-        );
+        ExecStart =
+          if cfg.backend == "native" then
+            utils.escapeSystemdExecArgs (
+              [
+                (lib.getExe pkgs.native-mitm)
+                "--mode"
+                "transparent"
+                "--listen"
+                "0.0.0.0:${toString cfg.port}"
+                "--confdir"
+                "${stateDir}/mitmproxy"
+                "--trusted-ca"
+                "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt"
+              ]
+              ++ lib.concatMap (
+                t:
+                [
+                  "--allow-hosts"
+                  t.allowHosts
+                ]
+                ++ t.nativeArgs
+              ) targets
+            )
+          else
+            lib.concatStringsSep " " (
+              [
+                "${pkgs.mitmproxy}/bin/mitmdump"
+                "--mode transparent"
+                "-p ${toString cfg.port}"
+                "--allow-hosts '${lib.concatMapStringsSep "|" (t: "(${t.allowHosts})") targets}'"
+                "--set confdir=${stateDir}/mitmproxy"
+                "--set block_global=false"
+              ]
+              ++ map (t: "-s ${t.addon}") targets
+            );
         User = user;
         Group = user;
         Restart = "on-failure";

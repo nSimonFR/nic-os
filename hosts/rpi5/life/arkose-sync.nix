@@ -1,6 +1,6 @@
 # Arkose+ (SocialBoulder) climbing sessions -> /var/lib/arkose-sync/sessions.json.
 #
-# No password is stored. The tailnet-mitm addon captures the app's resume token
+# No password is stored. tailnet-mitm captures the app's resume token
 # when the phone opens Arkose+ on the tailnet (expiry 2126, so valid until the
 # app logs out); that write starts arkose-sync. An hourly timer re-runs it for
 # tops logged after the first open and as a daily fallback; idle runs exit
@@ -27,6 +27,10 @@ in
     ];
     allowHosts = "^(plus\\.arkose\\.com|(www\\.)?sboulder\\.com):";
     addon = "${../scripts/lib/nicos_scripts/mitm/arkose.py}";
+    nativeArgs = [
+      "--arkose-token"
+      "${dir}/token.json"
+    ];
   };
 
   users.users.arkose-sync = {
