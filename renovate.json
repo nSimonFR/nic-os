@@ -315,7 +315,8 @@
         "pkgs/services/open-knowledge/package.json"
       ],
       "matchDepNames": [
-        "@inkeep/open-knowledge"
+        "@inkeep/open-knowledge",
+        "@inkeep/openknowledge"
       ],
       "matchUpdateTypes": [
         "minor",
@@ -327,6 +328,32 @@
       "schedule": [
         "* * * * 1"
       ]
+    },
+    {
+      "description": "Upstream renamed the package at 1.0 (2026-12-18), which npm does not announce: updates just stopped at 0.89.23. Listed in the Dependency Dashboard, a PR only when ticked: 1.3.4 answers 403 behind our tailnet URL, has no /mcp and took 1.3 GB on first import.",
+      "matchManagers": [
+        "npm"
+      ],
+      "matchDepNames": [
+        "@inkeep/open-knowledge"
+      ],
+      "matchUpdateTypes": [
+        "replacement"
+      ],
+      "enabled": true,
+      "automerge": false,
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "The new name for the rule above. replacementVersion is required: 0.89.23 does not exist under it.",
+      "matchManagers": [
+        "npm"
+      ],
+      "matchDepNames": [
+        "@inkeep/open-knowledge"
+      ],
+      "replacementName": "@inkeep/openknowledge",
+      "replacementVersion": "1.3.4"
     },
     {
       "description": "Transitive npm fixes land by refreshing open-knowledge's lockfile, in its own branch, merged once CI is green. importNpmLock reads the lock, so there is no hash to re-pin. Exempt from the branch cap.",
