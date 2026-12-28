@@ -28,7 +28,7 @@
     nixpkgs-romm.url = "github:NixOS/nixpkgs/1e69be93f90631933f1b6cb823bc985c152d2575";
 
     darwin = {
-      url = "github:lnl7/nix-darwin/nix-darwin-26.11";
+      url = "github:nix-darwin/nix-darwin/nix-darwin-26.11";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 

@@ -5,14 +5,6 @@
   ...
 }:
 let
-  # no-renovate: temporary floor until nixpkgs' proton-ge-bin reaches 11-16; drop it then, don't bump it.
-  vodkaProton = pkgs.proton-ge-bin.overrideAttrs {
-    version = "GE-Proton11-16";
-    src = pkgs.fetchzip {
-      url = "https://github.com/GloriousEggroll/proton-ge-custom/releases/download/GE-Proton11-16/GE-Proton11-16-x86_64.tar.gz";
-      hash = "sha256-AIv3wdmorDzC0usW8A2slIDKfGvUGHWm1w0TmFEudWo=";
-    };
-  };
   # TODO
   waylandOverride =
     pkg: attrs:
@@ -97,10 +89,9 @@ in
     # skuza's VODKA): the portable archive is unpacked by hand in ~/Games/vodka;
     # this runs its linux/ scripts through umu with a Nix GE-Proton, which they
     # can't find on their own (it isn't under ~/.local/share/Steam).
-    # Pinned to GE-Proton11-16: the vkd3d-proton in 11-12 crashes GTA VI at shader
+    # Needs GE-Proton11-16 or later: the vkd3d-proton in 11-12 crashes GTA VI at shader
     # compilation (dxil-spirv insert_phi null read, then invalid SPIR-V the NVIDIA
     # driver aborts on); 11-16 (vkd3d-proton v3.1-102) compiles all ~58k pipelines.
-    # Drop the override once pkgs.proton-ge-bin is at least 11-16.
     (pkgs.writeShellApplication {
       name = "vodka";
       runtimeInputs = [
@@ -109,7 +100,7 @@ in
         pkgs.curl
       ];
       text = ''
-        export PROTONPATH=''${PROTONPATH:-${vodkaProton.steamcompattool}}
+        export PROTONPATH=''${PROTONPATH:-${pkgs.proton-ge-bin.steamcompattool}}
         dir=''${VODKA_DIR:-$HOME/Games/vodka}
         if [[ ''${1:-} == setup ]]; then
           shift
