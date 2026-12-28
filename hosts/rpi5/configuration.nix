@@ -110,7 +110,7 @@ in
   # mkForce = priority 50 wins) with the patched version built above.
   system.build.installBootLoader = lib.mkForce "${patchedBootloader} -g ${toString rpiCfg.configurationLimit} -f ${rpiCfg.firmwarePath} -c";
 
-  # Workaround for nixpkgs 25.11 rename.nix <-> nixos-raspberrypi conflict
+  # nixos-raspberrypi conflicts with nixpkgs' rename.nix.
   disabledModules = [ "rename.nix" ];
 
   imports = with nixos-raspberrypi.nixosModules; [

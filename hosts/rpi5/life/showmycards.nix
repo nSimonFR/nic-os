@@ -47,13 +47,8 @@ in
     "d ${dataDir}/data 0750 showmycards showmycards - -"
   ];
 
-  # Machine-readable API contract for the `showmycards` agent skill. There is no
-  # OpenAPI spec (upstream's DEVELOPMENT.md claims /swagger; it 404s), so the
-  # tygo-generated TS types are the authoritative shapes — they carry every
-  # request/response interface plus the limits (MaxBatchIDs, MaxBatchItems,
-  # CurrentExportVersion). Pinning them to a stable path means the skill points
-  # at generated truth and follows the package on every version bump, instead of
-  # embedding a prose snapshot that silently drifts.
+  # API contract for the `showmycards` agent skill: the generated TS types, since there is no
+  # OpenAPI spec (/swagger is a 404).
   environment.etc."showmycards/api/api.ts".source =
     "${pkgs.showmycards}/share/showmycards/api/api.ts";
   environment.etc."showmycards/api/models.ts".source =

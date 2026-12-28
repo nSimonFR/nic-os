@@ -104,11 +104,8 @@ in
       TRUSTED_PROXIES = "127.0.0.1";
       # Single-user instance: no public registration (existing users unaffected).
       FLAG_DISABLE_SIGNUPS = "true";
-      # SSO through Pocket ID (hosts/rpi5/security/pocket-id.nix). The secret
-      # comes from the optional sso.envFile below, read on every start (each
-      # wake from idle sleep), so a late secret is picked up on the next wake.
-      # Discovery runs at sign-in, not at boot.
-      # Links by email only when the local account's email is verified.
+      # Pocket ID SSO. The secret comes from the optional sso.envFile below, read at each wake;
+      # discovery runs at sign-in. Links by email only when the local account's email is verified.
       OAUTH_PROVIDER_NAME = "Pocket ID";
       OAUTH_CLIENT_ID = "reactive-resume";
       OAUTH_DISCOVERY_URL = "${config.nic.sso.issuer}/.well-known/openid-configuration";

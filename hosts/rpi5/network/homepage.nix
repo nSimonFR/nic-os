@@ -260,11 +260,8 @@ in
   systemd.services.homepage-stats = {
     description = "Homepage stats aggregation (JSON on :8087)";
     wantedBy = [ "multi-user.target" ];
-    # Ordered after wealthfolio because a rebuild restarts both, and its fetcher
-    # logs in over HTTP — losing that race writes a connection-refused error
-    # into the daily cache. Ordering is not a guarantee (systemd starts, it does
-    # not wait for the port), which is why an errored key is now retried rather
-    # than frozen; this just makes the race rare instead of routine.
+    # A rebuild restarts both, and the wealthfolio fetcher logs in over HTTP. This makes losing
+    # that race rare; an errored key is retried anyway.
     after = [
       "homepage-stats-env.service"
       "wealthfolio.service"

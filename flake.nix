@@ -10,11 +10,8 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    # Left on the branch on purpose. The channel gates on Hydra but not on every
-    # aarch64 job, so a rev can land a core package missing from cache.nixos.org
-    # (0a3468a4, 2026-09-20: nodejs 26.9.0, ~4h of V8 on the Pi). CI's
-    # `build rpi5` job now builds such packages into nsimon-nicos before merge,
-    # so bump this freely; a slow PR check is the only cost.
+    # Follows the branch. The channel doesn't gate on every aarch64 job, so a rev can miss a core
+    # package in cache.nixos.org; CI's `build rpi5` job builds and caches it before merge.
     nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
 
     # Ollama only: newer models need a newer ollama than nixpkgs-unstable, and
@@ -100,14 +97,9 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    # Reactive Resume — self-hosted resume builder (rxresu.me), packaged like
-    # sure-nix / airtrail-nix. v6 since 6.1.0.
-    #
-    # pnpmDeps is per-arch and Renovate only fills the x86_64 slot: a version bump
-    # needs the aarch64 hash computed BY HAND on aarch64, or it cannot build on the
-    # Pi. Since v6 the fetcher comes from reactive-resume-nix's own `nixpkgs-pnpm`
-    # input (deliberately not followed here), so the hash no longer depends on
-    # this flake's nixpkgs pin.
+    # Reactive Resume (rxresu.me). pnpmDeps is per-arch and Renovate only fills the x86_64 slot:
+    # on a bump, compute the aarch64 hash by hand on aarch64. The fetcher comes from the flake's
+    # own `nixpkgs-pnpm` input, not followed here on purpose.
     reactive-resume-nix = {
       url = "github:nSimonFR/reactive-resume-nix";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -120,12 +112,8 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    # CLIP content filter for Immich Workflows — the sidecar, the WASM plugin and
-    # the drainer that used to live in this repo. Extracted so it is installable
-    # by anyone (Docker first, Nix second) and testable against a real Immich:
-    # 169 unit tests, plus a contract suite that asserts Immich's internal schema
-    # and REST routes still match, which is the early warning for an upgrade.
-    # Same pattern as sure-nix / airtrail-nix.
+    # CLIP content filter for Immich Workflows. Its contract tests check Immich's internal schema
+    # and routes: look there first when an Immich upgrade breaks it.
     immich-clip-filter = {
       url = "github:nSimonFR/immich-clip-filter";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -357,14 +345,8 @@
       };
       telegramChatId = 82389391;
 
-      # ── Host facts ────────────────────────────────────────────────────────
-      # `hostname` reaches every system AND home-manager config below, but a
-      # name alone can't tell a module what a host can *do* — and the two Linux
-      # hosts are indistinguishable to `pkgs.stdenv.isDarwin`, which is all a
-      # module under home/ used to have to go on. So each row carries a
-      # capability set as well. Modules branch on the capability, never on the
-      # name, so a fourth host is a row here rather than a new string compare in
-      # every module. See docs/adr/0008-host-capabilities-over-hostnames.md.
+      # Host facts, reaching every system and home-manager config. Modules branch on a capability,
+      # never on the hostname (docs/adr/0008-host-capabilities-over-hostnames.md).
       hosts = {
         ${nixconfig} = {
           name = nixconfig;

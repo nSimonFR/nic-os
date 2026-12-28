@@ -122,14 +122,8 @@ in
     };
   };
 
-  # ── Service registration (hosts/rpi5/lib/service-registration.nix) ──────────────
-  # Karakeep keeps everything under /var/lib/karakeep on the SSD, outside
-  # restic's /mnt/data scope — so it went unbacked from the day it landed.
-  # Fixed by declaring it here.
-  #
-  # Meilisearch is a karakeep worker (sleepWith above), not a service of its
-  # own, so it belongs to this registration. Its index is rebuildable from the
-  # bookmarks in db.db and is deliberately not backed up.
+  # State is under /var/lib/karakeep on the SSD, outside restic's /mnt/data. Meilisearch is one
+  # of its workers; its index is rebuildable and not backed up.
   nic.services.karakeep = {
     backup = [ "unit" ];
     backupUnits = [ "karakeep-backup.service" ]; # backups.nix
@@ -148,9 +142,7 @@ in
         icon = "karakeep.svg";
         group = "Docs & media";
         description = "Bookmarks + read-later (AI-tagged)";
-        # Stats via homepage-stats.py reading karakeep's SQLite read-only (no API
-        # key, never wakes karakeep → preserves idle-sleep). NOT the native
-        # `karakeep` widget, which would poll the API and keep it awake.
+        # Read from SQLite, not the native `karakeep` widget, whose polling would keep it awake.
         # Untagged: what the AI tagger has not reached yet.
         stats = {
           key = "karakeep";

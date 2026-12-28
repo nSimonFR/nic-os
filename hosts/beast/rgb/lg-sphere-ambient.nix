@@ -11,14 +11,8 @@ let
   lg-sphere-ambient = pkgs.callPackage ../../../pkgs/rgb/lg-sphere-ambient { };
 in
 {
-  # Give the logged-in user access to /dev/hidraw11 (the sphere-lighting
-  # endpoint on the LG 38GN950) via group ownership. We previously used
-  # systemd-logind's TAG+="uaccess", but the resulting ACL came up with
-  # mask::--- on at least one reboot — the user entry was user:nsimon:rw-
-  # but the mask collapsed effective rights to nothing, the daemon
-  # crash-looped on "unable to open device", and a manual
-  # `setfacl -m m::rw` was needed to recover. GROUP="input" MODE="0660"
-  # skips the ACL/logind path entirely and is invariant across reboots.
+  # Access to the LG 38GN950's lighting endpoint by group. Not TAG+="uaccess": its ACL once came
+  # up with an empty mask after a reboot, and the daemon crash-looped.
   services.udev.extraRules = ''
     # LG 38GN950 (UltraGear) sphere lighting HID interface
     SUBSYSTEM=="hidraw", ATTRS{idVendor}=="043e", ATTRS{idProduct}=="9a8a", GROUP="input", MODE="0660"
@@ -42,13 +36,8 @@ in
     fi
   '';
 
-  # OpenRGB's NVIDIA FE GPU detector dlopens libnvidia-api.so.1, but on
-  # NixOS that lib sits in /run/opengl-driver/lib/ — not in the default
-  # ld.so search path — so the dlopen silently fails and the GeForce
-  # side-logo never gets enumerated. With this env var set,
-  # NvAPI_Initialize() returns 0 and NvAPI_EnumPhysicalGPUs() reports 1
-  # GPU on a 3080 Ti FE; the "Nvidia NvAPI Illumination" detector then
-  # produces an "NVIDIA GeForce RTX 3080 Ti FE" device on the SDK.
+  # OpenRGB dlopens libnvidia-api.so.1, which NixOS keeps outside the default search path;
+  # without it the GeForce side logo is not detected.
   systemd.services.openrgb.environment.LD_LIBRARY_PATH = "/run/opengl-driver/lib";
 
   # User service — runs from boot (linger). Until a session shows the LG output

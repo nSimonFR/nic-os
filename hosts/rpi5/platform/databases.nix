@@ -22,19 +22,11 @@ in
       # or mkForce would drop it and break Immich's search.
       shared_preload_libraries = [ "timescaledb" ];
 
-      # Default is 16 background workers, and TimescaleDB sizes this for a
-      # server that is not also running Immich, AFFiNE, Sure, Dawarich and
-      # Home Assistant on 4 GB. Each worker is a full Postgres backend
-      # (17–23 MB RSS measured on this box). freereps has no compression or
-      # retention jobs to run — only the per-database scheduler — so 2 is
-      # generous. Stays under the default max_worker_processes = 8.
+      # Default is 16. Each worker is a Postgres backend (17–23 MB RSS), and freereps only needs the
+      # per-database scheduler. Stays under max_worker_processes = 8.
       "timescaledb.max_background_workers" = 2;
 
-      # Belt and braces. nixpkgs builds with -DSEND_TELEMETRY_DEFAULT=false, so
-      # the compiled-in default is already off — but it builds with
-      # USE_TELEMETRY ON, so the reporting code and this GUC are both present
-      # and one cmakeFlags change upstream would silently switch it back on.
-      # Stating it here makes the answer independent of the build flags.
+      # Already off in nixpkgs' build, but only by a build flag.
       "timescaledb.telemetry_level" = "off";
 
       # ── Memory tuning for 4 GiB RPi5 ──────────────────────────────────

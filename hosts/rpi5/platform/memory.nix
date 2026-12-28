@@ -40,10 +40,8 @@ in
     "vm.min_free_kbytes" = 65536;
   };
 
-  # Before the memory cgroup, systemd never saw an OOM kill inside a unit. With
-  # it, the default OOMPolicy=stop would stop the whole unit when the kernel
-  # kills one process: for t3code every agent session at once, for hermes or
-  # cyrus the agent along with its Chromium. Let the unit carry on instead.
+  # The default OOMPolicy=stop stops the whole unit when the kernel kills one process: for
+  # t3code every agent session, for hermes or cyrus the agent along with its Chromium.
   systemd.settings.Manager.DefaultOOMPolicy = "continue";
 
   # The USB bridges set read_ahead_kb to 1024 (HDD) and 2048 (SSD). Under
@@ -153,11 +151,9 @@ in
   systemd.tmpfiles.settings.ksm-off."/sys/kernel/mm/ksm/run".w.argument = "0";
 
   # ── Core protection ─────────────────────────────────────────────────────────
-  # Reclaim takes everyone else's pages before these. MemoryMin is never
-  # reclaimed, MemoryLow only when nothing unprotected is left. A child's
-  # protection is capped by its parent's, and system.slice had none, so
-  # home-assistant's MemoryLow (300M) was void until this slice carried it.
-  # Sized at ~1.5x each unit's working set (PSS, 2026-12-08).
+  # Reclaim takes everyone else's pages first: MemoryMin is never reclaimed, MemoryLow only when
+  # nothing unprotected is left. A child's protection is capped by its parent's, so the slice
+  # carries it too. Sized at ~1.5x each unit's working set (PSS, 2026-12-08).
   systemd.slices.system.sliceConfig = {
     MemoryMin = "48M";
     MemoryLow = "600M";

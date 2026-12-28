@@ -20,14 +20,10 @@ let
   v6Hosts = lib.concatMap (t: t.hosts) (lib.filter (t: t.ipv6) targets);
   ipsetBin = "${pkgs.ipset}/bin/ipset";
 
-  # `tailscale set --advertise-routes=` is ABSOLUTE: it replaces the node's whole
-  # route list. Advertising only the Lydia IPs therefore withdrew 10.7.0.1/32 and
-  # silently killed SideStore refresh (2026-09-14). So this reconciles instead of
-  # overwriting: take what the node advertises today, drop the previous run's IPs,
-  # add the current ones, and leave every other route alone. The comparison is
-  # against live prefs rather than the state file so it also heals the reverse
-  # clobber — tailscale-autoconnect runs `tailscale up --advertise-routes=<static
-  # list>` on every boot, which drops these IPs.
+  # `tailscale set --advertise-routes=` replaces the whole route list, so reconcile: take the
+  # live routes, drop the previous run's IPs, add the current ones, keep the rest (SideStore's
+  # 10.7.0.1/32). Live prefs rather than the state file, because `tailscale up` resets the list
+  # to the static one at every boot.
   routeUpdateScript = pkgs.writeShellApplication {
     name = "tailnet-mitm-route-update";
     runtimeInputs = with pkgs; [

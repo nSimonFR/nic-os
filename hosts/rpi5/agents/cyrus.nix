@@ -43,14 +43,8 @@ let
   cyrusSrc = inputs.cyrus-src;
   cyrusRev = inputs.cyrus-src.rev;
 
-  # ── Browser use ────────────────────────────────────────────────────────────
-  # Upstream gates its browser-use system-prompt addendum
-  # (packages/edge-worker/src/prompts/browserUsePromptAddendum.ts) behind
-  # CYRUS_BROWSER_USE_ENABLED, and the addendum promises the agent two things
-  # that cyrus itself does not ship: the `agent-browser` CLI and a Chromium.
-  # cyrus-hosted preinstalls both on its cloud droplets; on a self-host we have
-  # to provide them, which is what these two derivations are for. Single
-  # consumer, so callPackage'd here rather than added to pkgs/overlay.nix.
+  # The browser-use prompt addendum promises the agent `agent-browser` and a Chromium, which
+  # cyrus doesn't ship.
   agent-browser = pkgs.callPackage ../../../pkgs/agents/agent-browser.nix { };
 
   # `cyrus` for `sudo -u cyrus -H cyrus self-auth-linear`: upstream installs no bin, only a

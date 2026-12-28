@@ -43,7 +43,8 @@ let
 
   ncUrl = config.nic.services.nextcloud.public.publicUrl;
 
-  # Shared Redis DB index. 0=free (was AFFiNE), 1=Immich, 2=Sure, 3=Dawarich, 4=free (was Paperless).
+  # Shared Redis DB index. Taken: 0=Ryot, 1=Immich, 2=Sure, 3=Dawarich, 4=Paperless, 6=Gramps,
+  # 7=Reactive Resume.
   redisDb = 5;
 
   # Whitelist of apps to keep enabled. Anything currently-enabled and not on
@@ -246,11 +247,7 @@ in
       mail_domain = "protonmail.com";
     };
 
-    # PHP-FPM tuning for a 4-GiB RPi5 sharing with Immich/HA/AFFiNE/Sure.
-    # pm = ondemand: workers fork on demand and exit after process_idle_timeout
-    # of inactivity. Saves ~120 MiB when nobody is hitting the Nextcloud UI;
-    # DAV reachability is unaffected because nginx still listens and php-fpm
-    # spins a worker on the next request (~50ms cost vs `dynamic`).
+    # Workers fork on demand and exit when idle: ~120 MiB saved, ~50 ms on the next request.
     poolSettings = {
       "pm" = "ondemand";
       "pm.max_children" = "8";
@@ -363,12 +360,9 @@ in
   # `d … 0755 root root` rule re-ran on every switch *through* the bind, leaving
   # the files dir root:root with ACL mask r-x (web uploads + ~/Cloud writes failed).
   systemd.tmpfiles.rules = [
-    # The datadir parent must be root-owned. The Nextcloud module's tmpfiles
-    # only manage <datadir>/config and <datadir>/data — when the parent is
-    # owned by a non-privileged user, systemd-tmpfiles refuses to apply the
-    # `L+ override.config.php` rule with "unsafe path transition", which
-    # silently leaves the symlink stale and breaks `occ` boot ("data dir
-    # invalid"). Owning the parent root:root removes the escalation.
+    # The datadir's parent must be root-owned: otherwise tmpfiles refuses the
+    # `L+ override.config.php` rule ("unsafe path transition"), the symlink goes stale and `occ`
+    # fails with "data dir invalid".
     "d /mnt/data/nextcloud 0755 root root -"
   ];
 
@@ -535,7 +529,6 @@ in
     # bare URL here. Prefix stripped before forwarding — NC routes at its vhost
     # root, and overwritewebroot only rewrites the links it generates.
     public = {
-      # Swapped with AFFiNE (was 25) so Calino (35) follows immediately.
       order = 50;
       port = 443;
       backend = "http://127.0.0.1:8091";

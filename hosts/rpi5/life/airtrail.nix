@@ -93,11 +93,8 @@ in
       # /api/ping is AirTrail's health endpoint (verified during bring-up).
       url = "http://127.0.0.1:${toString internalPort}/api/ping";
       expectStatus = 200;
-      # On the very FIRST cold start against an empty DB, AirTrail seeds ~85k
-      # airports + fetches airline icons BEFORE adapter-node binds the port
-      # (observed during bring-up: connection refused, then ~minutes later
-      # "Listening"). Generous timeout so the first wake doesn't fail its probe;
-      # the DB persists, so every subsequent wake binds in ~1s.
+      # The first start on an empty DB seeds ~85k airports before binding the port, which takes
+      # minutes. Later wakes bind in ~1 s.
       timeoutSec = 300;
     };
   };

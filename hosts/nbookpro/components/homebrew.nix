@@ -24,8 +24,7 @@ in
     onActivation = {
       autoUpdate = true;
       upgrade = true;
-      # Homebrew 7 removed `brew bundle --cleanup`, which nix-darwin 25.11 still passes
-      # (fixed on master, 2026-06). The zap runs below instead.
+      # Homebrew 7 removed `brew bundle --cleanup`. The zap runs below instead.
       cleanup = "none";
     };
 
