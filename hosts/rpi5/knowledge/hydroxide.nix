@@ -7,8 +7,8 @@
   ...
 }:
 # Hydroxide, a ProtonMail bridge: IMAP/SMTP on tailscale0 only, CardDAV on 127.0.0.1 behind
-# Tailscale Serve. Needs v0.2.31 or later: before it, sending to non-Proton recipients fails
-# with API code [2001].
+# Tailscale Serve. Needs v0.2.33 or later: before it, Proton refuses drafts saved over IMAP
+# ("The Sender is required").
 #
 # First-time setup (it crash-loops until auth.json exists):
 #   1. systemctl stop hydroxide
@@ -21,12 +21,6 @@ let
   smtpPort = 1025;
   imapPort = 1143;
   carddavPort = 8083; # default 8080 collides with nginx/firefly
-
-  # 0.2.32 leaves the sender out of drafts saved over IMAP, and Proton refuses them ("The
-  # Sender is required"). Upstream commit 3810794cd; drop it with the first release after 0.2.32.
-  hydroxide = unstablePkgs.hydroxide.overrideAttrs (old: {
-    patches = (old.patches or [ ]) ++ [ ./hydroxide-draft-sender.patch ];
-  });
 in
 {
   users.users.hydroxide = {
@@ -56,7 +50,7 @@ in
 
     serviceConfig = {
       ExecStart = lib.concatStringsSep " " [
-        "${hydroxide}/bin/hydroxide"
+        "${unstablePkgs.hydroxide}/bin/hydroxide"
         "-smtp-host"
         "0.0.0.0"
         "-smtp-port"
