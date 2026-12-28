@@ -142,8 +142,12 @@ jobs:
       - name: Build them
         if: steps.find.outputs.count != '0'
         run: |
+          # .drv paths load no flake, so no nixConfig caches either: name the one with the
+          # Pi kernel, or a nixos-raspberrypi bump compiles it here (2 h).
           sed 's|$|^*|' /tmp/new.drvs \
-            | xargs nix build --accept-flake-config --print-build-logs \
+            | xargs nix build --print-build-logs \
+                --extra-substituters https://nixos-raspberrypi.cachix.org \
+                --extra-trusted-public-keys "nixos-raspberrypi.cachix.org-1:4iMO9LXa8BqhU+Rpg6LQKiGa2lsNh/j2oiYLNOQ5sPI=" \
                 --no-link --print-out-paths > /tmp/outs.txt
           wc -l < /tmp/outs.txt
 
