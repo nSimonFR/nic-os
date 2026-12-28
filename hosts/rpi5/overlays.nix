@@ -58,6 +58,18 @@
       });
     })
 
+    # One test wants no "99" in output that includes Python's store path, so it fails by luck of
+    # the hash. Fixed on nixpkgs master (NixOS/nixpkgs#603382); drop once 26.11 has it.
+    (_final: prev: {
+      pythonPackagesExtensions = prev.pythonPackagesExtensions ++ [
+        (_pyFinal: pyPrev: {
+          pytest-check = pyPrev.pytest-check.overridePythonAttrs (old: {
+            disabledTests = old.disabledTests ++ [ "test_long_locals_follow_verbosity" ];
+          });
+        })
+      ];
+    })
+
     # beszel 0.18.7 ships a CPU-percent test that assumes single-CPU
     # semantics (asserts pct <= 100) but the rpi5 has 4 cores so the
     # subsequent-call delta can briefly exceed 100%. Skip checks.
