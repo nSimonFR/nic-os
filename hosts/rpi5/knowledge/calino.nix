@@ -140,21 +140,13 @@ in
           proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
           proxy_set_header X-Forwarded-Proto https;
 
-          # ⚠ LOAD-BEARING, NOT POLISH. Cookies are host-scoped and
-          # PORT-AGNOSTIC, so :3800 and :443 share one jar, and Nextcloud scopes
-          # its cookies to path=/nextcloud — an exact prefix of this mount.
-          # Without these two lines the calendar is broken for exactly the
-          # person who is also logged into Nextcloud:
-          #   * apps/dav Auth.php::requiresCSRFCheck — PROPFIND/REPORT/PUT/
-          #     DELETE are not in $methodsWithoutCsrf, so a live session cookie
-          #     makes isLoggedIn() true with DAV_AUTHENTICATED null → 401 "CSRF
-          #     check not passed." BEFORE Basic auth is ever read. (Symptom:
-          #     works in a private window, 401s in the normal one.)
-          #   * Auth.php::auth's "//Fix for broken webdav clients" branch — GET
-          #     skips the CSRF gate and returns the SESSION user's principal,
-          #     silently ignoring the Authorization header.
-          #   * Each DAV response's Set-Cookie would clobber the :443 session,
-          #     logging you out of Nextcloud from the calendar tab.
+          # ⚠ Required. Cookies ignore the port, so :3800 and :443 share one jar, and
+          # Nextcloud's path=/nextcloud is a prefix of this mount. With a live Nextcloud
+          # session cookie:
+          #   * PROPFIND/REPORT/PUT/DELETE get a 401 "CSRF check not passed" before
+          #     Basic auth is read (apps/dav Auth.php::requiresCSRFCheck);
+          #   * GET returns the SESSION user's principal, ignoring Authorization;
+          #   * each DAV response's Set-Cookie would log the :443 tab out.
           proxy_set_header  Cookie "";
           proxy_hide_header Set-Cookie;
 

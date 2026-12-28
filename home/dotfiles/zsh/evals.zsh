@@ -1,8 +1,4 @@
-# `atuin init zsh` emits the `?` AI binding itself (zle self-atuin-ai-question-mark
-# -> `atuin ai inline --hook`), opt out with `--disable-ai`. The separate
-# `atuin ai init zsh` this used to chain (aecf476, when the feature was new) is
-# gone from the CLI — `atuin ai` only has `inline` — so it printed
-# "error: unrecognized subcommand 'init'" on every new interactive shell.
+# `atuin init zsh` also binds `?` to `atuin ai inline` (opt out: `--disable-ai`).
 (( $+commands[atuin] )) && eval "$(atuin init zsh)"
 # Initialize zoxide but only alias cd in truly interactive shells
 # This prevents errors in Claude Code and other non-interactive contexts

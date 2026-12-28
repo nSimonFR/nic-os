@@ -1,41 +1,21 @@
 #!/usr/bin/env python3
 """claude-context-baseline — alert when new sessions start with too much context.
 
-## What it measures
-
-A session's *baseline* is what the very first request costs before any work has
-happened: system prompt + CLAUDE.md + tool/MCP schemas + skills listing. It is
-the sum of the three input counters on the FIRST assistant message that carries
-a `usage` block in the transcript:
+A session's *baseline* is what its first request costs before any work: system
+prompt + CLAUDE.md + tool/MCP schemas + skills listing. It is the sum of the three
+input counters on the FIRST assistant message that carries a `usage` block:
 
     input_tokens + cache_creation_input_tokens + cache_read_input_tokens
 
-Nothing else in the transcript is a substitute. `preTokens` on a
-`compact_boundary` measures the *end* of a window, not the start, and it only
-exists once the session has already been damaged.
+(`preTokens` on a `compact_boundary` measures the end of a window, not the start.)
 
-## Why it needs an alarm
+On 2026-08-17 MCP schemas stopped being deferred behind ToolSearch, server-side:
+the baseline went from ~50k to ~134k of a 200k window, sessions compacted every
+four to six tool calls, and no unit went red. `deniedMcpServers` in
+`.claude/settings.json` only covers the connectors known to be expensive.
 
-On 2026-08-17 MCP schemas stopped being deferred behind ToolSearch, server-side,
-on an unchanged client (2.1.220 on both sides of the boundary). Bridge sessions
-went from a ~50k baseline to ~134k against a 200k window: ~33k of room, four to
-six tool calls before an auto-compact that itself costs 2-4 minutes. Nothing in
-this repo changed, nothing failed, and no unit went red — the only symptom was
-sessions that compacted constantly. It took a transcript-archaeology session to
-find. This oneshot makes the same regression page within the hour.
-
-It is *not* redundant with the `deniedMcpServers` fix in `.claude/settings.json`:
-that fix pins the four connectors known to be expensive, under both name forms.
-A new connector, a new plugin, a bigger CLAUDE.md, or another upstream deferral
-change all move the baseline without touching that file.
-
-## Channel
-
-The self-updating alerter (`shared/notify.nix` `alert`), not the one-shot sender
-and not the agent aggregator — this is a condition that fires and later CLEARS
-(deny the connector, the next session's baseline drops, the alert resolves
-itself on the following empty body). Same seam as monitoring.nix and
-anthropic-account-healthcheck.
+Alerts through the self-updating alerter (`shared/notify.nix` `alert`): the
+condition clears by itself once a new session starts lower.
 
 Config via environment:
   CTXB_PROJECTS_DIR    transcript root       (default $HOME/.claude/projects)

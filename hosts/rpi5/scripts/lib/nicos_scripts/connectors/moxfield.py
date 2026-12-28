@@ -1,48 +1,30 @@
 #!/usr/bin/env python3
-"""Mirror Moxfield into ShowMyCards. One direction only.
+"""Mirror Moxfield into ShowMyCards. One direction only; Moxfield is the single writer.
 
-Moxfield is the single writer for both halves of the data:
+    COLLECTION  Moxfield trade binders -> ShowMyCards inventory + storage locations.
+    DECKS       Moxfield decks -> ShowMyCards lists, with per-item ownership counts.
 
-  COLLECTION  Moxfield trade binders -> ShowMyCards inventory + storage locations.
-              Which binder or box a card sits in is expressed on Moxfield, so
-              ShowMyCards no longer owns anything and nothing needs to write to it
-              by hand.
-  DECKS       Moxfield decks -> ShowMyCards lists, with per-item ownership counts.
+No push direction: Moxfield's write API needs a Bearer token whose issuing endpoint
+sits behind a Turnstile CAPTCHA (moxfield/moxfield-public#143), and their ToS forbids
+automated access without written permission.
 
-There is no push direction. Moxfield's write API needs a Bearer token whose issuing
-endpoint (POST /v2/account/token) is gated by a Cloudflare Turnstile CAPTCHA that
-cannot be solved server-side -- see the open report from a developer with a
-whitelisted User-Agent on Moxfield's own tracker, moxfield/moxfield-public#143 --
-and their ToS forbids automated access without written permission.
+Language: Moxfield stores the English printing's scryfall_id plus a `language`
+attribute, while ShowMyCards' catalogue uses the language-specific printing.
+resolve_printings() maps (set, collector_number, language) -> the printing ShowMyCards
+stocks; mirroring Moxfield's id verbatim re-created 180-odd French rows as English ones
+on every run.
 
-LANGUAGE IS THE SUBTLE PART. Moxfield does NOT encode language in scryfall_id: it
-stores the English printing's id plus a separate `language` attribute, so the same
-id legitimately appears twice in one collection, once en and once fr. ShowMyCards'
-catalogue uses the language-specific Scryfall printing instead. Mirroring on
-Moxfield's id verbatim therefore deletes every French card and re-adds it as the
-English printing -- 180-odd rows churned on EVERY run, with the French printing
-identity destroyed each time. resolve_printings() maps
-(set, collector_number, language) -> the printing ShowMyCards actually stocks, which
-is what makes a second consecutive run a no-op.
+Ownership (`collected_quantity`) is counted at ORACLE level: any printing in any finish
+satisfies a deck slot. Printings of one oracle card share one pool within a deck, so 8
+Forests wanted across two printings with 5 owned is 5 collected. Pools are not shared
+between decks: each deck answers "can I build this one".
 
-Ownership (`collected_quantity`) is counted at ORACLE level, not per printing: any
-printing in any finish satisfies a deck slot, because what matters is whether the
-card is in the box. Printings of one oracle card share one pool within a deck, so
-8 Forests wanted across two printings with 5 owned is 5 collected, not 5 + 5.
-Pools are NOT shared between decks -- each deck answers "can I build this one",
-so a single physical copy legitimately counts in every deck that wants it.
+Reconciliation is a per-item diff, because ShowMyCards' /api/data/import is
+additive-only: re-importing duplicates everything.
 
-Reconciliation is diff-based (add / update / delete per item) rather than
-delete-and-recreate, because ShowMyCards' /api/data/import is additive-only and has
-no replace mode: re-importing duplicates everything.
-
-Decks are DISCOVERED per user, not pinned: see Moxfield.discover_decks() for why
-showIllegal=true is load-bearing there.
-
-THERE IS NO SOFT-DELETE ANYWHERE IN SHOWMYCARDS. Everything destructive in here is
-guarded, and every guard has a test in tests/test_moxfield.py — the prune ceiling,
-the truncated-collection check, the private-collection check, the failed-discovery
-abort. Read those before changing this file.
+THERE IS NO SOFT-DELETE IN SHOWMYCARDS. Every destructive step is guarded (prune
+ceiling, truncated or private collection, failed discovery) and every guard has a test
+in tests/test_moxfield.py: read those before changing this file.
 
 Env contract (all set by hosts/rpi5/life/moxfield-sync.nix):
   MOXFIELD_USERS            comma-separated Moxfield usernames whose decks to sync
@@ -265,17 +247,10 @@ class Moxfield:
     def discover_decks(self, users):
         """-> [(public_id, name, author)] for every deck authored by any of `users`.
 
-        `showIllegal=true` is LOAD-BEARING, not a tweak. The search default hides decks
-        Moxfield considers illegal, and that silently dropped 2 of this user's 5 decks
-        — including a 94-card commander deck that is simply mid-build. A deck under
-        construction is precisely the one you want synced (it is the shopping list), so
-        the default filter is backwards for our purpose. Omitting this flag is what
-        made an earlier version of this file conclude discovery was unreliable and pin
-        deck ids by hand; it was never an index gap.
+        `showIllegal=true` is required: the search hides decks Moxfield considers
+        illegal by default, which includes a deck still being built (2 of 5 here).
 
-        The filter matches AUTHORS, not just the creator, so a deck someone else made
-        with our user as co-author is included — which is why results are deduped by
-        publicId rather than concatenated.
+        The filter matches AUTHORS, co-authors included, hence the dedup by publicId.
         """
         seen, out = set(), []
         for user in users:
@@ -375,17 +350,11 @@ def oracle_ids(con, scryfall_ids):
 
 
 def owned_by_oracle(con):
-    """Ownership per oracle card, collapsing printing AND finish. Keying on the
-    printing instead is what made the Pixie Dust deck report 54/100 while every
-    card in it was sitting in a binder.
+    """Ownership per oracle card, collapsing printing AND finish.
 
-    Written as a correlated lookup rather than the obvious `inventories JOIN cards`
-    because that join does not finish. SQLite sees `group by c.oracle_id`, picks
-    idx_cards_oracle_id to get the grouping for free, and drives the whole query from
-    `cards` — walking all 171k rows of a table carrying 668 MB of raw_json to reach
-    the ~500 that inventories actually references. Measured: >3 min and still going,
-    versus 5 s for this form, which scans the small table and does one primary-key
-    lookup per row.
+    A correlated lookup, because `inventories JOIN cards` does not finish: SQLite
+    picks idx_cards_oracle_id for the grouping and walks all 171k rows of `cards`
+    (668 MB of raw_json). >3 min against 5 s for this form.
     """
     owned = {}
     for oid, qty in con.execute(
@@ -409,17 +378,13 @@ def _cn(value):
 def resolve_printings(con, rows, oids):
     """-> {(set, collector_number, lang): scryfall_id} for the NON-ENGLISH rows only.
 
-    Scoped tightly on purpose. `raw_json` holds the whole Scryfall blob, so any query
-    that json_extracts across a broad row set drags the entire card record off disk.
-    Doing that per set (85 sets, ~60k cards) cost 2.8 GB of reads for 13 s of CPU and
-    thrashed a box with 3.9 GB of RAM; a single `set_code IN (85 values)` scan does
-    not finish inside two minutes at all.
+    `raw_json` holds the whole Scryfall blob, so a json_extract over a broad row set
+    reads every card record off disk: per set it cost 2.8 GB of reads, and one
+    `set_code IN (85 values)` scan does not finish in two minutes.
 
-    Pivoting to the indexed `oracle_id` shrinks it to the printings of the ~150 cards
-    that can actually move: language variants of one card share an oracle_id, a set
-    and a collector number, differing only in `lang`. English rows need no lookup —
-    Moxfield already reports the English printing's id (empirically every one of the
-    182 remaps is a French row).
+    Language variants of a card share an oracle_id, a set and a collector number, so
+    the indexed `oracle_id` narrows it to the ~150 cards that can move. English rows
+    need no lookup: Moxfield already reports the English printing's id.
     """
     idx = {}
     targets = sorted(
@@ -457,19 +422,14 @@ def infer_storage_type(name):
 def sync_storage_locations(cfg, smc, rows):
     """-> {binder publicId: showmycards storage_location_id}
 
-    Locations follow Moxfield instead of being declared in config. Binders get
-    created on first sight and renamed when Moxfield renames them, so adding or
-    renaming one costs no config edit and no rebuild — which matters, because these
-    names turn out to change constantly ("Magic Big Box" -> "Big Box",
-    "EDH 2013 - Alfie" -> "EDH - Alfie" -> "EDH - Errant" inside one afternoon).
+    Locations follow Moxfield: a binder is created on first sight and renamed when
+    Moxfield renames it (often), with no config edit.
 
-    The publicId -> location id link is kept in STATE_DIR because ShowMyCards storage
-    has no field to hold a foreign id, and names cannot serve as the link: the whole
-    point is that they change. On a cold state file the name is used once to adopt
-    existing locations, so a rebuilt state re-attaches instead of duplicating.
+    The publicId -> location id link lives in STATE_DIR, since ShowMyCards storage
+    has no field for a foreign id. On a cold state file the name is used once, to
+    adopt existing locations instead of duplicating them.
 
-    Locations with no matching binder are left alone — they may be the user's own,
-    and DELETE /storage/:id is guarded by referential integrity anyway.
+    Locations with no matching binder are left alone: they may be the user's own.
     """
     binders = {}
     for r in rows:

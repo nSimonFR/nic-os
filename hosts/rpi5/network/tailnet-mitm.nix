@@ -39,12 +39,9 @@ let
       V4_HOSTS=(${lib.escapeShellArgs (lib.concatMap (t: t.hosts) targets)})
       V6_HOSTS=(${lib.escapeShellArgs v6Hosts})
 
-      # `|| true` is load-bearing: writeShellApplication sets `-o pipefail`, so an
-      # empty dig — DNS not up yet on the boot run — makes `grep` exit 1 and kills
-      # the script *at the assignment*, before the guard below. That is how the
-      # 2026-09-21 boot left the Lydia routes withdrawn (interception silently
-      # down) until the next daily timer, which is exactly what the boot run is
-      # supposed to prevent.
+      # `|| true`: under pipefail an empty dig (DNS not up yet at boot) makes `grep`
+      # exit 1 and kills the script at the assignment, before the guard below. The
+      # 2026-09-21 boot left the Lydia routes withdrawn that way.
       NEW_IPS=$(
         for h in "''${V4_HOSTS[@]}"; do
           dig +short "$h" A | grep -E '^[0-9.]+$' | sed 's|$|/32|' || true

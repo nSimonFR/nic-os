@@ -362,9 +362,8 @@ def test_missing_tag_raises_and_a_commit_lookup_failure_degrades(opener, tmp_pat
 # ---------------------------------------------------------------------------
 # cron_check
 # ---------------------------------------------------------------------------
-# The point of this one is that it stays QUIET when everything resolves and never
-# raises — it runs in hermes' ExecStartPre, so a false alarm is noise every
-# restart and an exception would keep the agent down.
+# Runs in hermes' ExecStartPre: quiet when everything resolves, and never raises, or it
+# would keep the agent down.
 
 
 def _home(tmp_path, jobs, seeded=()):

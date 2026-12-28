@@ -2,16 +2,11 @@
 """
 hermes-zen-watch: has Zen Browser shipped desktop space/container sync yet?
 
-The weekly LLM "veille" searched the web to answer a question that is binary and
-checkable against a primary source: does `ZenSyncManager.sys.mjs` exist in
-zen-browser/desktop at the latest release tag? Two anonymous GitHub calls answer
-it. (The old prompt also opened by reading /tmp/zen-arc-handoff/HANDOFF.md, since
-cleared — so every recent run silently failed its first instruction. WATCH_PATHS
-is the durable form of what that note tracked.)
+Checks whether WATCH_PATHS (`ZenSyncManager.sys.mjs`…) exist in zen-browser/desktop at
+the latest release tag, with two anonymous GitHub calls.
 
-Silence is the steady state: it prints only when a watched path appears or
-disappears. The release tag changes most weeks and says nothing about sync, so a
-weekly "nothing changed" line is noise — ZEN_ALWAYS_REPORT=1 restores it.
+Prints only when a watched path appears or disappears; ZEN_ALWAYS_REPORT=1 prints
+every time.
 
 Env: ZEN_{REPO,STATE_FILE,WATCH_PATHS,ALWAYS_REPORT}, GITHUB_TOKEN.
 """

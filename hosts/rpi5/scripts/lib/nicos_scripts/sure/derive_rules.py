@@ -1,48 +1,23 @@
 """Derive Sure `transaction_name = X` rules from the family's own history.
 
-Sure asks an LLM to categorize every transaction it has no category for, and
-that call is repeated on EVERY sync forever, because a refusal is never
-recorded: `data_enrichments` stores successes only (0 null-valued rows in
-5,377 on 2026-09-14). So a transaction the model cannot resolve is not a
-one-off cost, it is a subscription. Measured on that date: `auto_detect_merchants`
-had burned $105.09 over 21,966 calls, and a single harvest pass over the 540
-merchant-less transactions resolved **0** of them.
+Sure asks an LLM to categorize every transaction it has no category for, again on
+EVERY sync, because a refusal is never recorded (`data_enrichments` stores successes
+only). Measured 2026-09-14: `auto_detect_merchants` had cost $105.09 over 21,966 calls,
+and a pass over the 540 merchant-less transactions resolved none.
 
-The model is not malfunctioning. It is being asked questions it cannot answer:
-`Steda`, `Vil Montorgueil`, `Mg St Ouen`, `Vkbfsceu`. No amount of prompting
-makes a model know what a specific corner shop in Saint-Ouen is. But the user
-already categorized those exact names, dozens of times. The answer is in the
-database, not in the model.
-
-So this mines the family's own categorized history for `name -> category` and
-`name -> merchant` mappings and writes them as native Sure rules. That is a
-durable fix rather than a periodic cleanup, because of how Sure's own scopes
-compose:
+The user already categorized most of those names by hand, so this mines that history for
+`name -> category` and `name -> merchant` and writes native Sure rules:
 
   * `Rule::ActionExecutor::SetTransactionCategory` sets `category_id`, and
-    `Family::AutoCategorizer#scope` filters `where(category_id: nil)` — so a
-    rule-categorized row leaves the LLM's scope permanently. No lock needed.
-  * `Family::Syncer#perform_post_sync` runs every active rule on every sync, so
-    the NEXT `Mg St Ouen` is categorized deterministically, for free, before the
-    LLM ever sees it.
+    `Family::AutoCategorizer#scope` filters `where(category_id: nil)`, so a
+    rule-categorized row leaves the LLM's scope. No lock needed.
+  * `Family::Syncer#perform_post_sync` runs every active rule on every sync, so the
+    next occurrence of a name never reaches the LLM.
 
-Deliberately NOT done here:
-
-- **Locking the residue.** What is left after these rules is genuinely
-  unknowable — person-to-person payments whose category differs per
-  transaction. Locking is a separate, reversible decision (`unlock_attr!`) and
-  is not this script's business.
-- **Blind `mode()` propagation.** The tempting query picks the most common
-  category per name, but on this data that silently breaks ties: `Fannie
-  Jacquemin` had SEVEN distinct categories across eight transactions, `Alfie`
-  four across four. Those are people, paid for a different reason each time,
-  and a rule would confidently apply a coin-flip. Hence `min_dominance`: a name
-  only earns a rule when one answer actually dominates its history. On
-  2026-09-14 that cut the candidate set from 43 names to 23 — the 20 it dropped
-  were exactly the person-name payments.
-- **A cron sweep.** An earlier design re-locked the residue monthly. Rules make
-  that unnecessary: they run on every sync by construction, so new occurrences
-  of a known name never accumulate in the first place.
+A name earns a rule only when one answer dominates its history (`min_dominance`): a
+person paid for a different reason each time would otherwise get a coin-flip category.
+What is left after these rules is not locked: that is a separate decision
+(`unlock_attr!` reverses it).
 
 `dry_run` defaults to True, so a Config built from an empty env cannot write.
 """
@@ -61,11 +36,9 @@ DEFAULT_RUNUSER = "runuser"
 DEFAULT_PSQL = "psql"
 SEP = "\x1f"
 
-# A name earns a rule only when one answer covers at least this share of its
-# categorized history. 0.8 keeps "Boost" (31 of 45 Food & Drink) and rejects
-# "Ethan Ohayon" (5 of 11 Food). Raising it to 1.0 would demand perfect
-# consistency and drop names whose single stray miscategorization is itself the
-# mistake the rule fixes.
+# A name earns a rule only when one answer covers at least this share of its categorized
+# history. 0.8 drops the names paid for several reasons; 1.0 would also drop those with a
+# single stray miscategorization, which is the mistake the rule fixes.
 DEFAULT_MIN_DOMINANCE = 0.8
 # One observation is not a pattern. Two is the smallest claim that the name
 # recurs at all, which is the whole premise of writing a rule for it.

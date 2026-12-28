@@ -7,9 +7,8 @@ name = "nicos-scripts"
 version = "0.1.0"
 description = "Shared library + entry points for the nic-os rpi5 Python scripts"
 requires-python = ">=3.11"
-# Near-stdlib on purpose: these run on a 3.9 GB Pi and an undeclared third-party
-# import used to mean a failure at 04:50 on a timer. Anything added here must be a
-# real dependency in pkgs/nicos-scripts.nix too — that is the point of declaring it.
+# Near-stdlib: these run on a 3.9 GB Pi. Anything added here must also be a dependency in
+# pkgs/services/nicos-scripts.nix, or it fails at run time, on a timer.
 #
 # websocket-client: arkose-sync speaks Meteor DDP over a websocket (lazy import too).
 # staticmap + pillow: journal-daily draws the map and the photo collage (lazy imports).
@@ -58,17 +57,13 @@ claude-context-baseline = "nicos_scripts.claude.context_baseline:main"
 claude-window-anchor = "nicos_scripts.claude.window_anchor:main"
 # T3 Code has no on-settle hook: this polls its DB and runs /retro on each settle.
 t3-settle-retro = "nicos_scripts.claude.settle_retro:main"
-# Hand-run, not on a timer: adopting someone else's shared-album photos into my
-# own library is a deliberate act (it makes a second copy on disk). Lives here
-# anyway so it gets the shared helpers and the tests.
+# Hand-run, not on a timer: it makes a second copy on disk.
 immich-adopt = "nicos_scripts.immich.adopt:main"
 # Sidekiq sleeps with Sure's web tier whatever its queue depth: awake ~7 min/day
 # against hours of queued LLM work, an 8-day silent stall (2026-09-02).
 sure-drain-keepalive = "nicos_scripts.sure.drain_keepalive:main"
-# Hand-run, deliberately NOT on a timer: it writes rules, and the rules are the
-# durable fix — once a name has one, Sure applies it on every sync for free, so
-# there is nothing left to re-run on a schedule. Re-run it by hand when enough
-# new merchants have accumulated to be worth a pass.
+# Hand-run: the rules it writes are durable, since Sure applies them on every sync.
+# Re-run it once enough new merchants have accumulated.
 sure-derive-rules = "nicos_scripts.sure.derive_rules:main"
 # Timer: Aperture routes only the ids its config names; the gate discovers more.
 aperture-config-sync = "nicos_scripts.llm.aperture_sync:main"
@@ -93,9 +88,8 @@ paperless-sogessur = "nicos_scripts.paperless.sogessur_bills:main"
 paperless-openai = "nicos_scripts.paperless.openai_bills:main"
 # Model bench, re-typing and quality audit of the archive (run by hand or monthly).
 paperless-ai = "nicos_scripts.paperless.ai:main"
-# hermes-*: Hermes cron jobs that used to drive an LLM to reach a deterministic
-# answer. Invoked by the scheduler in `no_agent` mode through the `*.sh` shims in
-# hosts/rpi5/agents/hermes/hermes.nix, so stdout is the delivered message.
+# hermes-*: Hermes cron jobs, run in `no_agent` mode through the `*.sh` shims in
+# hosts/rpi5/agents/hermes/hermes.nix: stdout is the delivered message.
 hermes-burgie-photo = "nicos_scripts.hermes.burgie_photo:main"
 hermes-calendar-digest = "nicos_scripts.hermes.calendar_digest:main"
 hermes-whatsapp-audit = "nicos_scripts.hermes.whatsapp_audit:main"

@@ -4,19 +4,16 @@ hermes-calendar-digest: the next N days of the personal Nextcloud calendar.
 
 Prints the digest; Hermes delivers stdout verbatim.
 
-Two REPORTs joined on UID, because of one Nextcloud quirk. Expansion has to be the
-server's job (a plain calendar-query returns a recurring event as its master —
-DTSTART in 2025 plus an RRULE), but `<C:expand>` stamps EVERY returned DTSTART
-with a `Z`, floating local times included:
+Two REPORTs joined on UID. A plain calendar-query returns a recurring event as its
+master, so the server has to expand it, but Nextcloud's `<C:expand>` stamps EVERY
+returned DTSTART with a `Z`, floating local times included:
 
     stored                                  expanded     true local
     DTSTART;TZID=Europe/Paris:...T160000    ...T140000Z  16:00 (real UTC)
     DTSTART:...T180000       (floating)     ...T180000Z  18:00 (Z is a lie)
 
-Reading row 2 as UTC shifts it +2h — how the first draft reported an 18:00
-Fest-Noz as 20:00. The payload cannot tell them apart, so the unexpanded pass
-supplies each series' time *kind* and the expanded pass supplies the occurrences.
-Overrides (a Ménage moved 16:00 -> 08:30) then come out right for free.
+The expanded payload cannot tell the two apart, so the unexpanded pass supplies each
+series' time *kind* and the expanded pass its occurrences, overrides included.
 
 Env: CALDAV_{BASE,USER,PASSWORD,PASSWORD_FILE,CALENDAR,DAYS}.
 """

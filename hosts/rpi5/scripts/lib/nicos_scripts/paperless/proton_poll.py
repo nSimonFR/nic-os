@@ -59,8 +59,7 @@ class Config:
     @classmethod
     def from_env(cls, env=None):
         return cls(
-            # Was `os.environ["PAPERLESS_PROTON_DEST"]` at module level — a KeyError on
-            # import, which is why this file could not even be loaded off-host.
+            # Read here, not at import time, so the module loads off-host.
             dest=env_str("PAPERLESS_PROTON_DEST", "", env),
             user=env_str("PROTON_USER", DEFAULT_USER, env),
             pass_file=env_str("PROTON_PASS_FILE", DEFAULT_PASS_FILE, env),

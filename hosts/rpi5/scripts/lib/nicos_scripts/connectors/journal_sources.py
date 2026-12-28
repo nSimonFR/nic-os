@@ -733,10 +733,8 @@ def activity_section(totals):
 
 
 DISPATCH_VOICE = "concis, en français"
-# The cloud dispatch reports every repo it is given, idle ones included.
-# Without the opening rule, intros came out as "voici l'essentiel" filler.
-# Headlines used to read "trois services déployés dans <the deploy repo>": the
-# opening sentence must name features and tickets, never a repo.
+# The cloud dispatch reports every repo it is given, idle ones included. Without the
+# opening rule, intros came out as filler or named the deploy repo.
 WORK_DISPATCH_VOICE = (
     "concis, en français ; ouvre par une seule phrase qui nomme les fonctionnalités"
     " et les tickets (CO-123) avancés ou livrés dans la journée, jamais un dépôt ni"

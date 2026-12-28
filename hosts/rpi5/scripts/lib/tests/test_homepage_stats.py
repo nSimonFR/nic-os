@@ -1,10 +1,5 @@
-"""homepage-stats: 20 fetchers that used to run on exactly one machine.
-
-The blast radius here is low — a bug shows a wrong number on a dashboard — so
-these tests are weighted differently from the destructive units: the machinery
-(cache schema, backfill, error isolation, routing) plus the fetchers whose
-arithmetic has actually been wrong before, each of which carries a comment in the
-source saying so:
+"""homepage-stats: the machinery (cache schema, backfill, error isolation, routing), plus
+the fetchers whose arithmetic has been wrong before:
 
   * wakapi's NANOSECOND durations (/3.6e12)
   * airtrail's SECOND flight durations (/3600, not /60 — that reported 7922 hours
@@ -447,11 +442,8 @@ def test_freereps_reports_distance_in_km_from_metres():
 
 
 def test_freereps_distance_is_month_to_date_but_steps_are_yesterday():
-    # Different windows because they answer different questions. A monthly total
-    # is cumulative, so including a partial today is correct — it just grows.
-    # A single-day figure with a partial day is misleading, and the aggregator
-    # refreshes once every 86400s at an arbitrary hour, so a "today" step count
-    # would be sampled mid-day and then frozen for 24 hours.
+    # A month-to-date total may include a partial today; a single-day figure may not, since
+    # the daily refresh would freeze it for 24 hours.
     seen = []
 
     def answer(cmd):
@@ -488,12 +480,8 @@ def test_freereps_weight_is_the_last_known_not_a_day_total():
 
 
 def test_freereps_pins_the_source_on_sums_but_not_on_the_weigh_in():
-    # health_metrics already carries two sources ("" and "FreeReps Backfill") and
-    # FreeReps only dedups by source priority in its own query layer, so a plain
-    # SUM sees every source at once and would double the step count.
-    # "Most recent weight" has no such problem, and filtering it there would
-    # freeze the tile on the last Apple value once a Withings sync starts writing
-    # its own source — the silent-stale-tile failure mode.
+    # FreeReps dedups its two sources only in its own query layer, so a plain SUM would
+    # double the step count. "Most recent weight" has no such problem and must not pin one.
     seen = []
 
     def answer(cmd):
@@ -543,8 +531,7 @@ def test_showmycards_counts_the_collection_not_the_catalogue():
 
 
 def test_the_collection_value_is_foil_aware():
-    # A foil row priced from prices.eur contributes 0 whenever a printing is
-    # foil-only — how an earlier naive sum came out at 125.07 instead of 148.87.
+    # A foil-only printing priced from prices.eur contributes 0.
     assert "eur_foil" in hs.SHOWMYCARDS_VALUE_SQL
     assert "eur_etched" in hs.SHOWMYCARDS_VALUE_SQL
 
@@ -692,8 +679,8 @@ def test_food_spend_includes_the_categorys_children():
     hs.fetch_sure(cfg, run)
     food_query = next(c for c in run.commands if "WITH food AS" in c)
     assert "parent_id IN" in food_query
-    # The category is matched by name, so its numeric prefix is load-bearing:
-    # renumbering the categories in Sure silently zeroes the tile otherwise.
+    # The category is matched by name: renumbering the categories in Sure silently zeroes
+    # the tile.
     assert "'0 - Food'" in food_query
 
 
@@ -853,9 +840,7 @@ def test_wealthfolio_reads_its_database_read_only(tmp_path):
     assert any("-readonly" in c for c in run.commands if "cost_basis_base" in c)
 
 
-# The issue/PR split this file used to test is gone: both counts were
-# structurally 0 on an instance whose 167 repositories are mirrors and personal
-# pushes. See test_forgejo_counts_mirrors_whose_next_sync_is_in_the_past.
+# Forgejo: see test_forgejo_counts_mirrors_whose_next_sync_is_in_the_past.
 
 
 # ── Calino: counts over Nextcloud's CalDAV ────────────────────────────────────
@@ -1017,9 +1002,8 @@ def test_calino_windows_are_local_days_not_utc(tmp_path):
 
 
 def test_calino_never_reads_firstoccurence_from_postgres(tmp_path):
-    # The trap: oc_calendarobjects.firstoccurence/lastoccurence bound the whole
-    # recurrence set, so a weekly event running for years matches "today" every day of
-    # those years. The count must come from a server-side time-range instead.
+    # oc_calendarobjects.firstoccurence/lastoccurence bound the whole recurrence set, so
+    # the count must come from a server-side time-range.
     cfg = calino_cfg(tmp_path)
     run = calino_run()
     hs.fetch_calino(cfg, run, now=NOW)
@@ -1459,12 +1443,8 @@ def test_a_key_still_empty_after_backfill_is_retried_not_left_for_a_day(tmp_path
 
 # ── the retired constants ─────────────────────────────────────────────────────
 #
-# Schema 14 removed ten fields that could not carry information: six fixed by
-# construction (nextcloud users/shares, vaultwarden users, affine workspaces,
-# beszel systems, reactiveresume users) and four structurally zero (forgejo
-# issues/pulls, karakeep favorites, reactiveresume views). The point of these
-# tests is that they do not come back — a "restore the old field" patch is easy
-# to write and the numbers still render, so nothing else would catch it.
+# Fields that cannot carry information (constant, or structurally zero). Restoring one
+# still renders, so only these tests would catch it.
 
 RETIRED = {
     "nextcloud": {"users", "shares"},
@@ -1575,9 +1555,7 @@ def test_dawarich_points_are_a_seven_day_window_not_all_time():
 
 
 def test_reactive_resume_reports_an_age_because_no_window_fits_a_cv(tmp_path):
-    # "edited in 30 days" reads 0 here (newest edit five weeks back) and "in 90
-    # days" reads all 14 — the disease this change cures. Days-since is never
-    # 0-by-construction.
+    # Days since the last edit, because a fixed window reads 0 or everything.
     pw = tmp_path / "pw"
     pw.write_text("secret\n")
     cfg = hs.Config(psql="PSQL", rxresume_pw_file=str(pw))
@@ -1626,9 +1604,8 @@ def test_the_retired_fields_stay_retired(key, gone):
 
 # ── Aperture ──────────────────────────────────────────────────────────────────
 #
-# The one tile fed from off this host, and the only fetcher with durable state of
-# its own: every counter Aperture exposes is all-time monotonic, so the tile's
-# first two figures are RATES differenced against the previous reading.
+# Its counters are all-time and monotonic, so the first two figures are rates against the
+# previous reading, kept in a state file.
 
 METRICS = """\
 # HELP aperture_captured_requests_total Total number of LLM requests ever captured.
@@ -1689,10 +1666,8 @@ def test_token_total_does_not_double_count_the_cached_reads(tmp_path):
 
 
 def test_the_first_reading_falls_back_to_the_all_time_total(tmp_path):
-    # THE REGRESSION THIS GUARDS: the first version rendered an em dash for both
-    # fields, so on a daily refresh the tile showed nothing at all for 24h and gave
-    # no way to tell "no baseline yet" from "broken". The total is tagged so the
-    # unitless label is not mislabelling it.
+    # No baseline yet: the all-time total, tagged as such, not an em dash that looks broken
+    # for the first 24h.
     out = hs.fetch_aperture(ap_cfg(tmp_path), ap_run(), now=1_000_000)
     assert out["tokens"] == "866M total"
     assert out["requests"] == "237.2k total"
@@ -1777,8 +1752,7 @@ def test_a_counter_reset_reports_no_rate_rather_than_a_negative_one(tmp_path):
 
 
 def test_the_aperture_baseline_is_not_published_on_the_tile(tmp_path):
-    # A raw counter in the served payload would be a fourth field on a
-    # three-field tile — the `locations` mistake this change also removes.
+    # The raw counter stays out of the served payload.
     out = hs.fetch_aperture(ap_cfg(tmp_path), ap_run(), now=1_000_000)
     assert set(out) == {"tokens", "requests", "cached"}
 
@@ -1786,9 +1760,7 @@ def test_the_aperture_baseline_is_not_published_on_the_tile(tmp_path):
 @pytest.mark.parametrize(
     ("n", "text"),
     [
-        # The billions tier: without it this rendered "1,013M" — wider than the tile,
-        # and a thousand-separator inside a unit that already means thousands of
-        # thousands. The counter crossed a billion during this change's deployment.
+        # The billions tier: "1,013M" is wider than the tile.
         (1_012_647_234, "1.01B"),
         (2_500_000_000, "2.50B"),
         (999_400_000, "999M"),

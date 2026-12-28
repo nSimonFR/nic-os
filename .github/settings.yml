@@ -54,46 +54,22 @@ labels:
     color: ffffff
     description: This will not be worked on
 
-# probot/settings reconciles this file on push to the default branch, so nothing
-# below takes effect until the PR carrying it merges — and between merges the
-# live settings can drift from what is written here (a toggle in the web UI is
-# not reverted until the next push that touches this file). If you are comparing
-# `gh api repos/nSimonFR/nic-os/branches/main/protection` against this and they
-# disagree, that is the likely reason, not a broken app.
-#
-# One footgun worth knowing: `null` here means "do not manage", not "remove".
-# 00fd1e9 set `required_pull_request_reviews: null` expecting it to drop the
-# review requirement; the requirement is still live today.
+# probot/settings applies this file on a push to the default branch that touches it.
+# In between, a toggle in the web UI is not reverted, so the live settings can drift.
+# `null` means "do not manage", not "remove".
 branches:
   - name: main
     protection:
-      # The review lives in the repository ruleset "main" (id 14715738), not here:
-      # classic protection takes an App in its bypass list only on organisation
-      # repos, and this one is personal. The ruleset requires the `review-gate`
-      # status (review-gate.yml) instead of an approval, and the nic-os-renovate
-      # App (renovate.json automerge) is its only bypass actor.
-      # nSimonFR-ai is shared with the agents and must never be one.
-      # `null` is "do not manage": the classic rule was removed through the API.
-      # Putting a review block back here would block the App again.
+      # The review rule is the `review-gate` status in the repository ruleset "main" below:
+      # classic protection takes an App in its bypass list only on organisation repos, so a
+      # review block here would block nic-os-renovate.
       required_pull_request_reviews: null
-      # The four jobs of .github/workflows/nix.yml, plus `hashes` from
-      # nix-hashes.yml. These are the context names GitHub actually reported on
-      # green runs of those workflows, not names derived from the YAML — a context
-      # that never arrives leaves every PR waiting forever on a check that will
-      # not come.
+      # The jobs of nix.yml plus `hashes` from nix-hashes.yml, by the context names GitHub
+      # reports. Rename a job there and here in the same commit: a required context that never
+      # arrives blocks every PR, which is also why neither workflow filters on `paths:`.
+      # `hashes` is required because eval cannot see a stale fixed-output hash.
       #
-      # So: if you rename a job in nix.yml, rename it here in the same commit.
-      #
-      # `hashes` is required for the same reason it exists: eval cannot see a
-      # stale fixed-output hash, so before it, a Renovate bump with two dead
-      # hashes was green on all four checks and merged straight into an
-      # unbuildable main (2026-08-19). It is why nix-hashes.yml has no `paths:`
-      # filter — a required context must report on every PR, including the ones
-      # that touch nothing under pkgs/.
-      #
-      # strict is false on purpose. `true` additionally requires a branch to be
-      # up to date with main before merging, which on a rebase-only repo means
-      # re-running all four checks after every unrelated merge.
+      # strict is false: `true` would re-run every check after each unrelated merge.
       required_status_checks:
         strict: false
         contexts:
@@ -102,37 +78,22 @@ branches:
           - eval nBookPro
           - scripts
           - hashes
-          # `build rpi5` is the only check that builds: eval passes on a
-          # package that fails to build. It also builds what Hydra has not
-          # (nodejs 26.9.0 = ~4h of V8) within its 345 min, before deploy-rpi5's
-          # 180 min run on main has to.
-          # Like `hashes`, it reports on every PR rather than filtering on
-          # paths, because a required context that never arrives leaves a PR
-          # waiting forever.
+          # The only check that builds: eval passes on a package that fails to build. It also
+          # builds what Hydra has not (nodejs 26.9.0 = ~4h of V8) within its 345 min, before
+          # deploy-rpi5's 180 min run on main has to.
           - build rpi5
-      # Off, deliberately, and this is a change from what this file used to
-      # declare. It is the escape hatch: with a required review and four required
-      # checks, `true` means a CI outage — a runner incident, a bad flake input,
-      # a rate-limited substituter — locks main until CI recovers, including
-      # locking the PR that would fix it. On a single-maintainer repo that is a
-      # worse failure than the one it prevents.
-      #
-      # It does not weaken the normal path: the gates still apply, an override is
-      # a deliberate act.
+      # The escape hatch: with `true`, a CI outage would lock main, including the PR that
+      # fixes it.
       enforce_admins: false
       restrictions: null
 
-# The repository ruleset, which holds the merge rule (classic protection above
-# keeps only the CI checks): no required approval, but the `review-gate` status
-# from GitHub Actions (integration 15368), which review-gate.yml posts on the PR
-# head once Nico approved it. probot/settings matches by `name`, compares the whole
-# object with what GitHub returns, and DELETES any ruleset not listed here — so
-# keep every field, in GitHub's rule order, and add rulesets here rather than in
-# the UI.
+# The merge rule: no required approval, but the `review-gate` status from GitHub Actions
+# (integration 15368), posted on the PR head once Nico approved it. probot/settings
+# compares the whole object with what GitHub returns and DELETES any ruleset not listed
+# here: keep every field, in GitHub's rule order, and add rulesets here, not in the UI.
 #
-# nic-os-renovate (App 5756929) is the only bypass actor: it lets Renovate merge
-# its automerge bumps without the gate (renovate.json: minor/patch, claude-code, t3code). nSimonFR-ai is shared with
-# the agents and must never be one.
+# nic-os-renovate (App 5756929) is the only bypass actor, for its automerge bumps
+# (renovate.json). nSimonFR-ai is shared with the agents and must never be one.
 rulesets:
   - name: main
     target: branch

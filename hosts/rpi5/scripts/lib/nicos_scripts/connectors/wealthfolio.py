@@ -1,70 +1,34 @@
 #!/usr/bin/env python3
-"""Mirror Sure into Wealthfolio. One direction only.
+"""Mirror Sure into Wealthfolio. One direction only; Sure is the single writer.
 
-Sure is the single writer. Wealthfolio is a read-only view whose whole content
-is derived from this script, so nothing there needs to be edited by hand and
-nothing here reads Wealthfolio's own state as truth.
+SNAPSHOTS, NOT ACTIVITIES. Sure's investment accounts are balance-tracked, with only a
+handful of trades, so importing through `POST /activities` would mean inventing entry
+prices and dates. `TrackingMode.HOLDINGS` with `POST /api/v1/snapshots/import` takes
+what Sure has: the positions held in an account on a date. Wealthfolio re-prices the
+previous snapshot's quantities at current quotes, so a position going 269 -> 369 shares
+is a contribution, not a gain, and sparse keyframes still give a daily history.
 
-WHY SNAPSHOTS AND NOT ACTIVITIES. Wealthfolio's obvious import path is
-`POST /activities` — buys and sells, from which it derives holdings. Sure does
-not have that data: its investment accounts are balance-tracked (10 accounts,
-1200-odd holdings rows, but only 8 rows in `trades`), so a transaction history
-would have to be invented. The first attempt did exactly that — one synthesised
-BUY per position at the price Sure first recorded, plus a DEPOSIT to stop cash
-going negative — and it works, but every number it produces about *performance*
-is fiction, because the entry price and date are made up.
+IDEMPOTENT BY CONSTRUCTION. `AccountStateSnapshot::stable_id` is a UUIDv5 of account +
+date and the repository does `replace_into`: a re-run overwrites, and a closed position
+is simply absent from the next snapshot. Hence no diffing code.
 
-Wealthfolio has a second mode that matches Sure exactly: `TrackingMode.HOLDINGS`,
-"holdings are manually entered or imported directly", whose write path is
-`POST /api/v1/snapshots/import`. A snapshot is a full declarative statement of
-the positions held in an account on a date — the same shape as a row in Sure's
-`holdings` table. Feeding those in:
+SYMBOLS. `CRYPTO:X -> X-USD` turns Sure's crypto tickers into Yahoo's pairs.
+SYMBOL_OVERRIDES is for what the rule gets wrong. Everything else passes through,
+including the Morningstar `0P...F` funds.
 
-  * removes the invented trades entirely, and with them the cost-basis problem
-    (Sure only knows cost basis for a handful of positions);
-  * gets performance right anyway. Wealthfolio infers external flows by
-    re-pricing the previous snapshot's QUANTITIES at current quotes, so a
-    position going 269 -> 369 shares is booked as a contribution rather than a
-    gain. Cost basis never enters the return calculation;
-  * fills the gaps. Two keyframes a year apart produced 501 daily valuation
-    rows, each re-priced from Yahoo. Sparse input, dense history.
+GOALS ARE NOT MIRRORED. Wealthfolio caps an account's allocation across all goals at
+100%, so a mirrored goal breaks the ones made in the app.
 
-IDEMPOTENCY IS STRUCTURAL, NOT DEFENDED. `AccountStateSnapshot::stable_id`
-derives a UUIDv5 from "wealthfolio:snapshot:{account_id}:{date}", and the
-repository does `replace_into`. Same account + same date is the same row, so a
-re-run overwrites rather than duplicates and there is nothing here to
-de-duplicate. Every position change falls out of that for free: a closed
-position is one that is absent from the next snapshot, a new one is present in
-it, a re-mapped symbol is simply the new truth. There is no diffing code
-because there is nothing to diff.
+ALTERNATIVE ASSETS. Property and Loan are no Wealthfolio account type: they go in
+through `/alternative-assets`, the loan linked to the property so net worth shows equity.
 
-SYMBOLS. Sure carries CoinStats-style crypto tickers (`CRYPTO:BTC`) and Yahoo —
-Wealthfolio's provider — wants pairs (`BTC-USD`). That is a RULE, not a table:
-`CRYPTO:X -> X-USD` resolves for every crypto in the data, including ETHX.
-SYMBOL_OVERRIDES exists for the cases the rule gets wrong, and is empty until
-one shows up. Everything else passes through untouched — the Paris/Frankfurt
-listings and the three Morningstar `0P...F` employee-savings funds all resolve
-on Yahoo as-is.
-
-GOALS ARE NOT MIRRORED. They were, briefly, and it did not survive contact:
-Wealthfolio caps an account's allocation across all goals at 100%, so the
-mirrored goal and the one nSimon made in the app fought over the same five
-accounts and one of them was always broken. Goals are his, owned in Wealthfolio,
-and Sure's stay in Sure. Nothing here touches /goals.
-
-ALTERNATIVE ASSETS. Sure's Property and Loan have no account type in
-Wealthfolio (it has only SECURITIES/CASH/CREDIT_CARD/CRYPTOCURRENCY), but they
-do have an asset kind. They go in via `/alternative-assets`, and the loan is
-LINKED to the property, so net worth shows equity instead of two unrelated
-numbers.
+Cash, savings and the credit card are not mirrored: that is Sure's job.
 
 Env contract (all set by hosts/rpi5/finance/wealthfolio-sync.nix):
-  WF_URL          Wealthfolio API base. Defaults to the loopback bind, which
-                  deliberately bypasses the read-only nginx allowlist on :3700.
-  WF_PASSWORD     login password (agenix)
-  SURE_DB         Sure's PostgreSQL database name
-  (Cash, savings and the credit card are NOT mirrored — that is Sure's job, and
-  a second copy is a second place for the same number to be slightly wrong in.)
+    WF_URL          Wealthfolio API base. Defaults to the loopback bind, which
+                    bypasses the read-only nginx allowlist on :3700.
+    WF_PASSWORD     login password (agenix)
+    SURE_DB         Sure's PostgreSQL database name
   BACKFILL_FROM   "" (default) syncs the latest date only; "2025-04-01" walks
                   history from there. Set once for the initial load.
   STATE_DIR       systemd StateDirectory
@@ -89,13 +53,9 @@ DEFAULT_STATE_DIR = "/var/lib/wealthfolio-sync"
 DEFAULT_RUNUSER = "runuser"
 DEFAULT_PSQL = "psql"
 
-# Sure's accountable_type -> Wealthfolio account type. Wealthfolio has exactly
-# four (accounts_constants.rs), so Property and Loan are NOT here: they are not
-# accounts at all on that side, they are alternative assets. See sync_alternatives.
-# Investments only. Depository and CreditCard are deliberately absent: current
-# accounts, savings and the card are Sure's job, and duplicating them here bought
-# a second place for the same numbers to be slightly wrong in. Wealthfolio holds
-# what it is good at — positions, and the property/loan pair.
+# Sure's accountable_type -> Wealthfolio account type (accounts_constants.rs). Investments
+# only: Depository and CreditCard stay in Sure, and Property and Loan are alternative
+# assets there (see sync_alternatives).
 ACCOUNT_TYPES = {
     "Investment": "SECURITIES",
     "Crypto": "CRYPTOCURRENCY",
@@ -106,18 +66,16 @@ ACCOUNT_TYPES = {
 # is a table that drifts from it.
 SYMBOL_OVERRIDES = {}
 
-# Sure account name -> the Wealthfolio account it is folded into, and the cost
-# basis for positions Sure cannot price. BOTH ARE PERSONAL DATA, so both come
-# from the agenix env at runtime and neither is written here: this repo is
-# public, and a wallet identifier published beside an exact holding is
-# resolvable to the full address on-chain.
+# Sure account name -> the Wealthfolio account it is folded into, and the cost basis for
+# positions Sure cannot price. Both are personal data, so they come from the agenix env:
+# this repo is public, and a wallet name beside an exact holding resolves to its on-chain
+# address.
 #
 # WEALTHFOLIO_WALLET_GROUPS  {"<sure account>": "<wealthfolio account>", ...}
 # WEALTHFOLIO_COST_BASIS     {"<account>|<symbol>": <total in the position's
 #                             quote currency>, ...}
 #
-# Both default to empty, which is the safe shape: no grouping (every Sure
-# account maps to itself) and no override (Sure's own basis, or none).
+# Empty means no grouping and no override.
 WALLET_GROUPS = {}
 COST_BASIS_OVERRIDES = {}
 
@@ -179,14 +137,12 @@ def apply_cost_basis_overrides(account, rows):
 def merge_positions(rows):
     """Sum positions that share a symbol after grouping.
 
-    Necessary, not defensive: a wallet can hold a coin at its own address AND
-    the same asset via a staking account — two Sure accounts, one holding. Left
-    unmerged the snapshot carries the symbol twice and the second silently wins.
+    A wallet can hold a coin at its own address AND through a staking account; left
+    unmerged, the snapshot carries the symbol twice and the second silently wins.
 
-    Cost basis is summed as MONEY (quantity x avgCost) and re-divided, so the
-    result is a weighted average rather than the average of two averages. A
-    position missing avgCost makes the whole merged basis unknown — averaging
-    over the ones that have it would understate what was paid.
+    Cost basis is summed as money (quantity x avgCost) and re-divided. A position
+    missing avgCost makes the merged basis unknown: averaging the others would
+    understate what was paid.
     """
     merged = {}
     for pos in rows:
@@ -349,24 +305,15 @@ def sure_positions(cfg, run, since):
             "quantity": qty,
             "currency": "USD" if is_crypto_pair(symbol) else ccy,
         }
-        # Crypto has no cost basis in Sure at all. Sending 0 would render as a
-        # 100%-gain position; omitting it leaves the column honestly blank.
-        # Crypto used to be excluded here, because Sure had no cost basis for
-        # it and sending 0 renders as a 100% gain. It has one now — written from
-        # nSimon's exchange exports and the on-chain trace, marked manual and
-        # LOCKED so a CoinStats resync cannot recompute over it — so Sure is the
-        # source for crypto as for everything else, and COST_BASIS_OVERRIDES is
-        # only the fallback for what Sure still does not know.
+        # Sending 0 would render as a 100% gain; omitting it leaves the column blank.
+        # Sure's own basis wins, crypto included; COST_BASIS_OVERRIDES fills in what
+        # Sure does not know.
         if basis:
             pos["avgCost"] = basis
-        # `mic` is read but deliberately NOT sent. Sure's exchange_operating_mic
-        # is not always a MIC: the German listings carry the string "GER"
-        # (SXRT.DE, MAGR.DE), and passing that through pins the asset to a
-        # non-existent exchange, so Yahoo never quotes it and the position
-        # values at zero — silently, since the quantity is still right.
-        # Wealthfolio resolves the real MIC from the symbol suffix on its own
-        # (.DE -> XETR, verified against /snapshots/import/check), which is
-        # strictly better than anything Sure can tell us.
+        # `mic` is read but not sent. Sure's exchange_operating_mic is not always a MIC
+        # (German listings carry "GER"), and a non-existent exchange is never quoted, so
+        # the position silently values at zero. Wealthfolio resolves the MIC from the
+        # symbol suffix (.DE -> XETR).
         out.setdefault((wallet_group(name.strip()), date), []).append(pos)
     # k is (account, date) — the override is keyed on the account alone.
     return {
@@ -377,13 +324,9 @@ def sure_positions(cfg, run, since):
 def sure_trades(cfg, run):
     """Sure's real buys — actual dates, actual prices, no inference.
 
-    There are only a handful (Sure's investment accounts are balance-tracked),
-    but they are REAL, which the snapshot path's prices are not: those are
-    whatever the position was worth on the day Sure started watching it. An
-    account whose every position has a trade can therefore be tracked by
-    TRANSACTIONS instead of HOLDINGS, and Wealthfolio will compute TWR and IRR
-    for it — both of which it refuses in holdings mode, because it has no
-    observed cash flows to compute them from.
+    An account whose every position has a trade can be tracked by TRANSACTIONS
+    instead of HOLDINGS, and Wealthfolio then computes TWR and IRR for it, which it
+    refuses in holdings mode for want of observed cash flows.
     """
     rows = pg(
         cfg,
@@ -417,15 +360,9 @@ def sure_alternatives(cfg, run):
     """Property and Loan — Wealthfolio alternative assets, not accounts.
 
     Carries the ORIGIN as well as the current value: the earliest balance Sure
-    recorded, and its amount. Without it the flat and the mortgage each show a
-    number with no history, so the app cannot say the property is up an amountk
-    or that an amountk of the loan is repaid — which is most of why they are
-    worth mirroring at all.
-
-    Sure has no purchase_price/purchase_date column on either (properties has
-    year_built and an AVM provider; loans has initial_balance, but only the
-    loan). The first balance row is the same fact recorded differently, and it
-    exists for both.
+    recorded, and its date. Without it the app cannot show how much the property
+    gained or how much of the loan is repaid. Sure has no purchase price or date
+    column on either.
     """
     rows = pg(
         cfg,
@@ -461,17 +398,10 @@ def sure_alternatives(cfg, run):
 class Wealthfolio:
     """The REST API, carrying the session cookie by hand.
 
-    A CookieProcessor is the obvious way to do this and it silently does not
-    work. The service runs with WF_COOKIE_SECURE=true — it must, because
-    Tailscale Serve terminates TLS in front of it — so `wf_session` comes back
-    flagged Secure. We talk to the loopback bind over plain HTTP, and every
-    conforming cookie jar (including http.cookiejar) REFUSES to store a Secure
-    cookie received over an insecure scheme. The jar stays empty, the next call
-    401s, and nothing anywhere says why.
-
-    Reading Set-Cookie off the login response and echoing it back sidesteps the
-    policy rather than weakening it: the flag still protects the browser, and
-    this hop never leaves the machine.
+    The service runs with WF_COOKIE_SECURE=true (Tailscale Serve terminates TLS in
+    front of it), and we dial the loopback bind over plain HTTP: every conforming
+    cookie jar, http.cookiejar included, silently refuses a Secure cookie there, and
+    the next call 401s. So Set-Cookie is read off the login response and echoed back.
     """
 
     def __init__(self, base, opener=None):
@@ -662,12 +592,9 @@ def sync_alternatives(wf, log, alternatives, today, dry_run, history=None):
             f"/alternative-assets/{ids['liability']}/link-liability",
             {"targetAssetId": ids["property"]},
         )
-        # link-liability REPLACES the asset's metadata object rather than
-        # merging into it, so purchase_price/purchase_date are collateral: the
-        # link returns 204 and the origin is silently gone. Verified against the
-        # running server — metadata goes from {purchase_date, purchase_price} to
-        # {linked_asset_id}. Putting them back afterwards sticks, and the link
-        # survives it.
+        # link-liability REPLACES the asset's metadata instead of merging into it, so
+        # purchase_price/purchase_date are lost while it answers 204. Put them back
+        # afterwards: the link survives that.
         origin = next((a for a in alternatives if a["kind"] == "liability"), None)
         if origin and origin.get("start_value") and origin.get("start_date"):
             wf.call(
@@ -740,12 +667,9 @@ def sync_portfolios(wf, log, members, dry_run):
 def post_activity(wf, body):
     """POST one activity, treating "already there" as success.
 
-    Activities are NOT upserted the way snapshots are. The server detects a
-    duplicate and answers 409 DUPLICATE_ACTIVITY (a 400 before 3.13), so the
-    second run of a timer would abort the whole account on its first re-post.
-    That answer IS the idempotency guarantee — it means the row exists and
-    matches — so it is swallowed rather than guarded against with a
-    read-then-write race. Other conflicts are 409 too, hence the code check.
+    Activities are not upserted like snapshots: a duplicate answers 409
+    DUPLICATE_ACTIVITY (400 before 3.13), which means the row exists and matches.
+    Other conflicts are 409 too, hence the code check.
     """
     try:
         wf.call("POST", "/activities", body)

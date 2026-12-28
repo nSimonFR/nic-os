@@ -1,8 +1,5 @@
 #!/usr/bin/env python3
-"""Tiny stats aggregation API for the homepage tiles.
-
-Aggregates data from multiple service APIs into simple JSON endpoints,
-refreshed once per day. Serves on 127.0.0.1:8087.
+"""Tiny stats aggregation API for the homepage tiles, on 127.0.0.1:8087.
 
 Endpoints (one per homepage tile, three stats each):
   /          — all stats
@@ -43,46 +40,26 @@ Endpoints (one per homepage tile, three stats each):
                connector's credentials; Ryot V11 Postgres when Spotify fails
                (these three are LIVE_KEYS: the page header band)
 
-A NOTE ON WHAT BELONGS ON A TILE. Three of these used to spend a field on a
-number that cannot change: Nextcloud's `users` (1 on a single-user server),
-Vaultwarden's `users` (2), AFFiNE's `workspaces` (4), Beszel's `systems` (2) —
-and three more on a number that is structurally 0: Nextcloud's `shares`,
-Forgejo's `issues`/`pulls` (167 repos, all mirrors), Reactive Resume's `views`.
-A dashboard field earns its third of a tile by being able to tell you something
-you did not already know, so each of those was replaced by a figure with a time
-window or a threshold in it. `alerts` is the shape to copy: 0 nearly always, and
-the one day it is not, that is the whole point.
+A tile field must be able to change: a constant (users on a single-user server) or a
+structural 0 (issues on a mirror-only Forgejo) says nothing. Prefer a time window or a
+threshold. An alarm that reads 0 when healthy is fine.
 
-Every homepage tile reads its stats from here rather than from the app itself,
-including the two that have a native homepage widget (Nextcloud, Beszel).
-Native widgets cannot be rate-limited from homepage's config, and homepage's
-`customapi` widget defaults to refreshInterval = 10s — so the AFFiNE tile used
-to POST a GraphQL query at AFFiNE every 10 seconds. Routing everything
-through here means one fetch per day per service, and no API key or password
-sitting in the dashboard config.
+Every tile reads from here, even where homepage has a native widget: those cannot be
+rate-limited, `customapi` defaults to a 10 s refresh, and no API key has to sit in the
+dashboard config.
 
-Refresh cadence: 86400s (daily). The stats are written to disk after each
-refresh so a service restart preserves the last good values rather than serving
-an empty payload until the next nightly refresh.
+Refreshed daily, except LIVE_KEYS. The stats are written to disk after each refresh, so
+a restart keeps the last good values.
 
-Sure used to be the exception here: socket-activated with a 600s idle timer, and
-its fetcher called the REST API, so the daily poll woke Puma for ten minutes to
-read three numbers. It reads Postgres now like the rest, so nothing wakes it.
-
-Paperless, Reactive Resume, Gramps Web, Vaultwarden, Wakapi, Dawarich, AirTrail
-and Forgejo are also socket-activated (except Dawarich, which is always-on),
-and their stats likewise come from reading their database directly
-(SQLite, or Postgres as the postgres superuser via peer auth) rather than
-their HTTP API, so polling never wakes them at all and no per-app API key or
-role password is needed.
+Most services here are socket-activated, so their stats come from reading the database
+directly (SQLite, or Postgres as the superuser over peer auth): polling their HTTP API
+would wake them.
 
 State file: $STATE_DIRECTORY/stats.json (set by systemd StateDirectory=).
 Falls back to /var/lib/homepage-stats/stats.json if not in a unit.
 
-Every fetcher takes `(cfg, run)`: `cfg` carries the paths (so no path is baked
-into the module any more) and `run` executes one command — the seam the tests
-substitute, which is what makes 20 fetchers checkable without the services they
-read from.
+Every fetcher takes `(cfg, run)`: `cfg` carries the paths and `run` executes one
+command, which is the seam the tests substitute.
 """
 
 import collections
@@ -107,40 +84,9 @@ DEFAULT_STATE_DIR = "/var/lib/homepage-stats"
 REFRESH_INTERVAL = 86400  # seconds — see module docstring
 RETRY_INTERVAL = 60  # seconds; one more go at a key that came back empty
 
-# Bump whenever a fetcher changes WHICH fields it reports (renaming wakapi's
-# heartbeats→today, say) — or what an existing field MEANS, which is just as stale a
-# cache even though the shape still validates. backfill_missing only re-fetches keys
-# that are entirely absent, so without this the old value survives until the next daily
-# refresh, up to 24h after the rebuild that changed it: schema 12 is calino's `tasks`
-# going from "every open task" (76) to "pending, dated and due" (5), which would
-# otherwise have sat there reading 76 under a "Tasks due" label.
-#
-# 13 replaces home assistant's people_home/lights_on/switches_on with day/cost/heating
-# — all three field names change at once, so without a bump every one of them renders
-# as NaN until the next nightly refresh.
-#
-# 14 retires the constant and structurally-zero fields (see the module docstring):
-# nextcloud users/shares → contacts/storage, vaultwarden users → changed_30d,
-# affine workspaces → edited_7d, beszel systems → peak_temp, karakeep favorites →
-# untagged, forgejo issues/pulls → stale_mirrors/size, reactiveresume users/views →
-# public/edited_30d, dawarich points → points over 7 days (same NAME, different
-# meaning — exactly the case the paragraph above says to bump for), and drops
-# showmycards' `locations`, which no tile ever mapped.
-#
-# 15 is a pure MEANING change with no rename, which is the case this counter exists
-# for: aperture's `tokens`/`requests` went from a bare em dash on the first reading
-# to a tagged all-time fallback ("913M total"). Without the bump the cached em dash
-# would have survived until the next nightly refresh — i.e. the tile stays blank for
-# a day, which is the very bug the change fixes.
-#
-# 16 adds the `dsh` key. A brand-new key does NOT strictly need a bump —
-# backfill_missing fetches keys the cache has no entry for — but the bump costs one
-# refetch and removes the need to reason about it, and this same rebuild moves dsh
-# out of Backend into Apps, so the tile is new to the dashboard either way.
-#
-# 17 fixes wakapi's today/last_30d (string comparisons against an integer epoch-ms
-# column, so both read 0), and forgejo's stale_mirrors now means "not synced in 48 h"
-# rather than "past its 8 h interval". Same fields, new meaning: bump.
+# Bump whenever a fetcher changes WHICH fields it reports, or what an existing field
+# MEANS: backfill_missing only fetches keys that are absent, so a stale value would
+# otherwise survive until the next daily refresh. A new key alone needs no bump.
 STATS_SCHEMA = 17
 
 
@@ -172,11 +118,8 @@ class Config:
     # widget, which needed a superuser password in plaintext in the tile config.
     beszel_db: str = "/var/lib/private/beszel-hub/beszel_data/data.db"
     switch_dir: str = "/mnt/data/death-plan-switch"
-    # ShowMyCards (hosts/rpi5/life/showmycards.nix): socket-activated with a 600s idle timer, so
-    # the same read-only-SQLite trick applies — its HTTP API is the ONLY thing that can
-    # wake it, and a widget polling :8330 would pin both processes awake permanently on
-    # a 3.9 GB box. The DB is 0750 showmycards:showmycards; this service runs as root.
-    # Lives on /mnt/data, never / (the catalogue is ~0.9 GB).
+    # ShowMyCards (hosts/rpi5/life/showmycards.nix): socket-activated, and only its HTTP API
+    # wakes it, so read the SQLite file. It is 0750 showmycards; this service runs as root.
     showmycards_db: str = "/mnt/data/showmycards/database.db"
     # OpenKnowledge notes (hosts/rpi5/knowledge/open-knowledge.nix): plain markdown, counted from
     # the filesystem so the poll never touches the app.
@@ -190,12 +133,9 @@ class Config:
     # itself, not from Ryot, which only catches up every 2 h.
     spotify_env_file: str = "/run/agenix/spotify-connector-env"
 
-    # Reactive Resume's Postgres role/db (hosts/rpi5/knowledge/reactive-resume.nix, shared cluster).
-    # pg_hba requires scram-sha-256 for this role (see pg_hba_file_rules), so the
-    # password is read from the same agenix secret reactive-resume-env uses; root
-    # can read it despite owner=postgres (root bypasses file permission bits).
-    # Postgres isn't part of the socket-activated tier, so querying it never wakes
-    # the reactive-resume Node service either.
+    # Reactive Resume's Postgres role/db (hosts/rpi5/knowledge/reactive-resume.nix, shared
+    # cluster). pg_hba requires scram-sha-256 for this role, so the password comes from the
+    # agenix secret reactive-resume-env uses.
     rxresume_db: str = "reactive_resume"
     rxresume_role: str = "reactive_resume"
     rxresume_pw_file: str = "/run/agenix/reactive-resume-db-password"
@@ -205,11 +145,8 @@ class Config:
     nextcloud_info_url: str = (
         "http://127.0.0.1:8091/ocs/v2.php/apps/serverinfo/api/v1/info?format=json"
     )
-    # serverinfo reports num_files and num_shares but nothing per-window and no
-    # contact count, so the two figures that replaced `users`/`shares` come from
-    # Nextcloud's Postgres instead (same superuser-over-peer route as forgejo).
-    # Both sources are read in one fetch; Nextcloud is always-on, so neither wakes
-    # anything.
+    # serverinfo has no contact count and nothing per-window, so those come from Nextcloud's
+    # Postgres (superuser over peer auth, as for forgejo).
     nextcloud_db: str = "nextcloud_production"
     # Calino (hosts/rpi5/knowledge/calino.nix) stores nothing of its own — the calendars it
     # renders are Nextcloud's — so its tile reads Nextcloud's CalDAV. Same always-on
@@ -230,18 +167,14 @@ class Config:
     wealthfolio_db: str = "/var/lib/wealthfolio/wealthfolio.db"
     immich_url: str = "http://127.0.0.1:2283"
     hass_url: str = "http://127.0.0.1:8123"
-    # Home Assistant's recorder database (hosts/rpi5/home-assistant/default.nix). The tile
-    # needs LONG-TERM STATISTICS — ha-linky's hourly Enedis backfill — and those are
-    # not on the REST API at all, only on the websocket one. Read-only, and this
-    # service runs as root so hass's 0700 state dir is reachable, same as
-    # wealthfolio_db. HA is always-on, so nothing here is about avoiding a wake.
+    # Home Assistant's recorder database (hosts/rpi5/home-assistant/default.nix). The
+    # long-term statistics (ha-linky's hourly Enedis backfill) are not on the REST API, only
+    # on the websocket one.
     hass_db: str = "/var/lib/hass/home-assistant_v2.db"
 
-    # Aperture's Prometheus endpoint (hosts/rpi5/agents/aperture-sync.nix grants
-    # `read_metrics` to nSimonFR@github; without it this 403s, and `admin` does
-    # NOT imply it). Aperture is a Tailscale-managed service on the tailnet, not a
-    # unit on this host — it is the one tile whose data comes from off-box, which
-    # is also why it has no `nic.services` entry and rides `nic.externalTiles`.
+    # Aperture's Prometheus endpoint. Needs the `read_metrics` grant to nSimonFR@github
+    # (hosts/rpi5/agents/aperture-sync.nix), which `admin` does not imply; 403 without it.
+    # Aperture is a Tailscale service, not a unit here, so it rides `nic.externalTiles`.
     aperture_metrics_url: str = "http://ai.gate-mintaka.ts.net/metrics"
 
     # Pocket ID (hosts/rpi5/security/pocket-id.nix): read-only SQLite, root reads
@@ -459,16 +392,9 @@ def curl_text(cfg, run, *args):
 def compact(n):
     """A large count at tile width: 865_900_000 -> "866M", 15_641 -> "15.6k".
 
-    Token counts run to nine figures, and homepage's `number` formatter would
-    render that as "865,900,000" — wider than the tile. Thousands keep one
-    decimal because the interesting range for requests-per-day is 1–20k, where
-    "1k" and "1.9k" are meaningfully different; millions do not, because nobody
-    reads the tenth of a million.
-
-    Billions get their own tier rather than running the millions one past 1000:
-    the all-time token counter crossed a billion during this change's own
-    deployment and rendered "1,013M", which is both wider than the tile and a
-    thousand-separator inside a unit that already means thousands-of-thousands.
+    homepage's `number` formatter would render nine digits, wider than the tile.
+    Thousands keep one decimal (requests per day range over 1–20k), millions none, and
+    billions have their own tier.
     """
     n = float(n)
     if abs(n) >= 1_000_000_000:
@@ -486,16 +412,10 @@ def compact(n):
 def fetch_sure(cfg, run):
     """This month against its budget, spendable cash, and activity.
 
-    Everything comes from Postgres now, which changed the shape of this fetcher
-    for the better: it used to call /api/v1/accounts and /api/v1/transactions,
-    and Sure is socket-activated with a 600s idle timer, so the daily poll woke
-    Puma for ten minutes to read three numbers. Reading the database directly
-    means it never wakes at all — the same trick paperless/karakeep/vaultwarden
-    already use — and no SURE_KEY is needed.
+    Reads Postgres: Sure is socket-activated with a 600s idle timer, so an API call
+    would keep Puma up for ten minutes.
 
-    Net worth is deliberately absent: it moved to the Wealthfolio tile, which
-    is the thing that models the flat and the mortgage and is therefore the
-    only place the number is complete.
+    No net worth here: only the Wealthfolio tile counts the flat and the mortgage.
     """
     spend = pg_superuser(
         cfg,
@@ -520,15 +440,10 @@ def fetch_sure(cfg, run):
         ORDER BY start_date DESC LIMIT 1
     """,
     )
-    # Spendable cash: depositories only. Credit cards are liabilities and
-    # investment/crypto accounts are not cash, so neither belongs in "what is
-    # left to spend".
+    # Spendable cash: depositories only, no credit cards nor investments.
     #
-    # The bracketed half excludes the Livret A, which is nearly all of the
-    # balance (EUR 6,400 of EUR 6,716) and is savings rather than money to
-    # spend this month — so the headline figure flatters what is actually
-    # available. Matched on name because Sure has no "savings" flag on a
-    # depository.
+    # The bracketed half excludes the Livret A, which is savings. Matched on name:
+    # Sure has no "savings" flag on a depository.
     cash = pg_superuser(
         cfg,
         run,
@@ -617,14 +532,10 @@ def days_ago(n):
 def pct_delta(current, baseline):
     """`current` against `baseline`, for the bracketed half of a tile value.
 
-    Percent rather than an absolute difference because the two sides are not
-    always measured over the same number of days — Enedis leaves gaps, so a
-    window total can be short simply for want of data. Comparing daily MEANS and
-    reporting the change as a percentage is the shape that survives that; see
-    fetch_homeassistant.
+    A percentage of daily MEANS, because the two sides can cover a different number
+    of days (Enedis leaves gaps); see fetch_homeassistant.
 
-    An em dash when there is no baseline to divide by: "+100%" against nothing
-    reads as a real measurement, and it is not one.
+    An em dash when there is no baseline to divide by.
     """
     if not baseline:
         return "—"
@@ -644,20 +555,14 @@ def watt_hours(wh):
 def fetch_wealthfolio(cfg, run):
     """Net worth and month-to-date return, from Wealthfolio's own numbers.
 
-    Everything here is what the app computes, not what this script derives.
-    That matters most for the month figure: Wealthfolio is running in HOLDINGS
-    tracking mode (the accounts are mirrored from Sure, which is balance- not
-    trade-tracked), and in that mode it explicitly REFUSES to state a gain
-    amount — `summary.amountStatus` comes back "unavailable", because external
-    cash flows are inferred from snapshot deltas rather than observed. Deriving
-    the amount here anyway gives -€21k for a month that returned +3.75%, since
-    a cash transfer out of an account is indistinguishable from a loss. So the
-    tile shows the PERCENT, which the app does compute (`returns.valueReturn`),
-    and no amount at all.
+    The accounts are in HOLDINGS tracking mode, where cash flows are inferred from
+    snapshot deltas, so the app refuses to state a gain amount
+    (`summary.amountStatus` = "unavailable"). Do not derive one: a transfer out of an
+    account looks like a loss. The tile shows the percentage the app computes
+    (`returns.valueReturn`).
 
-    Talks to the loopback bind, deliberately: :3700 is the read-only nginx
-    vhost, and while every call here is a read, /performance/summary is a POST
-    and would have to be re-allowed there for no reason.
+    Uses the loopback bind: /performance/summary is a POST, which the read-only nginx
+    vhost on :3700 refuses.
     """
     password = env_var(cfg, "WEALTHFOLIO_PASSWORD")
     jar = os.path.join(cfg.state_dir, "wealthfolio-cookies.txt")
@@ -719,23 +624,14 @@ def fetch_wealthfolio(cfg, run):
 
     assets = float(net.get("assets", {}).get("total") or 0)
     liabilities = float(net.get("liabilities", {}).get("total") or 0)
-    # What the positions cost, i.e. the money originally put in. NOT
-    # net_contribution, which is the obvious-looking field and is flat ZERO
-    # here: contributions are a transaction-mode concept, and these accounts
-    # are holdings-tracked. Cost basis is only known for what Sure knew a basis
-    # for — the securities — so the ~€940 of crypto contributes market value
-    # with no cost, which understates this slightly rather than inventing one.
+    # What the positions cost. Not net_contribution, which is flat zero for
+    # holdings-tracked accounts. Crypto Sure has no basis for counts as market value with
+    # no cost, which understates this slightly. Market value comes from the same row, so
+    # the gain below compares two numbers of the same date.
     #
-    # Market value comes from the same row so the gain below is a difference
-    # between two numbers calculated on the same date, rather than one from the
-    # API and one from the table.
-    #
-    # The EXISTS clause is not belt-and-braces. Deleting an account in
-    # Wealthfolio does NOT cascade to daily_account_valuation: 19 accounts
-    # removed during bring-up left 6163 valuation rows behind, which added
-    # EUR 23,626 of phantom investment value to every historical date. The app's
-    # own queries scope to live accounts and were unaffected; a bare sum over
-    # this table is not, and read 57,850 where the truth was 34,224.
+    # The EXISTS clause is required: deleting an account in Wealthfolio does not cascade
+    # to daily_account_valuation, and a bare sum counts the leftover rows of deleted
+    # accounts.
     basis_row = sqlite_scalar(
         cfg,
         run,
@@ -758,28 +654,16 @@ def fetch_wealthfolio(cfg, run):
     invested, market_value, start_value = (
         float(x) for x in (basis_row or "0|0|0").split("|")
     )
-    # Returned as a PRE-FORMATTED STRING in percentage points ("2.24"), which
-    # is not fussiness. homepage's `percent` format is
-    # `Intl.NumberFormat({style:"percent"}).format(value / 100)` — it divides by
-    # 100 and then the percent style multiplies by 100 again, so it renders the
-    # number unchanged at maximumFractionDigits 0. Feeding it the API's 0.0224
-    # displayed "0%". `float` keeps decimals but drops trailing zeros (2.20 ->
-    # "2.2"), so the only way to guarantee two places is to format here and let
-    # the tile render it as text with a "%" suffix.
+    # A PRE-FORMATTED STRING in percentage points ("2.24"): homepage's `percent` format
+    # renders 0.0224 as "0%", and `float` drops trailing zeros. The tile shows it as text
+    # with a "%" suffix.
     value_return = (perf.get("returns") or {}).get("valueReturn")
-    # Unrealized gain: what the holdings are worth now against what they cost.
-    # This is a POSITION gain, not a 30-day one — the 30-day AMOUNT is the
-    # figure the app declines to state (see above), whereas market value minus
-    # cost basis is exact and always available. Pre-formatted with its sign and
-    # brackets because homepage renders an additionalField next to the value
-    # with no punctuation of its own.
+    # Unrealized gain: market value minus cost basis, all-time, not 30-day. Formatted
+    # here with sign and brackets, since homepage puts an additionalField next to the
+    # value with no punctuation.
     gain = market_value - invested
-    # The euro figure beside the percentage is that PERCENTAGE RESTATED, not an
-    # independently derived amount: the app's own return applied to the app's
-    # own portfolio value 30 days ago. Deriving it instead from the value delta
-    # minus inferred flows is what produced -EUR 21k for a month that gained
-    # 3.75%, because a transfer out of a cash account is indistinguishable from
-    # a loss when flows are inferred rather than observed.
+    # The euro figure beside the percentage is that percentage applied to the portfolio
+    # value 30 days ago, not a value delta minus inferred flows (see the docstring).
     if value_return is None:
         return_30d = None
     else:
@@ -814,18 +698,8 @@ def fetch_immich(cfg, run):
 
 
 def fetch_nextcloud(cfg, run):
-    # serverinfo's OCS API, authenticated with the NC-Token it was configured with
-    # (hosts/rpi5/knowledge/nextcloud.nix enables the "serverinfo" app for exactly this). Basic auth
-    # as nsimon 401s. Replaces the native `nextcloud` homepage widget, which always
-    # renders freespace/activeusers/numfiles/numshares and only lets `fields` filter
-    # which of them survive.
-    #
-    # `users` and `shares` used to take two of the three fields and neither could
-    # move: this is a single-user server, so activeUsers.last24hours is 1 whenever
-    # anything has touched it and 0 otherwise, and nothing is ever shared with
-    # anybody — num_shares has been 0 since the day it was installed. What this
-    # instance actually is, is the DAV hub behind Calino and the phone's contact
-    # sync, so the two replacements are the contact count and the bytes stored.
+    # serverinfo's OCS API, authenticated with its NC-Token (hosts/rpi5/knowledge/nextcloud.nix
+    # enables the "serverinfo" app for this). Basic auth as nsimon 401s.
     data = curl_json(
         cfg,
         run,
@@ -837,22 +711,14 @@ def fetch_nextcloud(cfg, run):
     )["ocs"]["data"]
     return {
         "files": data["nextcloud"]["storage"]["num_files"],
-        # oc_cards is CardDAV's row-per-vCard table, so this is contacts across
-        # every address book. Calendars are deliberately NOT counted here — the
-        # Calino tile already answers the calendar question, and with recurrence
-        # expansion rather than a raw oc_calendarobjects count.
+        # oc_cards has one row per vCard, so this is contacts across every address book.
         "contacts": int(
             pg_superuser(cfg, run, cfg.nextcloud_db, "SELECT COUNT(*) FROM oc_cards;")
             or 0
         ),
-        # The filecache row with an empty path IS the storage root, so its `size`
-        # is that storage's total. There are three storages here (the user's home,
-        # plus the local appdata ones), and only `home::` is the user's data —
-        # summing all of them would fold ~1.4 MB of appdata into the figure and,
-        # worse, would drift the day another external storage is mounted.
-        # serverinfo has no equivalent: it reports `freespace`, which is a fact
-        # about the disk (already in the header's resources widget), not about
-        # what Nextcloud is holding.
+        # The filecache row with an empty path is the storage root, so its `size` is that
+        # storage's total. Only `home::` is the user's data; the others are appdata.
+        # serverinfo has no equivalent: its `freespace` is about the disk.
         "storage": int(
             pg_superuser(
                 cfg,
@@ -871,27 +737,16 @@ def fetch_nextcloud(cfg, run):
 
 # ── Calino / CalDAV ───────────────────────────────────────────────────────────
 #
-# Calino (hosts/rpi5/knowledge/calino.nix) has no store and no process of its own, so there is
-# no database to read and no API to call — its tile has to read the calendars it
-# renders, which are Nextcloud's. That means CalDAV, and CalDAV is the reason these
-# three numbers are all COUNTS obtained with a server-side filter:
+# Calino (hosts/rpi5/knowledge/calino.nix) has no store of its own: its tile counts what
+# is in Nextcloud's calendars, over CalDAV with server-side filters.
 #
-# ⚠ DO NOT compute "events today" from `oc_calendarobjects.firstoccurence` /
-#   `lastoccurence` in Postgres, which is the obvious tokenless route the other
-#   fetchers would suggest. Those two columns bound the whole recurrence SET, so a
-#   weekly standup defined in 2019 and running till 2030 has firstoccurence far in
-#   the past and lastoccurence far in the future, and `first <= today_end AND last >=
-#   today_start` therefore matches it on every day of the decade. Every recurring
-#   event would be counted as "today". A CalDAV `time-range` filter makes SabreDAV
-#   expand the recurrence properly, which is work this module has no business
-#   reimplementing.
+# ⚠ Do not compute "events today" from `oc_calendarobjects.firstoccurence` /
+#   `lastoccurence` in Postgres: they bound the whole recurrence set, so a weekly event
+#   running for years would match every day. A CalDAV `time-range` makes SabreDAV expand
+#   the recurrence.
 #
-# Each query asks for `<d:getetag/>` and nothing else, so the response is one line
-# per match and the count is the answer — no iCalendar parsing, no timezone maths on
-# DTSTART, and none of the `VALUE=DATE` / `TZID=` / post-expand-UTC forms to handle.
-# The cost is one request per calendar per window (~27 a day across 11 calendars),
-# which is nothing at a daily cadence and never wakes anything: Nextcloud is
-# always-on.
+# Each query asks for `<d:getetag/>` only, so the count is the answer, with no iCalendar
+# parsing. One request per calendar per window, ~27 a day across 11 calendars.
 
 DAV = "{DAV:}"
 CALDAV = "{urn:ietf:params:xml:ns:caldav}"
@@ -913,13 +768,9 @@ def _event_body(start, end):
     )
 
 
-# Pending only — STATUS:NEEDS-ACTION, not "everything that is not COMPLETED".
-#
-# ⚠ That means a VTODO with STATUS:IN-PROCESS, or with no STATUS property at all, is
-#   NOT counted. Neither exists on this account (every VTODO in all six lists carries
-#   either NEEDS-ACTION or COMPLETED — verified), but a client that starts writing
-#   IN-PROCESS would silently undercount. A text-match cannot express OR, so widening
-#   means a second query unioned into `pending` below.
+# Pending = STATUS:NEEDS-ACTION. A VTODO with STATUS:IN-PROCESS, or with no STATUS, is not
+# counted; no list has either today. A text-match cannot express OR, so widening means a
+# second query unioned into `pending` below.
 _TODO_PENDING_BODY = (
     '<c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">'
     "<d:prop><d:getetag/></d:prop><c:filter>"
@@ -960,14 +811,9 @@ def _todo_current_body(end):
 def dav_xml(cfg, run, method, url, body, depth="1"):
     """One authenticated DAV request against Nextcloud, parsed as XML.
 
-    Basic auth with the app password the Nextcloud tile already holds as
-    HOMEPAGE_VAR_NEXTCLOUD_PASSWORD — serverinfo consumes it as an NC-Token, but it
-    is a genuine app password underneath, so it authenticates DAV too and this tile
-    needs no second secret. (`env_var` strips nothing: homepage.nix already ran
-    `tr -d '\\r\\n'` over the agenix file, whose 73rd byte is a CR. A CR that reaches
-    the Authorization header does not 401 — Nextcloud answers
-    `PasswordLoginForbidden`, because the token lookup misses and it then treats the
-    value as a login password.)
+    Basic auth with the app password the Nextcloud tile holds
+    (HOMEPAGE_VAR_NEXTCLOUD_PASSWORD). homepage.nix strips the CR the agenix file
+    carries: with it Nextcloud answers `PasswordLoginForbidden`, not a plain 401.
     """
     out = run(
         [
@@ -1002,25 +848,16 @@ def dav_count(cfg, run, url, body):
 def discover_calendars(cfg, run):
     """(event calendars, task calendars) as URLs, split by supported component.
 
-    Splitting matters here: of the 11 calendars on this account only ~5 hold VEVENTs
-    and 6 are iCloud task lists, so asking every collection for both would double the
-    request count to no purpose.
+    The split halves the requests: few collections hold both kinds.
 
-    The returned URLs are rebuilt from the home URL plus each href's last segment
-    rather than from the href itself. Nextcloud emits hrefs under `overwritewebroot`
-    (`/nextcloud/remote.php/dav/...`) because overwritecondaddr matches 127.0.0.1
-    unconditionally, while this fetcher dials the backend directly at
-    `/remote.php/dav` with no such prefix — joining the href to the base would give a
-    doubled or missing webroot and 404 every query.
+    The URLs are rebuilt from the home URL plus each href's last segment. Nextcloud
+    emits hrefs under `overwritewebroot` (`/nextcloud/remote.php/dav/...`) while this
+    dials the backend at `/remote.php/dav`: joining them would 404 every query.
 
-    Two kinds of collection are deliberately dropped:
+    Two kinds of collection are dropped:
 
-      * `{DAV:}collection` + `{http://calendarserver.org/ns/}subscribed` — the webcal
-        subscriptions (here: TRUSK, Airbnb). They advertise VEVENT and answer
-        a calendar-query with 207, but the answer is ALWAYS zero objects: Nextcloud
-        does not expose a subscription's cached contents over DAV, the refresh is the
-        client's job. Querying them costs requests and can only ever add 0, so their
-        events are simply not in these numbers — verified, not assumed.
+      * `subscribed` ones, the webcal subscriptions: Nextcloud does not expose their
+        cached contents over DAV, so a calendar-query always answers zero objects.
       * `calino_settings_uri` — see the Config field.
     """
     home = f"{cfg.nextcloud_dav_url}/calendars/{cfg.nextcloud_user}/"
@@ -1054,23 +891,13 @@ def fetch_calino(cfg, run, now=None):
     """Events today, events in the next 7 days, and tasks due.
 
     "Due" is pending (STATUS:NEEDS-ACTION) AND carrying a DUE/DTSTART AND that date
-    already reached. On this account that is 5, out of 76 pending: 21 of the pending are
-    future-dated, and 50 are undated list items (`Courses`, `Recettes`, `Cadeaux`,
-    `Appartement`, `Dettes` are shopping/gift lists with no dates at all). Only
-    `Reminders` contributes. A tile showing 76 says "you have a lot of lists"; this one
-    says what is actually owed today.
+    already reached. Most pending tasks are undated list items (shopping, gifts), so
+    counting every pending one says nothing.
 
-    Windows are LOCAL days converted to UTC stamps, not `utcnow()`-based: at 20:30
-    CEST a UTC-midnight window is already two hours into tomorrow, which would move
-    late-evening events onto the wrong day.
-
-    The offset comes from `now.tzinfo`, never from the ambient system zone, so the
-    windows are a pure function of the argument and the tests can pin them. Production
-    passes nothing and gets `now().astimezone()`, i.e. the host's current offset; that
-    fixed offset is then used for all three boundaries, so a DST change inside the
-    7-day window puts its far edge an hour out. That is deliberate — an hour of slack
-    on the *end* of a week-long window cannot change a count of events, and the
-    alternative is resolving a zone name out of /etc/timezone.
+    Windows are LOCAL days converted to UTC stamps: a UTC-midnight window would move
+    late-evening events onto the wrong day. The offset comes from `now.tzinfo`, never
+    from the system zone, so the tests can pin it. One offset serves all boundaries: a
+    DST change inside the 7 days puts the far edge an hour out, which is accepted.
     """
     now = now or datetime.datetime.now().astimezone()
 
@@ -1088,19 +915,15 @@ def fetch_calino(cfg, run, now=None):
     event_cals, task_cals = discover_calendars(cfg, run)
 
     def tasks(url):
-        """Pending AND dated AND that date has arrived. Intersected HERE, not server-side.
+        """Pending AND dated AND that date has arrived, intersected HERE.
 
-        ⚠ SabreDAV DROPS a `prop-filter` whenever a `time-range` sits in the same
-          comp-filter, so the single query that ought to express this AND silently
-          answers the time-range alone. Measured on this server: `Reminders` has 27
-          pending and 792 in range, and the combined query returns 792 — every
-          COMPLETED task in range, 29× the truth. Element order is not the cause;
-          RFC 4791 wants `time-range` first and it behaves identically either way.
+        ⚠ SabreDAV DROPS a `prop-filter` when a `time-range` sits in the same
+        comp-filter, in either order: on `Reminders` (27 pending, 792 in range) the
+        combined query returns 792, every COMPLETED task included.
 
-        So each condition is a separate server-side filter and the AND is an href
-        intersection, which is exact. Ordered cheapest-discriminator-first and
-        short-circuited: five of the six lists here are entirely undated, so they cost
-        three requests and never reach the time-range.
+        So each condition is its own server-side filter and the AND is an href
+        intersection, cheapest first and short-circuited: an entirely undated list never
+        reaches the time-range.
         """
         pending = dav_hrefs(cfg, run, url, _TODO_PENDING_BODY)
         if not pending:
@@ -1127,17 +950,10 @@ def fetch_calino(cfg, run, now=None):
 
 # Hottest the CPU has been in the last 24 hours, across every monitored system.
 #
-# `stats` is a JSON blob per sample and the temperatures live in a nested object
-# keyed by sensor name (`{"t": {"cpu_thermal": 61.15, "rp1_adc": 60.7}}`), which
-# is why this reads $.t.cpu_thermal by name rather than taking the object's max:
-# rp1_adc is the I/O controller, it tracks the SoC closely, and including it would
-# make the figure "hottest sensor" instead of "hottest CPU".
-#
-# type = '10m' rather than '1m': Beszel keeps only about an hour of 1-minute
-# samples before rolling them up, so a 24h window over '1m' silently becomes a
-# 1h window. json_extract returns NULL on a system whose agent reports no
-# temperature at all (beast does not always), and MAX skips NULLs, so a mixed
-# fleet still yields the Pi's figure rather than nothing.
+# $.t.cpu_thermal by name, not the object's max: rp1_adc is the I/O controller.
+# type = '10m': Beszel keeps only about an hour of 1-minute samples, so '1m' would
+# silently make this a 1h window. A system with no temperature gives NULL, which MAX
+# skips.
 BESZEL_PEAK_TEMP_SQL = """
 SELECT COALESCE(ROUND(MAX(json_extract(stats, '$.t.cpu_thermal')), 1), 0)
   FROM system_stats
@@ -1146,16 +962,9 @@ SELECT COALESCE(ROUND(MAX(json_extract(stats, '$.t.cpu_thermal')), 1), 0)
 
 
 def fetch_beszel(cfg, run):
-    # Read-only direct SQLite query against Beszel's PocketBase DB — same trick as
-    # fetch_karakeep. `alerts.triggered` is the interesting one: it's what actually
-    # fired, not how many alert rules exist.
-    #
-    # `systems` was the third field and it is a 2 that has been a 2 since beast was
-    # added. Peak CPU temperature replaced it because this is a Pi 5 in a case whose
-    # documented failure mode is thermal throttling and OOM-thrash-into-watchdog-
-    # reset, and Beszel is already sampling the sensor every minute — the dashboard
-    # simply never showed it. `up` still carries the fleet size implicitly: it reads
-    # 1 when beast is suspended, which is most of the time and is normal.
+    # Read-only direct SQLite query against Beszel's PocketBase DB. `alerts` counts what
+    # fired (`triggered`), not the rules that exist. `up` reads 1 when beast sleeps,
+    # which is normal.
     return {
         "up": sqlite_count(
             cfg, run, cfg.beszel_db, "SELECT COUNT(*) FROM systems WHERE status = 'up';"
@@ -1189,14 +998,8 @@ def fetch_openknowledge(cfg, run, now=None):
 
 
 def fetch_karakeep(cfg, run):
-    # Read-only direct SQLite query — no API key, never wakes karakeep.
-    #
-    # `favorites` was 0 of 15 bookmarks — the feature is simply not used, so the
-    # field could only ever render 0. Untagged is the replacement rather than
-    # "added in the last 7 days", which would ALSO be 0 (nothing has been saved
-    # here in a month): with 32 tags over 15 bookmarks the collection is
-    # over-tagged, not under-tagged, so the count of items the AI tagger has not
-    # reached is the one number here that is both non-zero and actionable.
+    # Read-only direct SQLite query — no API key, never wakes karakeep. Untagged = what
+    # the AI tagger has not reached.
     return {
         "bookmarks": sqlite_count(
             cfg, run, cfg.karakeep_db, "SELECT COUNT(*) FROM bookmarks;"
@@ -1231,16 +1034,11 @@ def fetch_paperless(cfg, run):
     return {"documents": documents, "tags": tags, "pages": pages}
 
 
-# Collection value in EUR, foil-aware. Deliberately NOT ShowMyCards' own
-# total_collection_value: that reports 226.48 for this data and no combination of
-# prices.{eur,usd}{,_foil} reproduces it (eur=148.87, usd=190.13), so it is some
-# other currency or blend. EUR is what the user actually wants, and reading it here
-# means the figure never depends on waking the service.
+# Collection value in EUR, foil-aware. Not ShowMyCards' own total_collection_value:
+# no combination of prices.{eur,usd}{,_foil} reproduces it, so its currency is unknown.
 #
-# The treatment CASE matters: a foil row priced from prices.eur silently contributes
-# 0 whenever a printing is foil-only, which is how an earlier naive sum came out at
-# 125.07 instead of 148.87. Coverage is currently 623/623 cards priced, so this is a
-# complete total rather than a floor — worth re-checking if it ever drifts.
+# The treatment CASE matters: a foil-only printing priced from prices.eur silently
+# contributes 0.
 SHOWMYCARDS_VALUE_SQL = """
 with px as (
   select i.quantity q, i.treatment t,
@@ -1256,16 +1054,10 @@ select round(coalesce(sum(q * cast(
 
 
 def fetch_showmycards(cfg, run):
-    # Read-only direct SQLite query — same trick as fetch_karakeep, never wakes the
-    # socket-activated showmycards pair.
+    # Read-only direct SQLite query, never wakes the socket-activated showmycards pair.
     #
-    # `cards` is the 171k-printing Scryfall catalogue, NOT the collection: counting
-    # it would report 171182 owned cards. The collection is `inventories`, and a row
-    # there is a stack, so cards = SUM(quantity), not COUNT(*).
-    #
-    # No `locations` key. It used to count storage_locations (8) and no tile ever
-    # mapped it — a tile shows three fields and this was a fourth, so the query ran
-    # daily to populate a number nothing rendered.
+    # `cards` is the 171k-printing Scryfall catalogue, not the collection. That is
+    # `inventories`, one row per stack: cards = SUM(quantity), not COUNT(*).
     db = cfg.showmycards_db
     return {
         "cards": sqlite_count(
@@ -1305,11 +1097,8 @@ def fetch_reactive_resume(cfg, run):
     # were fixed.
     return {
         "resumes": int(q("SELECT COUNT(*) FROM resume;") or 0),
-        # An AGE, not a count-in-window. A "edited in the last 30 days" field reads
-        # 0 here (the newest edit is 2026-07-27, five weeks back) and a 90-day one
-        # reads 14 — both are the disease this change is curing, because editing a
-        # CV is an every-few-months act and no fixed window fits it. Days since the
-        # last edit is never 0-by-construction and answers the real question.
+        # An AGE, not a count-in-window: a CV is edited every few months, so no fixed
+        # window fits.
         "updated": int(
             float(
                 q("""
@@ -1319,11 +1108,7 @@ def fetch_reactive_resume(cfg, run):
                 or 0
             )
         ),
-        # is_public stays even though it is 0, and for the same reason beszel's
-        # `alerts` stays: it is an ALARM, not a statistic. Nothing here is meant to
-        # be on the public internet, so 0 is the reassuring reading and a 1 is
-        # something to see immediately. Contrast `views`, which was 0 because the
-        # feature is unreachable — that 0 could never carry information.
+        # An alarm: nothing here is meant to be public, so 0 is the healthy reading.
         "public": int(q("SELECT COUNT(*) FROM resume WHERE is_public = true;") or 0),
     }
 
@@ -1347,11 +1132,6 @@ def fetch_gramps_web(cfg, run, find=None):
 
 def fetch_vaultwarden(cfg, run):
     # Read-only direct SQLite query — same trick as fetch_karakeep, never wakes vaultwarden.
-    #
-    # `users` was 2 and a two-person vault does not gain users. Items changed in the
-    # last 30 days replaces it: on a password manager that is the figure that says
-    # whether anything is being rotated, and it moves (19 of 793 this month) without
-    # being noise.
     db = cfg.vaultwarden_db
     return {
         "items": sqlite_count(
@@ -1373,16 +1153,12 @@ def fetch_vaultwarden(cfg, run):
 
 
 def fetch_wakapi(cfg, run):
-    # Coding time, not row counts: `durations` is wakapi's own precomputed
-    # heartbeat-coalescing table (the same thing its summaries are built from), and
-    # its `duration` column is NANOSECONDS — hence /3.6e12 for hours.
+    # `durations` is wakapi's own heartbeat-coalescing table. Its `duration` column is
+    # NANOSECONDS, hence /3.6e12 for hours.
     #
-    # `time` is an INTEGER of epoch MILLISECONDS. It used to be an ISO string with
-    # a UTC offset, and the old string comparisons kept running against integers
-    # without an error: SQLite orders every integer before every text value, so
-    # `time >= datetime(...)` was never true and today/30d read 0 for months
-    # (found 2026-11-25; 301 h in the real 30 days). 'unixepoch' + 'localtime'
-    # makes "today" the local day, not the UTC one.
+    # `time` is an INTEGER of epoch MILLISECONDS. Compared with a text date SQLite raises
+    # nothing and is never true (integers sort before text), so 'unixepoch' is required;
+    # 'localtime' makes "today" the local day.
     def hours(where=""):
         ns = sqlite_count(
             cfg,
@@ -1404,17 +1180,9 @@ def fetch_wakapi(cfg, run):
 def fetch_dawarich(cfg, run):
     """Points over the last 7 days, then trips and visits all-time.
 
-    `points` was an all-time count (7,244) and that is the one number here that
-    could not tell you the thing you need to know about this service, which is
-    whether the phone is still feeding it. It is barely feeding it: 134 points over
-    7 days is ~19 a day, and that sampling rate is precisely why DBSCAN has
-    produced no new visit since 2026-04-19 (known_issue_dawarich_no_visits_sparse_
-    points). The all-time total hid that behind a large, always-growing figure.
-
-    `visits` stays all-time even though it is the frozen number, because a "visits
-    this week" field would read 0 and look like a display bug rather than the
-    starvation it is; the 7-day point count is the field that carries the signal,
-    and the two sit next to each other on the tile.
+    The 7-day window shows whether the phone still feeds Dawarich, which an all-time
+    total hides. `visits` stays all-time: too few points means no new visit, and a
+    windowed 0 would look like a display bug.
     """
 
     def count(sql):
@@ -1434,29 +1202,16 @@ def fetch_dawarich(cfg, run):
 def _freereps_yesterday_total(cfg, run, metric):
     """Total of `metric` over the last COMPLETE day.
 
-    Yesterday, not today, and not "the most recent day that happens to have
-    data". Both alternatives are worse here:
+    Yesterday, not today: the daily refresh runs at an arbitrary hour, so "today" would
+    be a partial day frozen for 24 hours. Not "the most recent day with data" either:
+    that keeps showing an old day once the phone stops syncing, while yesterday reads 0.
 
-    * Today is always partial. The aggregator refreshes once every
-      REFRESH_INTERVAL (86400s) at whatever wall-clock time the service last
-      started, so "today" would be sampled at an arbitrary hour — a fetch at
-      06:00 would show a near-empty day and keep showing it for 24 hours.
-    * "Most recent day with data" would keep rendering a week-old day as if it
-      were current the moment the phone stops syncing. Yesterday reads 0
-      instead, which is wrong but VISIBLY wrong — the failure mode
-      known_issue_homepage_stats_silent_stale_tiles exists to avoid.
+    A SUM of the day's intraday buckets, over `qty`: FreeReps leaves
+    avg_val/min_val/max_val NULL for cumulative metrics.
 
-    Summed, not averaged: Apple Health delivers these as intraday buckets (~8
-    step_count rows a day), so this is a SUM over the day's buckets. `qty` is the
-    column — FreeReps leaves avg_val/min_val/max_val NULL for cumulative metrics
-    and fills only qty.
-
-    `source = ''` is pinned, and it is NOT paranoia: health_metrics already holds
-    two sources ("" from the Health Auto Export ingest and "FreeReps Backfill"),
-    and FreeReps only dedups by source priority in its OWN query layer — a plain
-    SUM here sees every source at once. They do not overlap on these metrics
-    today, so the filter is a no-op now and a guard against a silently doubled
-    step count once something backfills the same days twice.
+    `source = ''` is pinned: health_metrics holds two sources ("" and "FreeReps
+    Backfill"), and FreeReps dedups them only in its own query layer, so a plain SUM
+    would double-count overlapping days.
     """
     return float(
         pg_superuser(
@@ -1477,16 +1232,10 @@ def _freereps_yesterday_total(cfg, run, metric):
 
 
 def _freereps_month_total(cfg, run, metric):
-    """Total of `metric` so far this calendar month, today included.
+    """Total of `metric` so far this calendar month, today included: a running total
+    simply grows through the day.
 
-    Today is deliberately NOT excluded here, unlike _freereps_yesterday_total.
-    A month-to-date total is cumulative, so a partial today simply makes it grow
-    through the day — that is the expected reading of "this month". For a
-    single-day figure a partial day is misleading, which is why that one stops at
-    midnight; the two rules differ because the questions differ.
-
-    Same `source = ''` pin and same `qty` column as the day totals — see
-    _freereps_yesterday_total for why both matter.
+    Same `source = ''` pin and `qty` column as _freereps_yesterday_total.
     """
     return float(
         pg_superuser(
@@ -1508,29 +1257,16 @@ def _freereps_month_total(cfg, run, metric):
 def fetch_freereps(cfg, run):
     """Apple Health: this month's distance, yesterday's steps, latest weigh-in.
 
-    Three different time windows on purpose, one per question: distance is a
-    month-to-date running total, steps are the last complete day, and weight is
-    simply the most recent reading.
+    Reads Postgres, not FreeReps' /api/v1/stats: freereps.service is socket-activated
+    and a daily poll would wake it.
 
-    Reads Postgres directly rather than FreeReps' own /api/v1/stats, and that is
-    the whole point: freereps.service is socket-activated (0 MB at rest), so a
-    daily poll against its HTTP API would wake it every single day and throw
-    away the reason it sleeps. Same rule as every other tile here.
-
-    Weight is the odd one out on purpose, twice over. It is NOT a
-    yesterday total — weigh-ins are sparse (146 rows across six years, and the
-    newest is over a month old), so "yesterday" would render 0 almost every day;
-    the last known value is the only useful reading. And it does NOT pin
-    `source`, unlike the two day totals: a SUM over several sources
-    double-counts, whereas "the most recent row" is correct whichever source
-    produced it, and filtering would freeze the tile on the last Apple weight the
-    day a Withings sync starts writing `source = 'Withings'`.
+    Weight is the last known value, since weigh-ins are sparse. It does not pin
+    `source`, unlike the two totals: the most recent row is right whichever source
+    wrote it.
     """
-    # No time bound on the weight lookup, unlike the averages above. Weight is
-    # sparse and can be weeks stale (the live table's newest is over a month old,
-    # and a bound would render that as 0 rather than "last known"), and
-    # health_metrics is small enough here that the missing-chunk-exclusion cost
-    # TimescaleDB warns about is irrelevant at once a day.
+    # No time bound on the weight lookup: the newest one can be weeks old.
+    # health_metrics is small enough that TimescaleDB's missing chunk exclusion does not
+    # matter once a day.
     weight = pg_superuser(
         cfg,
         run,
@@ -2079,12 +1815,9 @@ _PROM_LINE = re.compile(
 # input, and summing the two families would double-count 817M cached tokens.
 _TOKEN_TYPES = ("input", "cache_read", "output", "reasoning")
 
-# Below this, do not recompute the rate or move the baseline. The refresh loop
-# calls every fetcher once a REFRESH_INTERVAL, so the normal elapsed time here is
-# ~24h; a much shorter gap means something restarted the service and re-fetched
-# (a schema bump, say), and dividing a few minutes' delta by a few minutes of
-# elapsed time turns ordinary noise into a wild per-day figure. Holding the last
-# good rate is the honest answer for the rest of the day.
+# Below this, do not recompute the rate or move the baseline. The normal elapsed time is
+# ~24h; a much shorter gap means a restart re-fetched, and a few minutes' delta gives a
+# wild per-day figure.
 APERTURE_MIN_ELAPSED = 6 * 3600
 
 
@@ -2129,36 +1862,16 @@ def _prom_sum(metrics, name, label=None, values=None):
 def fetch_aperture(cfg, run, now=None, state_path=None):
     """Token and request throughput, plus the cache-read share of input.
 
-    Every counter Aperture exposes is monotonic and all-time — 238k requests and
-    913M tokens since 2026-04-23 — and a rate is the more useful reading of them:
-    "how hard am I leaning on this" rather than "how much have I ever spent". So
-    the first two fields DIFFERENCE against the previous reading, which needs one
-    piece of durable state. It deliberately does not live in stats.json: that file
-    is the served payload, and a raw baseline counter in it would be a fourth
-    field on a three-field tile — the `locations` mistake again. It goes in its own
-    file next to it via nicos_scripts.state instead.
+    Aperture's counters are monotonic and all-time, so the first two fields are rates
+    differenced against the previous reading. That baseline lives in its own file next
+    to stats.json, which is the served payload.
 
-    ⚠ THE VALUE CARRIES ITS OWN UNIT, and that is load-bearing rather than
-      decorative. A rate cannot exist until there are two readings a few hours
-      apart, so the first version of this rendered an em dash for both fields —
-      which on a daily refresh meant the tile showed nothing at all for its first
-      24 hours, and gave no way to tell "no baseline yet" from "broken". It cannot
-      be fixed with a lifetime average either: the obvious denominator,
-      aperture_instance_start_time_seconds, is when the INSTANCE last started
-      (3.2 days ago on a gateway serving since April), so all-time tokens over
-      instance uptime overstates the rate several-fold.
+    The value carries its own unit: until two readings are a few hours apart each field
+    falls back to the all-time total ("913M total"), then shows a rate ("65M/day"). No
+    lifetime average: aperture_instance_start_time_seconds is the last restart, not the
+    first day, and would overstate the rate several-fold.
 
-      So each field falls back to the all-time total, tagged as such — "913M total"
-      until a rate can be computed, "65M/day" afterwards. The label stays the
-      neutral "Tokens"/"Requests" so neither reading is mislabelled, and the tile
-      says something true from the first fetch. An all-time total is a weak figure
-      but not a dead one, unlike the fields this change retired: it moves visibly
-      every day, the way wakapi's "All time" already does.
-
-    The third field needs no state at all. cache_read over total input is the
-    prompt-cache hit rate, currently ~95%, and it is the number that explains the
-    bill: an uncached 913M-token month costs an order of magnitude more than a
-    cached one.
+    The third field, cache_read over total input, is the prompt-cache hit rate (~95%).
     """
     now = now or time.time()
     state_path = state_path or os.path.join(cfg.state_dir, "aperture-counters.json")
@@ -2174,9 +1887,8 @@ def fetch_aperture(cfg, run, now=None, state_path=None):
         label="type",
         values=("cache_read",),
     )
-    # llm_tokens_total{input} is input INCLUDING cache reads, which is exactly the
-    # denominator wanted here: 817M/863M = 95%. Falling back to the summed total
-    # keeps the field from dividing by zero on an instance that has served nothing.
+    # llm_tokens_total{input} includes cache reads, which is the denominator wanted here.
+    # Falling back to the summed total avoids a division by zero.
     billed_input = (
         _prom_sum(metrics, "aperture_llm_tokens_total", label="type", values=("input",))
         or tokens
@@ -2226,16 +1938,8 @@ def fetch_aperture(cfg, run, now=None, state_path=None):
 def fetch_forgejo(cfg, run):
     """Repositories, overdue mirrors, and bytes on disk.
 
-    `issues` and `pulls` used to be the second and third fields and both are
-    structurally 0: of 167 repositories 68 are mirrors and the rest are personal
-    pushes, so nothing here has ever had an issue tracker in use. Counting them
-    was two thirds of a tile spent proving that.
-
-    What this instance is FOR is mirroring, so the useful question is whether the
-    mirrors are actually running — and the field earns itself immediately, because
-    they are not: `next_update_unix` is in the past for all 68, the newest sync is
-    2026-08-11, and nothing on the dashboard said so. Same shape as beszel's
-    `alerts`: 0 when healthy, non-zero exactly when you want to know.
+    This instance exists for mirroring, so the useful figure is how many mirrors have
+    stopped syncing: 0 when healthy.
     """
 
     def count(sql):
@@ -2243,11 +1947,9 @@ def fetch_forgejo(cfg, run):
 
     return {
         "repositories": count("SELECT COUNT(*) FROM repository;"),
-        # Not synced in 48 hours. It used to be `next_update_unix` in the past,
-        # but mirrors carry an 8 h interval and are synced by ONE nightly
-        # update_mirrors run (03:30), so every mirror was "overdue" by mid-
-        # afternoon and the tile read ~20 on a healthy day. 48 h is one missed
-        # night plus slack. Compared in SQL against the database's own clock.
+        # Not synced in 48 hours: one missed nightly update_mirrors run (03:30) plus slack.
+        # Not `next_update_unix`: mirrors carry an 8 h interval, so every one is "overdue" by
+        # mid-afternoon. Compared in SQL against the database's own clock.
         "stale_mirrors": count("""
             SELECT COUNT(*) FROM mirror
              WHERE updated_unix < EXTRACT(EPOCH FROM now() - interval '48 hours');
@@ -2258,15 +1960,13 @@ def fetch_forgejo(cfg, run):
     }
 
 
-# Complete local days of an ha-linky statistic, newest first. 23 rather than 24
-# because a DST day is 23 or 25 hours long; the point of the HAVING is to drop
-# PARTIAL days, which is also what excludes today and the lagging tail (Enedis
-# publishes about two days behind, so the newest rows are always incomplete).
+# Complete local days of an ha-linky statistic, newest first. 23 rather than 24 because a
+# DST day is 23 or 25 hours long; the HAVING drops PARTIAL days, including today and the
+# tail (Enedis publishes about two days behind).
 #
-# `state` is the per-hour increment for these — ha-linky writes both `state` and a
-# cumulative `sum`, and summing `state` over the day matches the meter. That is NOT
-# true of the Voltalis sensors, whose `state` is a running daily counter that resets
-# at midnight; those are read live from /api/states below rather than from here.
+# `state` is the per-hour increment here, so summing it matches the meter. That is not true
+# of the Voltalis sensors, whose `state` is a running daily counter: those are read live
+# from /api/states below.
 _LINKY_DAYS = """
     SELECT date(s.start_ts, 'unixepoch', 'localtime') AS day, SUM(s.state) AS v
     FROM statistics s JOIN statistics_meta m ON m.id = s.metadata_id
@@ -2302,24 +2002,11 @@ def _floats(scalar, n):
 
 
 def fetch_homeassistant(cfg, run):
-    """Electricity, each figure against something — not entity counts.
+    """Electricity, each figure against something to compare it with.
 
-    The tile used to report people_home / lights_on / switches_on, and two of the
-    three could not move. There is exactly one `person.` entity, so "Home" was a
-    boolean; and this install has no `light.` entities AT ALL, so "Lights" was a
-    structural 0 dressed up as a measurement. Nothing about that told you anything
-    you would act on.
-
-    What this Home Assistant actually is, is an electricity meter: ha-linky
-    backfills Enedis consumption and cost as long-term statistics, and Voltalis
-    reports per-room heater use. So the tile reports energy, and every figure
-    carries a comparison — a kWh with nothing beside it is not information.
-
-    Two sources, because neither alone covers it. Long-term statistics live only in
-    the recorder database (the REST API has the present, and statistics are reachable
-    only over the WEBSOCKET API), while the Voltalis daily counters are live states
-    whose statistics rows cannot be summed — see _LINKY_DAYS. HA is always-on, so
-    reading either wakes nothing.
+    Two sources: long-term statistics live only in the recorder database (or the
+    WEBSOCKET API), while the Voltalis daily counters are live states whose statistics
+    rows cannot be summed — see _LINKY_DAYS.
     """
     day_wh, day_mean = _floats(sqlite_scalar(cfg, run, cfg.hass_db, LINKY_DAY_SQL), 2)
     cost, cost_mean, prev_mean = _floats(
@@ -2424,11 +2111,10 @@ def fetch_pocketid(cfg, run, now=None):
     }
 
 
-# Every mautrix bridge here is bridgev2 (Go): one `portal` row per chat, one
-# `message` row per bridged message with a NANOSECOND timestamp, one `user_login`
-# row per linked account. mautrix-discord is still the legacy schema (no
-# user_login table) — its query fails and the bridge counts as not linked
-# rather than taking the whole tile down.
+# Every mautrix bridge here is bridgev2 (Go): one `portal` row per chat, one `message` row
+# per bridged message with a NANOSECOND timestamp, one `user_login` row per linked account.
+# mautrix-discord is still the legacy schema (no user_login table): its query fails and the
+# bridge counts as not linked.
 MATRIX_BRIDGE_SQL = """
 SELECT (SELECT COUNT(*) FROM user_login),
        (SELECT COUNT(*) FROM portal WHERE mxid IS NOT NULL),
@@ -2461,11 +2147,9 @@ def fetch_matrix(cfg, run):
 
 
 def fetch_blocky(cfg, run):
-    # Prometheus counters, so every figure is "since blocky last started" — which
-    # is also why this key is LIVE: a daily snapshot of a counter that resets on
-    # every deploy would mean nothing. `failed` is what the 2026-11-24 Quad9
-    # outage looked like: upstreams answering REFUSED/SERVFAIL, which blocky
-    # passes through as responses rather than counting in blocky_error_total.
+    # Prometheus counters, so every figure is "since blocky last started", hence the LIVE
+    # key. `failed` counts REFUSED/SERVFAIL answers from the upstreams, which blocky passes
+    # through without counting them in blocky_error_total (2026-11-24 Quad9 outage).
     metrics = parse_prometheus(curl_text(cfg, run, cfg.blocky_metrics_url))
     queries = _prom_sum(metrics, "blocky_query_total")
     blocked = _prom_sum(metrics, "blocky_response_total", "response_type", ("BLOCKED",))
@@ -2702,12 +2386,9 @@ def fetch_week(cfg, run, now=None, days=7, top=5):
     return out
 
 
-# Fetched on every request instead of daily: a cheap local read whose value
-# changes once a day at a known time (journal-daily, 08:00) — or, for blocky,
-# a counter that resets on every restart, so only a live read means anything.
-# The header band's three and the week lines are minutes-fresh; LIVE_TTL caps
-# how often each is refetched, since agenda costs one CalDAV REPORT per event
-# calendar against always-on Nextcloud.
+# Fetched on every request instead of daily: cheap local reads, or a counter that resets
+# on restart (blocky). LIVE_TTL caps how often each is refetched, since agenda costs one
+# CalDAV REPORT per event calendar.
 LIVE_KEYS = {
     "memos",
     "blocky",
@@ -2767,24 +2448,16 @@ FETCHERS = {
     "week": fetch_week,
 }
 
-# NOTE: every published key must have a fetcher and vice versa. The two used to be
-# separate literals, so a new widget could be added to one and forgotten in the
-# other — its tile would then read empty forever. Checked by
-# test_homepage_stats.py rather than an import-time assert.
+# Every published key must have a fetcher and vice versa, or its tile reads empty forever.
+# Checked by test_homepage_stats.py.
 
 
 def run_fetcher(cfg, run, stats, key, log=None):
     """Run one fetcher, recording either its result or its error.
 
-    This is the single copy of what used to be nineteen identical
-    `try/except → stats[key]["error"] = str(e)` blocks.
-
-    The failure is logged as well as recorded because Stats.error() MERGES into the
-    existing entry: a broken fetcher keeps publishing its last good numbers, and the
-    tile renders them with nothing to say they are frozen. That is how the AFFiNE
-    tile served two-day-old counts after the 0.27.3 upgrade killed its token — the
-    payload said `error` and nothing anywhere said it out loud. `journalctl -u
-    homepage-stats | grep 'fetch failed'` is now the answer to "is a tile lying?".
+    Logged as well as recorded: Stats.error() MERGES into the existing entry, so a
+    broken fetcher keeps publishing its last good numbers and the tile shows nothing
+    wrong. `journalctl -u homepage-stats | grep 'fetch failed'` finds a stale tile.
     """
     try:
         stats.set(key, FETCHERS[key](cfg, run))
@@ -2837,17 +2510,11 @@ def save_cache(cfg, stats, ts, log=None):
 def backfill_missing(cfg, run, stats, fetched_at, log=None):
     """Populate keys the cache has no entry for. -> the timestamp to schedule from.
 
-    Without this, adding a widget means its tile reads empty for up to
-    refresh_interval (a full day): load_cache() seeds every key from the cached
-    payload, and a key absent from that payload stays {} until the next daily tick,
-    which is scheduled from the EXISTING cache timestamp. Only missing keys are
-    fetched, so this costs nothing for services already cached and will not wake the
-    socket-activated ones on every restart.
+    Without this a new widget reads empty until the next daily tick. Only missing keys
+    are fetched, so a restart does not wake the socket-activated services.
 
-    The original timestamp is preserved when there was one, so backfilling a single
-    new widget does not push the whole daily refresh back by a day. On a cold cache
-    everything is missing, so this IS the first full fetch and dates from now —
-    which also stops refresh() from immediately repeating it.
+    The original timestamp is kept when there was one, so a new widget does not push the
+    daily refresh back. On a cold cache this IS the first full fetch and dates from now.
     """
     log = log or (lambda m: print(m, file=sys.stderr))
     missing = stats.missing()
@@ -2869,11 +2536,9 @@ def refresh(
     log = log or (lambda m: print(m, file=sys.stderr))
     last_fetched = backfill_missing(cfg, run, stats, initial_fetched_at, log=log)
     while True:
-        # A key that is STILL empty after the backfill gets another go in a
-        # minute rather than tomorrow. The case that keeps happening: a rebuild
-        # restarts homepage-stats and the service it reads from together, the
-        # fetch loses the race, and the tile then shows an error for 24h. One
-        # retry is enough — the loser of that race is up seconds later.
+        # A key still empty after the backfill gets one more go in a minute: a rebuild
+        # restarts homepage-stats together with the service it reads from, and the fetch
+        # can lose that race.
         if stats.missing():
             sleep(RETRY_INTERVAL)
             backfill_missing(cfg, run, stats, last_fetched, log=log)
@@ -2899,10 +2564,7 @@ def make_handler(stats, cfg=None, run=None, log=None):
 
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
-            # One branch per service used to be spelled out here, which meant adding
-            # a widget touched three places. The stats object already knows every
-            # key, so route straight off it; anything else (including /) serves the
-            # whole payload.
+            # Route off the stats keys; anything else (including /) serves the whole payload.
             if cfg and (m := MAP_PATH.fullmatch(self.path)):
                 try:
                     with open(

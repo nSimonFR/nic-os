@@ -1,42 +1,22 @@
 #!/usr/bin/env bash
-# hermes-skill-promote — copy Hermes self-authored skills into the nic-os repo
-# working tree so they can be reviewed and version-controlled by hand.
+# hermes-skill-promote: copy the skills Hermes wrote itself into the nic-os working tree,
+# left UNTRACKED for a human to review and commit. No automatic commit: a malformed
+# SKILL.md would break claude.nix's skill discovery on every agent.
 #
-# Why this exists: Hermes' signature feature is that it writes its own SKILL.md
-# skills from repeated workflows (see `hermes curator` / `hermes learning`). It
-# writes them into $HERMES_SKILLS_DIR, intermixed with the skills we seed from
-# the repo. Nothing flows back to the repo on its own, so those skills would
-# never be versioned. This script bridges that gap — but stops short of git:
-# it copies new skills into $DEST_SKILLS and leaves them UNTRACKED for a human
-# to `git add` / commit / rebuild. No automatic commits (a malformed SKILL.md
-# would break claude.nix skill discovery on every agent, and auto-committing
-# LLM-generated content into a Nix-evaluated repo is a footgun).
-#
-# Classification: Hermes' `hermes skills list` Source column only says where a
-# skill physically lives — `builtin` (inside the Hermes binary, re-seeded every
-# start) vs `local` (any on-disk skill). It does NOT distinguish skills we seed
-# from the repo from ones Hermes authored itself — both are `local`. So we can't
-# key off Source alone. Instead:
 #   promote = (on-disk skills) − (repo-seeded dirs) − (builtins)
-# where repo-seeded dirs are excluded by DIRECTORY name ($SEEDED_SKILL_NAMES,
-# computed in Nix from the SAME lineage list that seeds the runtime dir, plus a
-# live listing of $DEST_SKILLS) and builtins by frontmatter `name:`. We map each
-# runtime DIRECTORY to its `name:` (dir != name, e.g. dir `tavily-search` has
-# name `tavily`) before the builtin check.
 #
-# Promote-once: a skill already present in $DEST_SKILLS is left alone, so a
-# review edit you make before committing is never clobbered by a later run.
-# Once you commit it, Hermes re-classifies it as `local` and it's excluded.
+# `hermes skills list` calls both seeded and self-authored skills `local`, so seeded ones
+# are excluded by DIRECTORY name ($SEEDED_SKILL_NAMES plus a listing of $DEST_SKILLS) and
+# builtins by frontmatter `name:` (dir != name: `tavily-search` is named `tavily`).
 #
-# Env (all set by the systemd unit wrapper):
+# A skill already in $DEST_SKILLS is left alone, so a review edit is never overwritten.
+#
+# Env (set by the systemd unit wrapper):
 #   HERMES_SKILLS_DIR   runtime skills dir             (~/.hermes/skills)
 #   DEST_SKILLS         repo dest for new skills       (…/nic-os/shared/skills)
-#   SEEDED_SKILL_NAMES  colon-separated dir names the repo seeds, from
-#                       hermes.nix's skillLineages (required — see the
-#                       fail-safe below)
-#   TELEGRAM_SEND       one-shot Telegram sender       (optional; the wrapped
-#                       shared/scripts/telegram-send.sh, already carrying the
-#                       token path + chat id)
+#   SEEDED_SKILL_NAMES  colon-separated dir names the repo seeds, from hermes.nix's
+#                       skillLineages (required, see the fail-safe below)
+#   TELEGRAM_SEND       one-shot Telegram sender       (optional)
 # Tools (hermes, systemctl, rsync, curl, awk, install) come from the wrapper PATH.
 set -euo pipefail
 

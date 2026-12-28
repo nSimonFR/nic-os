@@ -108,23 +108,13 @@ in
         proxyWebsockets = true;
         extraConfig = ''
           ${fwdHeaders}
-          # Cold-wake (socket-activation) takes ~18s; give the first request
-          # headroom over nginx's 60s default so it doesn't 504 (readyProbe=120s).
-          # Also covers AI resume import: parsePdf is a non-streaming Anthropic
-          # call (max_tokens 64000) that can run several minutes for a dense CV
-          # under load — match tiny-llm-gate's 600s upstream
-          # ResponseHeaderTimeout so the browser leg doesn't 504 before the
-          # backend answers.
+          # A cold wake takes ~18s (readyProbe=120s), and AI resume import is one
+          # non-streaming call that can run for minutes: match tiny-llm-gate's 600s
+          # upstream ResponseHeaderTimeout.
           proxy_read_timeout 600s;
-          # The RR client (@orpc BatchLinkPlugin mode:"streaming") and the AI
-          # chat stream responses via /api/rpc. oRPC also batches concurrent
-          # dashboard queries into one text/event-stream response. With nginx's
-          # default proxy_buffering, nginx withholds all bytes until the upstream
-          # finishes: the initial dashboard draw hangs (empty resume list) and,
-          # on a slow (~34s+) parse, the browser's stream reader sees nothing and
-          # cancels ("context canceled" in tailscaled) → the import shows an error
-          # even though the server created the resume. Disable buffering so SSE
-          # framing/keepalive bytes reach the client live.
+          # /api/rpc answers as text/event-stream (AI chat, batched dashboard queries).
+          # Buffered, nginx holds every byte until the upstream finishes: the resume
+          # list hangs empty and a slow import is cancelled by the browser.
           proxy_buffering off;
           proxy_cache off;
           proxy_request_buffering off;

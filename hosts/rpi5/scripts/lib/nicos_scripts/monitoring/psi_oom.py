@@ -1,60 +1,37 @@
 """Act on a sustained memory stall before the 60 s watchdog resets the Pi.
 
-earlyoom reads MemAvailable, which stayed at 27-48% in the hour before the
-2026-11-05/06 resets, and MGLRU min_ttl_ms=1000 never fires: the oldest
-generation was ~28 s old at load 12. PSI `full` measures the stall itself.
-When every runnable task waits on memory for STALL_MS out of WINDOW_MS, this
-first freezes nix-daemon if it has a worker (a deploy's substitution: the 26.05
-deploy reset the Pi at 16 and at 2 jobs), and thaws it once the trigger stays
-quiet (and, after an early freeze, full avg10 stays under FREEZE_FULL). A stall that outlasts the freeze is not the deploy's: it SIGKILLs the
-process whose death frees the most RAM: resident anon plus a quarter of its
-swap, since zram holds swapped pages at ~5:1 (measured 2026-12-04). Ranking
-by anon + swap picked mostly-swapped processes: killing them freed little and
-cost a cold start that faulted everything back in.
+PSI `full` measures the stall itself. earlyoom reads MemAvailable, which stayed at
+27-48% before the 2026-11-05/06 resets, and MGLRU min_ttl_ms=1000 never fires (oldest
+generation ~28 s at load 12). Not sysrq f either: it picks by oom_score, where T3's
+agents (adj 800) and ryot-sandboxd (adj 1000) outrank everything.
 
-A process that started after its unit was killed is a respawn: killing it
-again frees nothing for long. On 2026-11-12 Sure, Hermes and Home Assistant
-were killed 50 times between 10:22 and 10:47, each back within a minute,
-until the watchdog reset the Pi. Respawns are skipped while a non-respawn
-remains.
+When every runnable task waits on memory for STALL_MS out of WINDOW_MS, in order:
 
-Units in PSI_OOM_LAST_RESORT are taken after every other non-respawn: a
-SIGKILL mid-turn pauses a Hermes conversation until someone resends
-(7 Hermes kills 2026-11-26, each followed by Home Assistant's anyway).
+1. Freeze nix-daemon if it has a worker, and thaw it once the trigger stays quiet. The
+   freeze also comes early, once full avg10 reaches FREEZE_FULL; that one lasts at most
+   EARLY_FREEZE_MAX_SEC and is not repeated for as long after, so moderate pressure
+   cannot hold deploys forever.
+2. A stall that outlasts the freeze by a cooldown kills the daemon's largest build
+   process (in its cgroup, not named nix-daemon): on 2026-12-19 a frozen 749 MiB npm
+   step stayed in RAM until the watchdog reset.
+3. Stop the largest running unit of PSI_OOM_SHED cleanly (`systemctl stop`, so Restart=
+   does not bring it back), one per cooldown.
+4. SIGKILL the process whose death frees the most RAM: resident anon plus a quarter of
+   its swap, since zram holds swapped pages at ~5:1 (measured 2026-12-04).
 
-Units in PSI_OOM_SHED are expendable: after the freeze and before any kill,
-the largest running one is stopped cleanly (`systemctl stop`, so Restart=
-does not bring it back), one per cooldown. They are started again one by one
-once the trigger has stayed quiet for PSI_OOM_SHED_RESTORE_SEC. Without them
-the largest process was a T3 agent session (adj is ignored above 0): 4
-sessions SIGKILLed 2026-11-27 17:46-18:33, then a watchdog reset at 18:51.
+Kill order: respawns (a process started after its unit was killed) are skipped while
+anything else remains, since each came back within a minute on 2026-11-12. Units in
+PSI_OOM_LAST_RESORT come after every other non-respawn: a SIGKILL mid-turn pauses a
+Hermes conversation until someone resends.
 
-A unit shed again within twice that delay of its restore brought the stall
-back: its next restore waits twice as long, up to SHED_BACKOFF_MAX times.
-On 2026-12-02 immich-server was restored and re-stopped 3-5 minutes later,
-over and over. Units in PSI_OOM_SHED_ON_DEMAND (socket-activated) are not
-started again at all: their socket starts them when a request comes.
+Shed units are restarted one by one after PSI_OOM_SHED_RESTORE_SEC of quiet. One shed
+again within twice that delay brought the stall back: its next restore waits twice as
+long, up to SHED_BACKOFF_MAX times. Units in PSI_OOM_SHED_ON_DEMAND (socket-activated)
+are not restarted: their socket does it.
 
-Every SNAPSHOT_SEC (every SNAPSHOT_BUSY_SEC while full avg10 is at least
-SNAPSHOT_BUSY_FULL) it logs PSI and the units whose death would free the most
-RAM, and each action names them too: the 2026-12-10 09:41 reset left only one
-kill line and no trace of what had grown. Lines carry the time they were
-written, since journald stamps them on receipt and stalls with everything else
-(three kills at the same 05:04:37.9 that morning).
-
-The freeze also comes early: once full avg10 reaches FREEZE_FULL while
-nix-daemon has a worker, before any trigger. It lasts at most EARLY_FREEZE_MAX_SEC
-and is not repeated for as long after, so moderate pressure from other services
-cannot hold deploys forever. A stall that outlasts the freeze by a cooldown
-kills the daemon's largest build process first (anything in its cgroup not
-named nix-daemon, i.e. not the listener nor a deploy's substitution worker),
-before any unit is shed: on 2026-12-19 a remote build's npm step (749 MiB, through
-`--store ssh-ng://rpi5`) stayed frozen in RAM while immich-server was stopped
-and the trigger, one action per 10 s, fell behind until the watchdog reset.
-
-Not sysrq f: it picks by oom_score, where T3's agents (adj 800) and
-ryot-sandboxd (adj 1000) outrank everything. On 2026-11-11 it killed sleep,
-bash and a 1 MiB ryot-sandboxd over and over until the watchdog reset.
+Every SNAPSHOT_SEC (SNAPSHOT_BUSY_SEC while full avg10 is at least SNAPSHOT_BUSY_FULL)
+it logs PSI and the units whose death would free the most RAM. Lines carry the time they
+were written, since journald stamps them on receipt and stalls too.
 """
 
 import ctypes

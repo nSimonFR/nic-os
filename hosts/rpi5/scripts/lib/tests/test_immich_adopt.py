@@ -1,11 +1,8 @@
 """immich-adopt: the Live Photo ordering, the safe defaults, re-run state, and
 the partial-failure path. No network — every call goes through the `opener` seam.
 
-These use a URL-routing fake rather than conftest's ordered queue on purpose: the
-interesting assertions here are about *which* calls happen and in what order
-relative to each other (motion before still), not about the incidental order the
-implementation happens to fetch its album metadata in. A positional queue turns
-every such refactor into a spurious test failure.
+A URL-routing fake, not conftest's ordered queue: the assertions are about which calls
+happen and motion before still, not the order album metadata is fetched in.
 """
 
 import json

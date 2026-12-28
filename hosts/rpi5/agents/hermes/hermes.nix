@@ -342,22 +342,14 @@ let
     # The retired « messagerie » profile (the DM is back on the default one).
     ${pkgs.coreutils}/bin/rm -rf ${hermesHome}/profiles/messagerie
 
-    # `--checksum` on every seed below is load-bearing, not belt-and-braces. Nix
-    # normalises store mtimes to epoch 1, and substituting one store path for
-    # another never changes a file's SIZE (store hashes are fixed-length) — so
-    # rsync's default quick check (size equal AND mtime equal -> skip) is blind to
-    # exactly the change these files see most often. Reproduced: two
-    # hermes-cron-scripts generations differing only in the nicos-scripts hash,
-    # both 304 bytes, both mtime 1; `rsync -aL` copies neither, leaving the shim
-    # pointing at a store path that disappears at the next GC (ENOENT at 10:30).
-    # Costs 0.05s across all four here.
+    # `--checksum` on every seed below: store mtimes are all 1 and swapping one store
+    # path for another keeps the file SIZE, so rsync's quick check would skip the copy
+    # and leave a shim pointing at a store path the next GC deletes.
     #
     # Skills + persona docs (copy, not symlink, so realpath stays inside HOME).
-    # NOTE: deliberately NO --delete here. Hermes writes its own self-authored
-    # skills into this same dir (see hermes-skill-promote below); --delete would
-    # wipe them on every restart before they can be reviewed. The cost is that a
-    # skill removed from the repo lingers in the runtime dir until manually
-    # cleaned (Hermes' own `curator prune` archives idle ones anyway).
+    # No --delete: Hermes writes its own skills into this dir (see
+    # hermes-skill-promote below). A skill removed from the repo therefore lingers
+    # until it is removed by name.
     ${pkgs.rsync}/bin/rsync -aL --checksum --chmod=Du+rwx,Dgo+rx,Fu+rw,Fgo+r \
       "${skillsSource}/" "${hermesHome}/skills/"
     ${pkgs.rsync}/bin/rsync -aL --checksum --chmod=Du+rwx,Dgo+rx,Fu+rw,Fgo+r \
@@ -401,19 +393,16 @@ let
     ${pkgs.rsync}/bin/rsync -aL --checksum --chmod=Du+rwx,Dgo+rx,Fu+rwx,Fgo+rx \
       "${workspaceSource}/" "${hermesHome}/workspace/"
 
-    # Cron job bodies. `-L` is load-bearing (real files, not store symlinks — see
-    # cronScriptsDir above), and NO --delete for the same reason as skills/: Hermes
-    # installs its own things here at runtime (scripts/whatsapp-bridge,
-    # scripts/gmail-triage) and wiping those on restart would be a silent regression.
+    # Cron job bodies. `-L`: real files, not store symlinks (see cronScriptsDir above).
+    # No --delete: Hermes installs its own things here at runtime
+    # (scripts/whatsapp-bridge, scripts/gmail-triage).
     ${pkgs.coreutils}/bin/mkdir -p ${hermesHome}/scripts
     ${pkgs.rsync}/bin/rsync -aL --checksum --chmod=Du+rwx,Dgo+rx,Fu+rwx,Fgo+rx \
       "${cronScriptsDir}/" "${hermesHome}/scripts/"
 
-    # Which job runs which script is recorded in Hermes-managed cron/jobs.json,
-    # which this repo does not track — so renaming a shim above is a green
-    # rebuild and a "Script not found" at that job's next fire, up to a week
-    # later for the weeklies. Nudge, never fail: a stale binding is not a reason
-    # to hold the agent down, and this runs before every start.
+    # The job -> script binding lives in Hermes-managed cron/jobs.json, so a renamed
+    # shim only shows as "Script not found" at that job's next fire. Nudge, never
+    # fail: this runs before every start.
     cron_check_msg="$(${pkgs.nicos-scripts}/bin/hermes-cron-check || true)"
     if [ -n "$cron_check_msg" ]; then
       printf '%s\n' "$cron_check_msg" | ${hermesNotify} || true

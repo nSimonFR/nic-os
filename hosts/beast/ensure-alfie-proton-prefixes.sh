@@ -1,23 +1,16 @@
 #!/usr/bin/env bash
 # Give alfie her own Proton prefix for every game on the shared NTFS Steam library.
 #
-# WHY: /mnt/games/SteamLibrary is NTFS (ntfs3, mounted uid=1000), so every file there —
-# including each game's Proton prefix under steamapps/compatdata/<appid> — is reported as
-# owned by nsimon (uid 1000) no matter who created it. Wine refuses to use a prefix that
-# "is not owned by you", so EVERY Proton game launched and instantly died for alfie
-# (uid 1001), while nsimon's worked. (Native Linux games are unaffected — they have no
-# prefix.) The fix is a per-game Steam launch option that redirects STEAM_COMPAT_DATA_PATH
-# into alfie's home (ext4, real ownership), so Proton builds a fresh prefix she owns.
+# /mnt/games/SteamLibrary is ntfs3 mounted uid=1000, so each prefix under
+# steamapps/compatdata looks owned by nsimon, and Wine refuses a prefix "not owned by
+# you": every Proton game died at launch for alfie (uid 1001). A per-game launch option
+# points STEAM_COMPAT_DATA_PATH into her home (ext4) instead.
 #
-# This generalises the old BG3-only redirect to all installed library titles. Steam keeps
-# launch options across restarts, but they live in alfie's home and are not declarative;
-# this oneshot re-asserts them idempotently at boot (ordered before display-manager, so
-# Steam is not running) so the fix survives a Steam config reset, covers newly-installed
-# games on the next boot, and is reproducible from the NixOS config.
+# Launch options live in her home, not in Nix, so this oneshot re-asserts them at boot,
+# before display-manager: new games and a Steam config reset are covered.
 #
-# Safe by construction: never runs while alfie's Steam is up; backs up before writing;
-# validates brace balance and that the redirect landed before committing; only ever ADDS
-# a redirect for a game that has none — it never clobbers a launch option alfie set herself.
+# Never runs while her Steam is up, backs up before writing, checks brace balance and that
+# the redirect landed, and never touches a launch option that already exists.
 set -uo pipefail
 
 PREFIX_PARENT=/home/alfie/proton-prefixes

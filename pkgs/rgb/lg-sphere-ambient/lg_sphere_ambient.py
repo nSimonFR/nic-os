@@ -222,18 +222,9 @@ class OpenRGBSink:
                 for the zones marked as ambilight strips. The vector
                 length must equal the zone's LED count or it's discarded.
 
-        For every device we build ONE colour vector that covers every LED
-        in device order — non-perled zones repeat the global colour,
-        perled zones drop in their per-LED data — and push it with a
-        single dev.set_colors() call. Same wire cost as the old
-        set_color() (one packet per device) but per-LED zones now carry
-        spatial information from the screen, which both looks like
-        Ambilight and hides per-frame jitter (a small change in one LED
-        no longer pulses the whole device).
-
-        Dedup is per device on the full colour vector: if the new vector
-        is within min_delta of the last one sent, we skip the packet
-        entirely. min_delta=4 ≈ imperceptible.
+        Each device gets ONE vector covering every LED in device order, in a single
+        dev.set_colors() call (one packet per device). The packet is skipped when the
+        vector is within min_delta of the last one sent (4 ≈ imperceptible).
         """
         from openrgb.utils import RGBColor
 
@@ -383,18 +374,14 @@ def open_capture(args, stop, on_wait=None):
 # ------------------------------------------------------------------
 # Colour-extraction algorithms.
 #
-# MEAN: plain BGR→RGB mean of edge pixels. Washes out — a desktop with
-# mostly dark wallpaper plus one small saturated accent averages to
-# near-grey. What every naive ambient-light tutorial does.
+# MEAN: plain BGR→RGB mean of edge pixels. A mostly dark desktop with one
+# small saturated accent averages to near-grey.
 #
 # HUE-HISTOGRAM: importance-weighted 16-bin hue histogram, Cornell ECE
 # 5760 (Velleleth 2016). Per pixel: importance = (1 − |L − 0.5|·2) · S,
-# so dark/bright/grey pixels weigh ~0 and only mid-luma saturated
-# pixels vote. Heaviest hue bin wins; output is a fully saturated
-# version at the importance-weighted lightness. Vivid colour even when
-# the screen is mostly dark wallpaper — the only thing voting is the
-# small saturated accent. Falls back to mean grey when no pixel has
-# any saturation at all.
+# so only mid-luma saturated pixels vote. The heaviest hue bin wins, output
+# fully saturated at the importance-weighted lightness. Falls back to mean
+# grey when no pixel has any saturation.
 
 NBINS = 16
 
@@ -526,18 +513,13 @@ def sample_perled_zones(mm, w, h, stride, specs, reverse_set=None):
     """Hyperion-style per-LED ambilight sampling for OpenRGB strips.
 
     specs: [(device_name, zone_name, led_count), ...] from OpenRGBSink.
-    reverse_set: set of (device_name, zone_name) tuples for which to flip
-                 the LED order (use when the strip's cable enters on the
-                 right side of the case, so OpenRGB's LED 0 is physically
-                 on the right rather than the left).
+    reverse_set: set of (device_name, zone_name) tuples whose LED order is
+                 flipped (the strip's cable enters on the right of the case).
     Returns {(device_name, zone_name): [(r,g,b), ...]} with len == led_count.
 
-    Each LED samples a rectangle MEAN colour from its slice of the
-    bottom PERLED_BAND pixels of the screen. We use the mean (not the
-    hue-histogram) here because the per-LED rectangles are small enough
-    (~80×32 px subsampled) that the histogram's winning-bin would jitter
-    between neighbours. Mean is what Hyperion uses for ambilight strips
-    and gives smooth left-to-right gradients.
+    Each LED takes the MEAN colour of its slice of the bottom PERLED_BAND
+    pixels. Not the hue histogram: on rectangles this small (~80×32 px
+    subsampled) its winning bin jitters between neighbours.
     """
     if not specs:
         return {}
@@ -575,12 +557,8 @@ def sample_perled_zones(mm, w, h, stride, specs, reverse_set=None):
 def pick_global_color(mm, w, h, stride, algo="hue-histogram"):
     """One colour for the whole screen — used by the OpenRGB fan-out.
 
-    Samples a heavily-subsampled grid of the entire framebuffer (not
-    just the edges) so the dominant-hue vote reflects whatever is
-    on-screen, not just the 4-px band touching the bezel. The
-    hue-histogram's importance weighting (mid-luma · saturation) takes
-    care of the rest — a mostly-grey desktop with a small saturated
-    accent will still resolve to that accent's hue.
+    Samples a subsampled grid of the entire framebuffer, not just the 4-px
+    band touching the bezel, so the dominant hue is that of the screen.
     """
     pick = pick_color_hue_histogram if algo == "hue-histogram" else pick_color_mean
     a = np.frombuffer(mm, dtype=np.uint8, count=stride * h).reshape(h, stride // 4, 4)
@@ -846,11 +824,9 @@ def main():
     next_rescan_t = (
         time.perf_counter() + rescan_period if rescan_period else float("inf")
     )
-    # Periodic Screencopy recycle: Hyprland's wlr-screencopy implementation
-    # locks long-lived clients to whatever frame was current when the
-    # session started during fullscreen-mode-2 windows on the output. The
-    # session is cheap to recreate (~ 1 ms), so we just tear it down and
-    # rebuild every N seconds; fresh sessions always see live frames.
+    # Periodic Screencopy recycle: during fullscreen-mode-2 windows, Hyprland's
+    # wlr-screencopy keeps a long-lived client on the frame current when its
+    # session started. Recreating the session takes ~1 ms.
     last_recycle = time.perf_counter()
     try:
         while not stop[0]:
@@ -911,13 +887,10 @@ def main():
                     next_rescan_t = time.perf_counter() + rescan_period
                 now = time.perf_counter()
                 if now >= next_orgb_t:
-                    # All OpenRGB-side work (global colour, per-LED
-                    # ambilight, EMA, push) is gated by openrgb-fps. At
-                    # the default 10 Hz this saves ~6% CPU vs sampling
-                    # every frame and discarding most of it — the EMA
-                    # now converges at the push rate (≈1.5s) instead of
-                    # the capture rate (≈0.5s), which is fine for
-                    # ambient. The LG ring still updates every frame.
+                    # All OpenRGB-side work is gated by openrgb-fps: at the
+                    # default 10 Hz it saves ~6% CPU over sampling every
+                    # frame. The EMA then converges at the push rate (≈1.5s).
+                    # The LG ring still updates every frame.
                     raw_global = pick_global_color(mm, w, h, stride, args.algo)
                     if prev_global is None or ema >= 1.0:
                         push_color = raw_global

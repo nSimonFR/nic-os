@@ -848,12 +848,9 @@ in
               echo "↷ skipping non-github URL: $url"
               continue
             fi
-            # GitHub returns 404 on /hooks for non-admin tokens (collaborators
-            # without admin scope, which is the normal state for nSimonFR-ai:
-            # bot account, push but not admin per memory feedback_github_account.md).
-            # Webhooks must be created once by the owning nSimonFR account
-            # manually — see scripts/install-cyrus-webhooks.sh. Detect that
-            # case here and skip silently instead of erroring on each rebuild.
+            # GitHub answers 404 on /hooks to non-admin tokens, which nSimonFR-ai's is.
+            # The owner creates the webhooks by hand; skip silently instead of erroring
+            # on each rebuild.
             list_status=$(curl -sS -o /tmp/cyrus-hooks-$$.json -w '%{http_code}' \
               -H "Authorization: Bearer $GITHUB_TOKEN" \
               -H "Accept: application/vnd.github+json" \
