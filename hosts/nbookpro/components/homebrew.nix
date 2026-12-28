@@ -82,7 +82,6 @@ in
       "raycast"
       "retroarch-metal" # emerald-trade; same version as the Deck's flatpak for netplay
       "rocket"
-      # Remote help for the family PCs (aiohp, lilas): direct IP over Tailscale, no relay.
       "rustdesk"
       "sikarugir"
       "steam"
