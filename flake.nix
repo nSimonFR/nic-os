@@ -485,6 +485,7 @@
                 render {
                   claudeBinary = "/etc/profiles/per-user/nsimon/bin/claude";
                   server = true;
+                  home = "/home/nsimon";
                   apertureCodemode = "/etc/profiles/per-user/nsimon/bin/aperture-codemode";
                 }
               }

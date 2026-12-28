@@ -10,6 +10,7 @@ let
   policy = import ./t3-policy.nix {
     inherit lib;
     server = true;
+    home = "/home/${username}";
     claudeBinary = "/etc/profiles/per-user/${username}/bin/claude";
     apertureCodemode = "/etc/profiles/per-user/${username}/bin/aperture-codemode";
   };
