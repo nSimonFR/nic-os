@@ -247,10 +247,25 @@ def relay(cfg, t3, a, entry, every, up, log=log):
     return "; ".join(trouble)
 
 
-def main(env=None, run=subprocess.run, t3=None, now=time.time, log=log):
+def patiently(ask, sleep):
+    """ask(), again after 30 s and 2 min: the next run is an hour away, and a unit
+    left failed that long pages."""
+    for wait in (30, 120):
+        try:
+            return ask()
+        except Exception:  # noqa: BLE001
+            sleep(wait)
+    return ask()
+
+
+def main(
+    env=None, run=subprocess.run, t3=None, now=time.time, log=log, sleep=time.sleep
+):
+    """Exit 1 only when GitHub or T3 is out of reach. A host or a thread that refuses
+    can last for days: it is logged and asked again at the next run."""
     cfg = Config.from_env(env)
     try:
-        found = approvals(cfg, run=run, now=now)
+        found = patiently(lambda: approvals(cfg, run=run, now=now), sleep)
     except (subprocess.SubprocessError, OSError, ValueError, KeyError, TypeError) as e:
         log(f"GitHub did not answer: {getattr(e, 'stderr', None) or e}")
         return 1
@@ -285,7 +300,9 @@ def main(env=None, run=subprocess.run, t3=None, now=time.time, log=log):
         return 0
     try:
         t3 = t3 or T3(cfg.mcp, read_secret(cfg.token_file))
-        links = t3.call("t3_environment_links").get("links") or []
+        links = (
+            patiently(lambda: t3.call("t3_environment_links"), sleep).get("links") or []
+        )
     except Exception as e:  # noqa: BLE001
         log(f"T3 did not answer: {e}")
         return 1
@@ -293,7 +310,6 @@ def main(env=None, run=subprocess.run, t3=None, now=time.time, log=log):
     up = [LOCAL] + [
         link["environmentId"] for link in links if link.get("status") == "reachable"
     ]
-    failed = 0
     for key, a in todo.items():
         entry = state.setdefault(key, {"pr": a.url, "at": now(), "asked": []})
         before = json.dumps(entry)
@@ -305,10 +321,9 @@ def main(env=None, run=subprocess.run, t3=None, now=time.time, log=log):
         entry.pop("trouble", None)
         if trouble:
             entry["trouble"] = trouble
-            failed += 1
         if json.dumps(entry) != before:
             save()
-    return 1 if failed else 0
+    return 0
 
 
 if __name__ == "__main__":
