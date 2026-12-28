@@ -2,6 +2,8 @@
 {
   imports = [ ../steamdeck/tender.nix ];
 
+  nic.tender.mirrorAccounts = false; # one account: games are added by hand
+
   systemd.user.services.nic-tender.Service.Environment = [ "ACCOUNT=wycer" ];
 
   services.flatpak.packages = [
