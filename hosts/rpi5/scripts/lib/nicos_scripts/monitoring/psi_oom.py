@@ -22,7 +22,8 @@ When every runnable task waits on memory for STALL_MS out of WINDOW_MS, in order
 Kill order: respawns (a process started after its unit was killed) are skipped while
 anything else remains, since each came back within a minute on 2026-11-12. Units in
 PSI_OOM_LAST_RESORT come after every other non-respawn: a SIGKILL mid-turn pauses a
-Hermes conversation until someone resends.
+Hermes conversation until someone resends. The main process of a PSI_OOM_PROTECT unit is
+never killed; its children are, since Tailscale SSH sessions run in tailscaled's cgroup.
 
 Shed units are restarted one by one after PSI_OOM_SHED_RESTORE_SEC of quiet. One shed
 again within twice that delay brought the stall back: its next restore waits twice as
@@ -105,6 +106,7 @@ class Config:
     cgroup: str = DEFERRABLE_CGROUP
     dry_run: bool = True
     last_resort: tuple = ()
+    protect: tuple = ()
     shed: tuple = ()
     shed_on_demand: tuple = ()
     shed_restore_sec: int = SHED_RESTORE_SEC
@@ -127,6 +129,7 @@ class Config:
             cgroup=env_str("PSI_OOM_CGROUP", DEFERRABLE_CGROUP, env),
             dry_run=env_str("PSI_OOM_DRY_RUN", "1", env) != "0",
             last_resort=tuple(env_str("PSI_OOM_LAST_RESORT", "", env).split()),
+            protect=tuple(env_str("PSI_OOM_PROTECT", "", env).split()),
             shed=tuple(env_str("PSI_OOM_SHED", "", env).split()),
             shed_on_demand=tuple(env_str("PSI_OOM_SHED_ON_DEMAND", "", env).split()),
             shed_restore_sec=env_int("PSI_OOM_SHED_RESTORE_SEC", SHED_RESTORE_SEC, env),
@@ -221,18 +224,30 @@ def scan_procs(root="/proc", ticks=None):
         yield Proc(int(entry), parsed[0], adj, parsed[1], unit, started)
 
 
-def pick_victim(procs, min_kib, self_pid, killed=None, last_resort=()):
+def main_pids(procs, units):
+    """Pid of the oldest process of each unit, i.e. its main one."""
+    oldest = {}
+    for p in procs:
+        if p.unit in units and (
+            p.unit not in oldest or p.started < oldest[p.unit].started
+        ):
+            oldest[p.unit] = p
+    return {p.pid for p in oldest.values()}
+
+
+def pick_victim(procs, min_kib, self_pid, killed=None, last_resort=(), protect=()):
     """Process freeing the most RAM, not protected by a negative oom_score_adj.
 
     killed maps unit -> when it was last killed; a process of that unit started
     since is a respawn, taken only when nothing else qualifies. A process of a
-    last_resort unit is taken after every other non-respawn. Returns
-    (proc, respawn) or None.
+    last_resort unit is taken after every other non-respawn, the main process
+    of a protect unit never. Returns (proc, respawn) or None.
     """
     killed = killed or {}
+    spared = {1, self_pid} | main_pids(procs, protect)
     best = {}
     for p in procs:
-        if p.pid in (1, self_pid) or p.adj < 0 or p.kib < min_kib:
+        if p.pid in spared or p.adj < 0 or p.kib < min_kib:
             continue
         respawn = p.unit in killed and p.started >= killed[p.unit]
         tier = 2 if respawn else 1 if p.unit in last_resort else 0
@@ -533,6 +548,7 @@ class Guard:
             os.getpid(),
             self.killed,
             self.cfg.last_resort,
+            self.cfg.protect,
         )
         if victim is None:
             self.log(
