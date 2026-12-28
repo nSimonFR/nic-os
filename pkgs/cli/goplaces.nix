@@ -23,7 +23,7 @@ buildGo126Module {
 
   meta = with lib; {
     description = "Modern Google Places CLI in Go";
-    homepage = "https://github.com/steipete/goplaces";
+    homepage = "https://github.com/openclaw/goplaces";
     license = licenses.mit;
     mainProgram = "goplaces";
   };
