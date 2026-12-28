@@ -10,14 +10,15 @@
 set -uo pipefail
 : "${BEAST_IDLE_AFTER:=3600}"
 STATE=/run/beast-idle-hibernate.last-busy
+NET=/run/beast-idle-hibernate.net
 busy=()
 
 [ -e /run/beast-keep-awake ] && busy+=("keep-awake flag (beast-wake --no-poweroff)")
 
 # Real logins only (class "user": desktop or ssh, an agent working over ssh is
 # using the box), never greetd's greeter, a user manager, the headless streaming
-# units (PAMName=login) or the Mac's permanent `meet-headset-state` ssh.
-headless=$(systemctl show -P MainPID stream-session steam-remote 2>/dev/null | tr '\n' ' ' || true)
+# units (PAMName=login, so a "login" session with no TTY) or the Mac's permanent
+# `meet-headset-state` ssh.
 meet_only() { # session id: nothing in it but sshd, meet-headset-state and its children
   ps -eo pid=,ppid=,lsession=,args= | awk -v s="$1" '
     $3 != s { next }
@@ -27,15 +28,31 @@ meet_only() { # session id: nothing in it but sshd, meet-headset-state and its c
     END { for (p in parent) if (!(parent[p] in meet)) exit 1; exit !found }'
 }
 sessions=$(loginctl list-sessions --no-legend 2>/dev/null |
-  awk '$6 == "user" && $3 != "greeter" { print $1, $3, $5 }' |
-  while read -r id user leader; do
-    [[ " $headless " == *" $leader "* ]] || meet_only "$id" || echo "$user"
+  awk '$6 == "user" && $3 != "greeter" { print $1, $3, $7 }' |
+  while read -r id user tty; do
+    [ "$tty" = - ] && [ "$(loginctl show-session "$id" -P Service 2>/dev/null)" = login ] && continue
+    meet_only "$id" || echo "$user"
   done | sort -u | tr '\n' ' ' || true)
 [ -n "${sessions// /}" ] && busy+=("session(s): ${sessions% }")
 
 # A connected Moonlight client or a running game (stream-status.nix).
 if stream=$(cat /run/stream-status/status 2>/dev/null) && [ -n "$stream" ]; then
   busy+=("${stream//$'\n'/; }")
+fi
+
+# Steam Link outside a game, downloads, game transfers: average traffic since the
+# last check. beast at rest stays under 0.1 MB/s (Beszel, 2026-12-28).
+bytes=0
+for nic in /sys/class/net/*/device; do
+  for n in rx tx; do
+    bytes=$((bytes + $(cat "${nic%device}statistics/${n}_bytes" 2>/dev/null || echo 0)))
+  done
+done
+read -r since before 2>/dev/null <"$NET" || since=
+echo "$(date +%s) $bytes" >"$NET"
+if [ -n "$since" ] && secs=$(($(date +%s) - since)) && [ "$secs" -gt 0 ]; then
+  rate=$(((bytes - before) / secs / 1000))
+  [ "$rate" -ge 250 ] && busy+=("network at $rate kB/s")
 fi
 
 for unit in nixos-upgrade nixos-rebuild-switch-to-configuration; do
