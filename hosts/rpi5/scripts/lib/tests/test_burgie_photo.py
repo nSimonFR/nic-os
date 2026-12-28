@@ -11,7 +11,8 @@ from nicos_scripts.hermes import burgie_photo as bp
 ALBUM = {"id": "a1", "albumName": "🧸 Burgiiiiiiie [AUTO]", "assetCount": 2}
 ASSETS = {
     "assets": {
-        "total": 2,
+        "count": 2,
+        "nextPage": None,
         "items": [{"id": "img", "type": "IMAGE"}, {"id": "vid", "type": "VIDEO"}],
     }
 }
@@ -121,8 +122,11 @@ def test_album_match_must_be_unique(albums):
         bp.pick_album(albums, "burg")
 
 
-def test_partial_album_page_is_refused(opener):
-    fake = opener([json_reply({"assets": {"total": 1, "items": []}})])
+@pytest.mark.parametrize(
+    "page", [{"count": 1, "nextPage": None}, {"count": 2, "nextPage": "2"}, {}]
+)
+def test_partial_album_page_is_refused(opener, page):
+    fake = opener([json_reply({"assets": {**page, "items": []}})])
     with pytest.raises(RuntimeError, match="scope verification"):
         bp.album_images(bp.Config(), ALBUM, opener=fake)
 

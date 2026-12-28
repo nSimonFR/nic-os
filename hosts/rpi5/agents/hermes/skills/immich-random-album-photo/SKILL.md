@@ -13,8 +13,8 @@ Use when Nico asks for a random photo from an Immich album, to send it in Telegr
 1. Find the album with Code Mode (`search` for `immich`): list albums and match the name
    case-insensitively, exact first, then substring. No unique match: ask which one. Do not guess.
 2. Get its assets with the search-by-metadata tool and `albumIds: ["<id>"]` (**plural**:
-   singular `albumId` is ignored and returns the whole library), `size: 250`. Check
-   `assets.total` equals the album's `assetCount`.
+   singular `albumId` is ignored and returns the whole library), `size: 1000`. Check
+   `assets.count` equals the album's `assetCount`; if `assets.nextPage` is set, fetch the next pages too.
 3. Pick an item with `type == "IMAGE"` at random (`secrets.choice`). No image: say so, no video.
 4. Send the preview to the **current** chat (`$HERMES_SESSION_CHAT_ID`, never a hard-coded id;
    unset: stop and ask) with the Bot API: stream

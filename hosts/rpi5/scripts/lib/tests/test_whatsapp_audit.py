@@ -23,19 +23,19 @@ UUID_NAME = "0f8fad5b-d9cb-469f-a165-70867728950e.jpg"
 class Immich:
     """Routes requests by path; records them."""
 
-    def __init__(self, wf=GOOD_WF, assets=(), albums=None, volumes=None, put=200):
+    def __init__(self, wf=GOOD_WF, assets=(), albums=None, volumes=None, patch=200):
         self.wf, self.assets, self.albums = wf, list(assets), albums or {}
         self.volumes = list(volumes or [0] * 9)
-        self.put, self.requests, self.timeouts = put, [], []
+        self.patch, self.requests, self.timeouts = patch, [], []
 
     def __call__(self, req, timeout=None):
         self.requests.append(req)
         self.timeouts.append(timeout)
         url = req.full_url
-        if req.get_method() == "PUT":
-            if isinstance(self.put, Exception):
-                raise self.put
-            return FakeResponse(b"{}", self.put)
+        if req.get_method() == "PATCH":
+            if isinstance(self.patch, Exception):
+                raise self.patch
+            return FakeResponse(b"{}", self.patch)
         if "/workflows/" in url:
             return self._json(self.wf)
         if "/albums?assetId=" in url:
@@ -50,8 +50,8 @@ class Immich:
     def _json(obj):
         return FakeResponse(json.dumps(obj).encode())
 
-    def puts(self):
-        return [r for r in self.requests if r.get_method() == "PUT"]
+    def patches(self):
+        return [r for r in self.requests if r.get_method() == "PATCH"]
 
 
 def _asset(id="a1", name=UUID_NAME, make=None, model=None):
@@ -74,7 +74,7 @@ def test_defaults_route_immich_through_onecli():
 def test_all_well_is_silent_and_writes_nothing():
     imm = Immich(assets=[_asset()])
     assert wa.run(wa.Config(), now=NOW, opener=imm) == ""
-    assert imm.puts() == []
+    assert imm.patches() == []
     assert all(r.get_header("X-api-key") == "__immich_api_key__" for r in imm.requests)
 
 
@@ -101,21 +101,21 @@ def test_all_well_is_silent_and_writes_nothing():
 def test_drift_disables_the_workflow_then_reports(wf):
     imm = Immich(wf=wf, volumes=[42])
     msg = wa.run(wa.Config(), now=NOW, opener=imm)
-    (put,) = imm.puts()
-    assert put.full_url.endswith(f"/api/workflows/{wa.WORKFLOW}")
-    assert put.data == b'{"enabled":false}'
+    (patch,) = imm.patches()
+    assert patch.full_url.endswith(f"/api/workflows/{wa.WORKFLOW}")
+    assert patch.data == b'{"enabled":false}'
     assert "Workflow disabled." in msg and "last 7 days: 42" in msg
 
 
 @pytest.mark.parametrize(
-    "put, shown",
+    "patch, shown",
     [
         (OSError("connection refused"), "DISABLE FAILED (connection refused)"),
         (202, "Workflow disabled."),
     ],
 )
-def test_disable_outcome_is_reported(put, shown):
-    msg = wa.run(wa.Config(), now=NOW, opener=Immich(wf={}, put=put))
+def test_disable_outcome_is_reported(patch, shown):
+    msg = wa.run(wa.Config(), now=NOW, opener=Immich(wf={}, patch=patch))
     assert shown in msg
 
 

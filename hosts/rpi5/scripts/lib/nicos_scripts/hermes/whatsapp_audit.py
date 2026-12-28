@@ -92,7 +92,7 @@ def disable_workflow(cfg, opener=None):
         f"{cfg.immich_url}/api/workflows/{WORKFLOW}",
         data=b'{"enabled":false}',
         headers=_headers(cfg),
-        method="PUT",
+        method="PATCH",
     )
     try:
         with (opener or urllib.request.urlopen)(req, timeout=20) as resp:
