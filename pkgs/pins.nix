@@ -4,17 +4,9 @@
 #   version = pin.version;  # "0.43.0" from the tag `v0.43.0` in the input URL
 #   src = pin.src;          # the locked tree, verified against its narHash
 #
-# The version lives once, in the input URL (`github:OWNER/REPO/<tag>`), where
-# Renovate bumps it (renovate.json, "flake input tags") and `nix flake lock`
-# relocks it. No `hash` beside the package and no mirrored `version` to keep in
-# step: rtk was labelled 1.3.0 for weeks while its input still built v0.51.0.
-#
-# Read from the lock, not from `inputs`, so a file stays `callPackage <file> { }`
-# — what scripts/nix-fix-hashes.py builds to recompute a dependency hash
-# (vendorHash, npmDepsHash, pnpmDeps) after a bump. `fetchTree` on a locked node
-# is pure and resolves to the same store path as the flake input itself.
-#
-# An input on a branch or bare rev (no tag) gets `0-unstable-<short rev>`.
+# The version lives only in the input URL, where Renovate bumps it. Read from the lock rather
+# than `inputs` so a file stays `callPackage <file> { }`, which scripts/nix-fix-hashes.py
+# builds. An input with no tag gets `0-unstable-<short rev>`.
 name:
 let
   lock = builtins.fromJSON (builtins.readFile ../flake.lock);

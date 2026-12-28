@@ -28,16 +28,11 @@ let
   aliasNames = builtins.attrNames (gateCfg.aliases or { });
   allModels = lib.unique (modelNames ++ aliasNames);
 
-  # MCP connectors, aggregated at `<aperture>/v1/mcp` as `<id>_<tool>`. Aperture reaches
-  # them over the tailnet (never loopback) and only by URL: no stdio servers.
-  # Ids: letters and digits only.
-  #
-  # `env:NAME` secrets are filled from this unit's EnvironmentFiles by
-  # aperture-config-sync, so no token enters the store.
-  #
+  # MCP connectors, aggregated at `<aperture>/v1/mcp` as `<id>_<tool>` (ids: letters and
+  # digits only). Aperture reaches them by tailnet URL, never loopback or stdio.
+  # `env:NAME` secrets are filled at runtime from this unit's EnvironmentFiles.
   # Aperture polls a shared-credential connector every few seconds, which would keep a
-  # socket-activated backend awake for good; `send_caller_identity` turns that off
-  # (measured: 0 connections in 60 s, against ~10/min for a polled one).
+  # socket-activated backend awake; `send_caller_identity` turns that off.
   publicUrl = name: config.nic.services.${name}.public.publicUrl;
   sleepy = {
     send_caller_identity = true;
@@ -480,31 +475,9 @@ let
     };
     grants = [
       {
-        # The owner identity, not `*` and not `autogroup:member`.
-        #
-        # `*` also matched the tag:ingress relays Tailscale runs for Funnel,
-        # owned by another user id — that is what we are narrowing away from.
-        #
-        # `autogroup:member` was the first attempt and Aperture rejects it
-        # outright, with HTTP 403:
-        #
-        #   config would remove admin role:admin for you (nSimonFR@github)
-        #
-        # Aperture refuses any config that would strip the *calling* identity's
-        # admin, and it does not expand autogroups when evaluating that guard —
-        # so a lone `autogroup:member` reads to it as "removes your admin" even
-        # though every device of ours is untagged and therefore a member. The
-        # syntax itself is fine: `[ "*" "autogroup:member" ]` is accepted,
-        # because `*` satisfies the guard. Only the sole-autogroup form fails.
-        #
-        # Naming the identity directly satisfies the guard and is *tighter*
-        # than the autogroup: it covers every device authenticating as this
-        # user (rpi5 included, which this module's own PUT needs) and excludes
-        # the tagged relays. Verified live against the Aperture API — this form
-        # PUTs 200 where `[ "autogroup:member" ]` PUTs 403.
-        #
-        # The inference grant below deliberately stays at `*`; narrowing it is
-        # a separate change with a tailnet-wide blast radius.
+        # The owner, not `*`: that also matches Tailscale's tag:ingress Funnel relays. Not a lone
+        # `autogroup:member` either: Aperture doesn't expand it in its "would remove your admin"
+        # guard and answers 403. The inference grant below stays at `*`.
         src = [ "nSimonFR@github" ];
         app = {
           "tailscale.com/cap/aperture" = [
@@ -646,20 +619,9 @@ in
     };
   };
 
-  # ── Dashboard tile ───────────────────────────────────────────────────────────
-  #
-  # `nic.externalTiles`, not `nic.services.aperture.public`: Aperture is
-  # Tailscale-managed on the tailnet, so there is no unit here, no port to bind
-  # and nothing for `tailscale serve` to forward — `public` would mean inventing a
-  # mandatory `port` and `backend` and having tailscale-serve.nix emit a command
-  # for a service this host does not run.
-  #
-  # It was a homepage bookmark until now, which is why the most expensive thing on
-  # the box had no numbers next to it: bookmarks cannot carry a widget. The three
-  # figures come from Aperture's Prometheus endpoint, which the `read_metrics`
-  # grant above is what opens — see fetch_aperture for why the first two are RATES
-  # (every counter Aperture exposes is all-time monotonic) and for the codex
-  # zero-usage caveat that makes tokens/day an Anthropic-side figure.
+  # `nic.externalTiles`, not `nic.services.aperture.public`: Aperture is hosted by Tailscale,
+  # so there is no unit, port or serve command here. Figures come from its Prometheus endpoint
+  # (`read_metrics` grant above); fetch_aperture explains the rates and the codex caveat.
   nic.externalTiles = lib.mkIf isEnabled [
     {
       # Closes row 5, "making" (Forgejo, Wakapi, Reactive Resume): this is the

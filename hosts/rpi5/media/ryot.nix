@@ -121,28 +121,13 @@ let
     '';
   };
 
-  # V11's artifact retention job clears `sandbox_script_id` in batches,
-  # oldest `artifacts_expire_at` first, through an index on that column alone:
-  # each batch walked the ~135k runs already cleared (734 ms, 137k buffers,
-  # ~1 GiB, for 100 runs) and 13.5k were pending, so every wake re-read the
-  # table batch after batch and was idle-stopped before catching up (Ryot was
-  # >98 % of Postgres reads, 2026-12-08). Indexing only the uncleared runs
-  # makes a batch 0.3 ms. Before Ryot starts, so no lock meets a query; the
-  # table is absent on a fresh install (`-`: ignored), V11 makes it.
-  #
-  # Drain the expired run history. V11 keeps runs 30 days
-  # (AUTOMATIONS_HISTORY_RETENTION_DAYS) but deletes only 100 per frequent-cron
-  # pass, so the 2026-10/11 import left 145k expired runs that a sleeping Ryot
-  # never caught up on. The table's size is what made each wake read ~10 GiB:
-  # the script-liveness check (`exists (… automation_run r where
-  # r.sandbox_script_id = s.id or (r.plugin_revision_id = … and …))`, inside an
-  # OR, so one SubPlan per sandbox script) seq-scans it once per script, 241
-  # times, whatever the indexes or random_page_cost. Same predicate as V11's
-  # deleteExpired, in batches, at most 50k runs per start; attempts cascade.
-  # Upstream: IgnisDa/ryot#1902.
-  #
-  # random_page_cost 1.1: the database is on the SSD (the default 4 assumes a
-  # spinning disk). It did not change the liveness plan above.
+  # Three workarounds, before Ryot starts so no lock meets a query (`-`: the tables don't exist
+  # on a fresh install):
+  # - An index on uncleared runs only: V11's artifact retention job walked ~135k cleared runs
+  #   per batch (734 ms → 0.3 ms), and Ryot was >98 % of Postgres reads (2026-12-08).
+  # - Delete expired runs, 50k per start: V11 deletes 100 per pass, and its script-liveness check
+  #   scans the whole table once per script. Upstream: IgnisDa/ryot#1902.
+  # - random_page_cost 1.1: the database is on the SSD.
   dbTuning = pkgs.writeShellApplication {
     name = "ryot-db-tuning";
     runtimeInputs = [

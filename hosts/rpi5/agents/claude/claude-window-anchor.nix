@@ -1,12 +1,7 @@
-# Start the Trusk account's 5h usage window at 07:00 / 12:00 / 17:00, so a 08:30–12:00 +
-# 13:30–20:00 day splits ~3.5h / 3.5h / 3h across three budgets. If a window is
-# still open at an anchor, the run sleeps until it resets and pings then.
-#
-# Separate from claude-token-refresh on purpose: that one runs `claude auth
-# status`, which refreshes the token without a model call or a usage window.
-#
-# On-demand: sudo systemctl start claude-window-anchor
-# Logic: hosts/rpi5/scripts/lib/nicos_scripts/claude/window_anchor.py
+# Start the Trusk account's 5h usage window at 07:00 / 12:00 / 17:00, so the working day
+# splits over three budgets. If a window is still open at an anchor, wait for its reset.
+# Not part of claude-token-refresh: `claude auth status` opens no usage window.
+# On demand: `sudo systemctl start claude-window-anchor`.
 { pkgs, username, ... }:
 {
   systemd.services.claude-window-anchor = {

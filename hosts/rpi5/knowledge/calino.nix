@@ -1,58 +1,22 @@
-# hosts/rpi5/knowledge/calino.nix
+# Calino, a web calendar over Nextcloud's CalDAV/CardDAV (pkgs/services/calino.nix). A static
+# SPA with no process or store of its own; credentials sit in the browser. One nginx vhost on
+# 127.0.0.1:<internalPort>:
 #
-# Calino — a web calendar for the calendars that already live in Nextcloud
-# (pkgs/services/calino.nix). No second store: the events, tasks, journals and
-# contacts are Nextcloud's, reached over CalDAV/CardDAV straight from the
-# browser. Credentials sit in the browser's localStorage, the event cache in
-# Dexie/IndexedDB.
-#
-# Calino itself has no process. This module is one nginx vhost on
-# 127.0.0.1:<internalPort> that does three things:
-#
-#   /                            → static files from the nix store (SPA)
+#   /                            → static files from the store
 #   /nextcloud/remote.php/dav/   → 127.0.0.1:8091 (Nextcloud's DAV endpoint)
 #   /feeds/                      → windowed .ics files written by ics-mirror
 #
-# …plus the one timer that fills /feeds/. See "WHY THE ICS MIRROR" below.
+# Its own `tailscale serve` port, not the 443 path-mux: the router has no `basename` and Vite's
+# base is '/', so it only works at an origin root.
 #
-# ⚠ WHY CALINO IS NOT ON THE 443 PATH-MUX. It cannot live at a sub-path: App.tsx
-#   mounts <BrowserRouter> with no `basename`, every route (/month, /week,
-#   /contacts, …) is root-absolute, the view↔path map compares raw
-#   location.pathname against literal keys, and vite.config.ts hardcodes
-#   `base: '/'`. Vite's `base` re-roots assets, never the router. Calino
-#   therefore owns an origin root: its own
-#   `tailscale serve` port. That also makes front-proxy.nix's PWA-manifest trap
-#   inapplicable — Calino's root-absolute start_url/scope/sw.js registration are
-#   correct as built.
+# DAV is proxied on the same origin because SabreDAV has no CORS support.
 #
-# ⚠ WHY THE DAV RE-PROXY. SabreDAV exposes no CORS knob, so a browser at this
-#   origin cannot talk to Nextcloud at another one; upstream's answer is a
-#   bundled CORS-proxy container (docs/DOCKER.md). Serving DAV from the SAME
-#   origin as the SPA sidesteps CORS entirely, in one nginx location, with zero
-#   new processes.
+# ics-mirror exists because Calino stores every webcal event in localStorage (~5 MB per
+# origin): the TRUSK feed (6234 events, 9.8 MB) overflowed it and saving silently stopped. The
+# mirror keeps a -3/+12-month window (~370 kB).
 #
-# ⚠ WHY THE ICS MIRROR (and why `/gcal/` is gone). Calino's own webcal
-#   subscriptions fetch from the BROWSER and persist every parsed event into
-#   `calino-storage` in raw localStorage — capped at ~5 MB per origin. The TRUSK
-#   Google feed is 6234 VEVENTs / 9.8 MB, so subscribing to it directly overflowed the
-#   quota and Calino toasted "Storage is full. Your data may not be saved.", after
-#   which the store silently stopped persisting.
-#
-#   `ics-mirror` (nicos-scripts) fetches each feed SERVER-side on a timer, keeps
-#   only what can render in a -3/+12-month window (6234 → ~216 events, 9.8 MB →
-#   ~370 kB) and writes a small .ics that this vhost serves from Calino's own
-#   origin. Calino subscribes same-origin.
-#
-#   That removes the `^~ /gcal/` passthrough entirely: it existed only because
-#   calendar.google.com sends no Access-Control-Allow-Origin and a BROWSER
-#   therefore could not fetch the feed. A server-side fetch has no CORS to satisfy
-#   (verified: a direct GET of the feed answers 200), so the proxy had no consumer
-#   left — and with it goes its open-relay-shaped "Proxy URL" footgun.
-#
-#   ⚠ The mirror is why the TRUSK feed must NOT go anywhere near Nextcloud: this
-#     origin is tailnet-only (`public.port` below is served, never funnelled),
-#     whereas Nextcloud is the bare-URL target of the PUBLIC 443 funnel
-#     (front-proxy.nix). Work-calendar data stays on the tailnet by construction.
+# ⚠ Never put the TRUSK feed in Nextcloud: this origin is tailnet-only, Nextcloud is on the
+#   public funnel.
 {
   config,
   pkgs,
@@ -211,21 +175,9 @@ in
         return = "410";
       };
 
-      # ── Same-origin windowed ICS feeds ─────────────────────────────────────
-      # Replaces the old `^~ /gcal/` passthrough to calendar.google.com. These
-      # files are written by ics-mirror.service below; Calino subscribes to
-      # <origin>/feeds/<slug>.ics (Sidebar → "Subscribe to Calendar").
-      #
-      # Why a same-origin FILE rather than a proxy: the browser never touches
-      # Google, so there is no CORS wall to work around and no secret feed token
-      # in the browser — the token lives only in the agenix secret the timer
-      # reads. It also means the browser downloads ~370 kB instead of 9.8 MB,
-      # which is the whole point (see WHY THE ICS MIRROR in the header).
-      #
-      # ⚠ Leave upstream's "Proxy URL" field empty. `buildProxyUrl` makes
-      #   `<proxy>/<urlencoded-origin><path>` — an arbitrary origin as a path
-      #   segment, i.e. an open relay — and it is unmatchable in nginx anyway,
-      #   which decodes %3A/%2F and merges slashes BEFORE location matching.
+      # Written by ics-mirror.service below; subscribe to <origin>/feeds/<slug>.ics. The feed's
+      # secret token stays in the agenix secret, never in the browser.
+      # ⚠ Leave Calino's "Proxy URL" field empty: it would need an open relay.
       "^~ /feeds/" = {
         # Trailing slash on both sides: `alias` replaces the matched prefix, so
         # /feeds/trusk.ics resolves to <mirrorOutDir>/trusk.ics.

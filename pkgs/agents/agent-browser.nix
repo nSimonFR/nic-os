@@ -1,27 +1,11 @@
-# agent-browser — Playwright-style browser-automation CLI for coding agents
-# (vercel-labs/agent-browser, Apache-2.0). A single native Rust binary: it drives
-# a Chromium over CDP and exposes `navigate` / `snapshot` / `click` / `screenshot`
-# subcommands, which is exactly the interface Cyrus's browser-use prompt addendum
-# tells the agent to call (hosts/rpi5/agents/cyrus.nix, `enableBrowserUse`).
+# agent-browser (vercel-labs): a Rust CLI driving Chromium over CDP, used by Cyrus
+# (hosts/rpi5/agents/cyrus.nix, `enableBrowserUse`).
 #
-# Why the npm tarballs and not buildNpmPackage: the package has no JS runtime
-# dependencies — only optional per-platform packages, each holding one
-# prebuilt binary, plus a JS launcher that picks one. There is nothing to
-# lock, so `fetchurl` + pick-our-platform is the whole build. (The upstream
-# `postinstall` downloads a *Chrome for Testing* build too; we skip that — it's
-# a generic dynamically-linked ELF that cannot run on NixOS. We pass nixpkgs'
-# own chromium via AGENT_BROWSER_EXECUTABLE_PATH instead.)
+# npm tarballs with fetchurl: the package is a prebuilt binary per platform, with nothing to
+# lock. Its Chrome download can't run on NixOS; AGENT_BROWSER_EXECUTABLE_PATH points at
+# nixpkgs' chromium.
 #
-# Bumping: Renovate opens the PR (the `# renovate:` marker below opts this file
-# into renovate.json's regex manager, npm datasource) but cannot recompute a Nix
-# fixed-output hash, so the `hash` beside `version` arrives stale and the build
-# fails on a mismatch. That is the expected shape for everything under pkgs/ —
-# the `hashes` check (.github/workflows/nix-hashes.yml) turns the PR red and
-# comments the right value. Finish it with:
-#   scripts/nix-fix-hashes.py --write pkgs/agents/agent-browser.nix
-# That script grew fetchurl support for this package; before, it only understood
-# fetchFromGitHub and would have reported "nothing this script knows how to
-# fetch", leaving the pin to drift the way affine-mcp-server's did.
+# After a Renovate bump: scripts/nix-fix-hashes.py --write pkgs/agents/agent-browser.nix
 {
   lib,
   stdenvNoCC,
@@ -36,15 +20,10 @@ stdenvNoCC.mkDerivation {
   pname = "agent-browser";
   inherit version;
 
-  # Since 0.43 the main tarball holds only the JS launcher and the skill docs;
-  # each platform's binary is its own optional dependency
-  # (@agent-browser/cli-<platform>). Only rpi5 runs this (Cyrus), so only
-  # aarch64-linux glibc is fetched. Both URLs are literal so
-  # scripts/nix-fix-hashes.py can recompute both hashes on a bump.
-  #
-  # `name` carries the version on purpose (pkgs/README.md, "Fixed-output names"):
-  # an FOD's store path is keyed on (outputHash, name), so a bumped `version`
-  # beside a stale `hash` must not be able to resolve to the old path.
+  # Since 0.43 the main tarball holds only the launcher and skill docs; the binary is in
+  # @agent-browser/cli-<platform>. Only aarch64-linux is fetched. Both URLs stay literal for
+  # scripts/nix-fix-hashes.py, and `name` carries the version so a stale hash can't resolve to
+  # the old path (pkgs/README.md, "Fixed-output names").
   src = fetchurl {
     name = "agent-browser-${version}.tgz";
     url = "https://registry.npmjs.org/agent-browser/-/agent-browser-${version}.tgz";

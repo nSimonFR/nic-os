@@ -1,21 +1,7 @@
-# hosts/rpi5/life/airtrail.nix
-#
-# AirTrail — self-hosted personal flight tracker (johanohly/AirTrail), packaged
-# natively via the airtrail-nix flake (github:nSimonFR/airtrail-nix), same model
-# as sure-nix. SvelteKit (adapter-node) + PostgreSQL; no containers.
-#
-# Runtime shape (see airtrail-nix/module.nix):
-#   * airtrail-setup.service — oneshot, applies SQL migrations (idempotent),
-#     seeds ~85k airports + airline icons on first boot (needs network).
-#   * airtrail.service       — the Node HTTP server (adapter-node).
-#
-# Memory-constrained RPi5: steady-state RSS is ~65 MB, but per the socket-
-# activation policy used across immich/sure/paperless/karakeep the server also
-# sleeps after 10 min idle (hosts/rpi5/lib/socket-activate.nix) and wakes on first
-# request, returning to ~0 RAM at rest.
-#
-# The DB_URL (with password) is supplied via the agenix env file so the secret
-# never lands in the world-readable Nix store; `databaseUrl` is left null.
+# AirTrail, flight tracker, from the airtrail-nix flake. airtrail-setup.service applies the
+# migrations and seeds ~85k airports on first boot (needs network). The server (~65 MB)
+# sleeps after 10 idle minutes. DB_URL comes from the agenix env file, so `databaseUrl` is
+# null.
 {
   config,
   lib,

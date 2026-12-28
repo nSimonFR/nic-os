@@ -1,20 +1,9 @@
-# epicgames-freegames-node: auto-claim the Epic Games Store weekly free games.
+# Epic Games weekly free games. `node dist/src/index.js` does one pass and exits (the cron is
+# only in upstream's Docker entrypoint), so a timer runs it as a oneshot.
 #
-# Design — "run daily, zero idle RAM":
-#   The upstream tool's Docker image runs a resident process that self-schedules
-#   via an internal cron. We do NOT use that. `node dist/src/index.js` performs
-#   exactly ONE redeem pass and then `process.exit(0)` (the scheduling lives only
-#   in the Docker entrypoint.sh, which we skip). So we run it as a systemd
-#   `oneshot` driven by a timer: the process — and the Chromium it spawns — only
-#   exist for the ~1-3 min of a run, then fully exit. Nothing stays resident.
-#
-# Auth (one-time manual step, then headless):
-#   v5 uses Epic device-code login (no password stored). The first run needs you
-#   to approve a device code once (epicgames.com/activate, link sent to Telegram);
-#   the session is then persisted under the state dir (device-auths.json + cookies)
-#   and refreshed automatically on later runs. If Epic occasionally forces an
-#   hCaptcha, the tool spins up a portal (loopback :3211, exposed tailnet-only on
-#   :3750 — see nic.services.epicgames-freegames.public below) and sends you a link.
+# Auth: approve a device code once (link sent to Telegram); the session is then kept in the
+# state dir and refreshed. On an hCaptcha the tool opens a portal (loopback :3211, tailnet
+# :3750) and sends its link.
 {
   config,
   pkgs,

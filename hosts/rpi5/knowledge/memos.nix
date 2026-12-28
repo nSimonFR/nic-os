@@ -1,12 +1,6 @@
-# hosts/rpi5/knowledge/memos.nix
-#
-# Memos — self-hosted timeline of short notes (usememos/memos): the work
-# journal's feed. Collectors and agents write to it over REST / MCP (`/mcp`),
-# screenshots arrive as attachments, entries carry a location for the Map page.
-#
-# nixpkgs module; package from unstable because release-26.05 ships 0.25.3,
-# older than MCP (0.27) and the Calendar/Map pages (0.31). Always-on, no socket
-# activation: a Go binary at tens of MB, and MCP clients would pin it awake.
+# Memos, the work journal's feed: collectors and agents write over REST / MCP (`/mcp`), with
+# screenshots as attachments and locations for the Map page. Always on: tens of MB, and MCP
+# clients would keep it awake anyway.
 {
   config,
   lib,

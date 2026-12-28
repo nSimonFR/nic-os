@@ -244,25 +244,12 @@ in
     };
   };
 
-  # ── Beszel SMART refresh (workaround for henrygd/beszel#1800) ───────────────
-  # TODO(beszel#1800): DELETE THIS WHOLE BLOCK (service + timer) once Beszel
-  #   0.19.0+ with a verified fix lands in nixpkgs and a natural background
-  #   SMART fetch is observed in the hub _logs. Issue:
-  #   https://github.com/henrygd/beszel/issues/1800
+  # Workaround for henrygd/beszel#1800: 0.18.x's background SMART fetch rarely fires, the manual
+  # refresh endpoint works. TODO: delete this service and timer once a fixed Beszel (0.19.0+) is
+  # in nixpkgs and a background fetch shows in the hub's _logs.
   #
-  # Beszel 0.18.x's background SMART fetcher in update() doesn't reliably fire
-  # on SMART_INTERVAL — data.Details.SmartInterval isn't transmitted over SSH
-  # correctly, the hub falls back to a 1h default + cooldown that effectively
-  # blocks subsequent fetches. The manual refresh endpoint bypasses the
-  # cooldown and reliably populates `smart_devices`.
-  #
-  # IMPORTANT: `POST /api/beszel/smart/refresh` requires a regular `users`
-  # token, not a `_superusers` token — the handler calls `system.HasUser(auth.Id)`
-  # against the system's `users` field, which contains user IDs from the `users`
-  # collection. A superuser ID is not in that field, so the handler returns 404
-  # ("The requested resource wasn't found"). Workaround: auth as superuser, then
-  # use PocketBase's impersonate endpoint to mint a token for the first regular
-  # user that actually owns the systems.
+  # `POST /api/beszel/smart/refresh` answers 404 to a superuser token: it wants a user who owns
+  # the system. So log in as superuser, then impersonate that user.
   systemd.services.beszel-smart-refresh = {
     description = "Refresh Beszel SMART data for all systems (workaround for beszel#1800)";
     after = [ "beszel-hub.service" ];

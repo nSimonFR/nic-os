@@ -12,16 +12,9 @@ let
   blogwatcherPkg = pkgs.callPackage ../../pkgs/cli/blogwatcher.nix {
   };
 
-  # Fix nixos-raspberrypi bug: kernelboot-gen-builder.sh writes default/cmdline.txt
-  # with a hardcoded nix store path instead of a profile symlink, causing boot failure
-  # after nix GC deletes the store path (weekly GC).
-  #
-  # Root cause: the "default" entry receives $generationPath as the raw store path
-  # (e.g. /nix/store/…-nixos-system-rpi5-…), while numbered entries receive the
-  # stable profile symlink (/nix/var/nix/profiles/system-N-link). We rebuild the
-  # full bootloader chain from nixos-raspberrypi source with a patched
-  # kernelboot-gen-builder.sh that uses /nix/var/nix/profiles/system/init for the
-  # "default" entry instead of the GC-able store path.
+  # nixos-raspberrypi's kernelboot-gen-builder.sh writes default/cmdline.txt with a raw store
+  # path, which a later GC deletes: the Pi then fails to boot. Rebuild the bootloader chain with
+  # a script that uses /nix/var/nix/profiles/system/init instead.
   rpiBootSrc = "${nixos-raspberrypi}/modules/system/boot/loader/raspberrypi/generational";
   rpiCfg = config.boot.loader.raspberry-pi;
 
@@ -141,15 +134,9 @@ in
     ./knowledge
     ./life
     ./messaging
-    # Tailscale with server features (subnet routing, SSH, exit node)
-    # Subnet routes advertised through RPi5:
-    #   - 10.7.0.1/32: SideStore's fixed "virtual computer" address. Advertising
-    #     it lets the phone reach 10.7.0.1 over the tailnet; sidestore-reflector.nix
-    #     then hairpins that traffic back so SideStore refreshes with no on-device VPN.
-    # The tailnet-mitm routes (Sumeria, openrouter.ai) are NOT listed here: their
-    # VIPs change, so tailnet-mitm.nix's route-update unit resolves them and merges
-    # them into this list at runtime. (34.117.84.152/32 used to
-    # live here for the old api.lydia-app.com — dead since the 2026-09-08 move.)
+    # 10.7.0.1/32 is SideStore's fixed "computer" address, hairpinned back to the phone by
+    # sidestore-reflector.nix. The tailnet-mitm routes are not here: their VIPs change, so
+    # tailnet-mitm.nix merges them in at runtime.
     (import ../../shared/tailscale.nix {
       role = "server";
       enableSSH = true;
@@ -176,19 +163,11 @@ in
   # memory stall reset the Pi before psi-oom finished (5 resets 2026-12-06..08).
   systemd.watchdog.runtimeTime = "60s";
 
-  # ── VM / memory pressure tuning ────────────────────────────────────────────
-  # RPi5 has 4 GiB RAM and runs many services; these settings prevent hang-
-  # inducing swap storms:
-  # - swappiness 150: prefer zram (in-RAM compressed swap, near-zero I/O cost)
-  #   over evicting hot page cache. Values >100 are valid on kernel ≥5.8.
-  # - overcommit_memory 0: heuristic limit (≈ RAM + swap × ratio) instead of
-  #   unconditional "yes", so allocations that can never be satisfied are
-  #   refused early rather than causing a late-stage OOM hang.
-  # - watermark_scale_factor 50: wake kswapd at ≈0.5% free (≈20 MiB) vs the
-  #   default 0.1% (≈4 MiB), giving the reclaimer more runway before the
-  #   system stalls waiting for free pages.
-  # - vfs_cache_pressure 50: retain dentries/inodes longer under pressure,
-  #   reducing metadata I/O on the SD card.
+  # 4 GiB of RAM for many services; these prevent swap storms that hang the box.
+  # - swappiness 150: prefer zram over evicting hot page cache.
+  # - overcommit_memory 0: refuse hopeless allocations early.
+  # - watermark_scale_factor 50: wake kswapd at ~20 MiB free instead of ~4.
+  # - vfs_cache_pressure 50: keep dentries and inodes longer.
   boot.kernel.sysctl = {
     "vm.swappiness" = 150;
     # Redis NixOS module also sets this to "1"; mkForce overrides it.
@@ -354,19 +333,11 @@ in
     memoryMax = 10 * 1024 * 1024 * 1024;
   };
 
-  # stateVersion, experimental-features (the base two), auto-optimise-store, and
-  # the nix.gc schedule come from ../../common/nixos.nix.
-  #
-  # The daemon only substitutes deploys and runs GC here (CI builds the system),
-  # so it yields CPU and disk to the services. Builds still reach it: `nix fmt`
-  # (treefmt, statix wrappers) and `--store ssh-ng://rpi5` from other hosts. On
-  # 2026-12-19 a Mac agent's remote Reactive Resume/AirTrail build ran an npm
-  # step of 749 MiB here and the watchdog reset the Pi. One job on two cores,
-  # and a memory cap (the memory cgroup is on since platform/memory.nix): past
-  # MemoryMax the kernel kills a process inside it instead of stalling the box.
-  # No MemoryHigh: its throttling counts as a global stall and would set off
-  # psi-oom on a build alone. Not max-jobs = 0: that refuses `nix fmt`'s
-  # trivial builds too.
+  # The base Nix settings come from ../../common/nixos.nix. CI builds the system, so the daemon
+  # here only substitutes, runs GC and serves `nix fmt` and remote builds; it yields to the
+  # services. One job on two cores with a MemoryMax: a remote npm build once made the watchdog
+  # reset the Pi (2026-12-19). No MemoryHigh: its throttling would set off psi-oom. Not
+  # max-jobs = 0: that refuses `nix fmt`'s trivial builds.
   nix.daemonCPUSchedPolicy = "idle";
   nix.daemonIOSchedClass = "idle";
   systemd.services.nix-daemon.serviceConfig = {
@@ -410,16 +381,10 @@ in
     impure-env = "NIX_CURL_FLAGS=--user-agent=nixpkgs-fetchurl";
     # A trusted user is root-equivalent for the daemon (see users.users above).
     trusted-users = [ "root" ];
-    # GC on free space, not only on the calendar: when the root disk drops below
-    # 30 GiB during a build or substitution, the daemon collects dead paths until
-    # 50 GiB are free. A nixpkgs bump unpacks ~22 GiB at once; with 24 GiB left
-    # the cachix-agent's nix-store -r died mid-way, deploy after deploy.
-    # Live generations are GC roots, so this frees only dead paths; the daily
-    # nix.gc below drops the old generations themselves.
-    # Both only act once a generation carrying them is active: if a deploy
-    # already lacks space to restore its closure, free it by hand on the Pi
-    # (`sudo nix-collect-garbage --delete-older-than 3d`, check `df -h /`), then
-    # rerun the deploy-rpi5 workflow with force=true.
+    # Below 30 GiB free during a build or substitution, collect dead paths until 50 GiB are free:
+    # a nixpkgs bump unpacks ~22 GiB at once. Old generations are dropped by nix.gc below. If a
+    # deploy already lacks space, run `sudo nix-collect-garbage --delete-older-than 3d` on the Pi,
+    # then rerun the deploy-rpi5 workflow with force=true.
     min-free = 30 * 1024 * 1024 * 1024;
     max-free = 50 * 1024 * 1024 * 1024;
     # Keep the build-time closure of live GC roots (the running system) alive so
@@ -440,15 +405,9 @@ in
   # 0755 (not 1777): nix's build-dir security check rejects a world-writable dir.
   systemd.tmpfiles.rules = [ "d /mnt/data/nix-build 0755 root root -" ];
 
-  # Three days, not BeAsT's month: the 171 GB root disk here also holds every
-  # custom flake's build closure (keep-outputs/keep-derivations above), so old
-  # generations are the first thing that has to go. A 7-day window (2026-11-26)
-  # kept 41 generations: five 2 GiB copies of reactive-resume 6.1.0, three of
-  # karakeep, and only 18 GB free, under min-free, so every deploy ran two
-  # auto-GCs (~5 min) that freed nothing. Deploys land every 30 min, so three
-  # days still leaves plenty of rollback points.
-  # Daily, not weekly: the Pi deploys several times a day, so a weekly run with a
-  # 7-day window kept up to 14 days (~110) of generations alive.
+  # Three days: this 171 GB disk also keeps every custom flake's build closure. Seven days kept
+  # 41 generations and left 18 GB free, under min-free, so every deploy ran useless auto-GCs
+  # (2026-11-26). Daily, because the Pi deploys several times a day.
   nix.gc.options = "--delete-older-than 3d";
   # A GC during a memory stall got Home Assistant SIGKILLed (2026-12-08):
   # skip the run while PSI full is above 10 % over the last minute.

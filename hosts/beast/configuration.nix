@@ -157,23 +157,14 @@ in
     ];
   };
 
-  # Sleep guard (hibernate too, via sleep.target): the runtime watchdog above
-  # is incompatible with sleep.
-  # During s2idle PID 1 is frozen and stops petting /dev/watchdog0, so the SP5100
-  # force-resets after 120s -- i.e. any suspend >2min = guaranteed reboot (this
-  # bit us 2026-07-17). systemd owns the watchdog fd and does NOT disarm it on
-  # sleep, but it does honour a runtime RuntimeWatchdogUSec change over D-Bus.
-  # So: disarm (=0) before sleep, re-arm (=120s) on resume. The box stays
-  # protected the whole time it's awake (a GPU hang only happens under load,
-  # never while frozen); only the brief sleep->resume window is unguarded.
-  # ExecStart runs before sleep.target is reached; ExecStop runs when it's torn
-  # down on resume (StopWhenUnneeded + WantedBy=sleep.target). The 120000000us
-  # re-arm value must stay in sync with systemd.settings.Manager.RuntimeWatchdogSec above.
   nic.findmyAdvertise = {
     enable = true;
     keyOwner = username;
   };
 
+  # The runtime watchdog above is incompatible with sleep: PID 1 is frozen, so the SP5100
+  # resets the box after 120 s, and systemd does not disarm it. Disarm before sleep, re-arm on
+  # resume. The 120000000 µs must match RuntimeWatchdogSec above.
   systemd.services.watchdog-sleep-guard = {
     description = "Disarm HW watchdog across sleep, re-arm on resume";
     before = [ "sleep.target" ];
@@ -259,18 +250,10 @@ in
   systemd.user.settings.Manager.DefaultUMask = "0002";
   security.loginDefs.settings.UMASK = "002";
 
-  # Give alfie her own Proton prefix for every game on the shared NTFS library.
-  # /mnt/games/SteamLibrary is NTFS (ntfs3, uid=1000), so every game's Proton prefix
-  # under steamapps/compatdata/<appid> reads as owned by nsimon (uid 1000). Wine refuses
-  # a prefix that "is not owned by you", so EVERY Proton game launched and instantly died
-  # ONLY for alfie (uid 1001), while nsimon's worked (native games are unaffected — no
-  # prefix). The fix is a per-game Steam launch option that redirects STEAM_COMPAT_DATA_PATH
-  # into alfie's home (ext4, real ownership), so Proton builds a fresh prefix she owns.
-  # Steam keeps launch options across restarts, but they live in alfie's home and are not
-  # declarative; this oneshot re-asserts them idempotently at boot (before display-manager,
-  # so Steam is not running) so the fix survives a Steam config reset, covers newly-installed
-  # games on the next boot, and is reproducible from this config. See
-  # ./ensure-alfie-proton-prefixes.sh.
+  # Proton prefixes on the shared NTFS library read as owned by nsimon, and Wine refuses a
+  # prefix the user doesn't own, so Proton games died at launch for alfie. Per-game launch
+  # options move STEAM_COMPAT_DATA_PATH into alfie's home. They live in Steam's own state, so
+  # this re-asserts them at boot, before Steam can run (./ensure-alfie-proton-prefixes.sh).
   systemd.services.alfie-proton-prefixes = {
     description = "Ensure alfie's per-game Proton prefix redirects (shared NTFS games drive workaround)";
     before = [ "display-manager.service" ];

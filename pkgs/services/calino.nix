@@ -1,26 +1,11 @@
-# Calino — browser-based CalDAV/CardDAV calendar client
-# (github.com/Ivan-Malinovski/calino, MIT).
+# Calino, a browser-only CalDAV/CardDAV client: the output is a static `vite build`, served by
+# hosts/rpi5/knowledge/calino.nix.
 #
-# There is NO backend here. Calino is a React 19 + Vite 8 SPA that speaks
-# CalDAV/CardDAV straight from the browser: credentials live in localStorage,
-# the event cache is Dexie/IndexedDB. So this derivation is a `vite build` whose
-# only output is a directory of static files — nothing to run, nothing to keep
-# resident, nothing to back up. hosts/rpi5/knowledge/calino.nix points an nginx vhost at
-# `$out/share/calino/dist` and re-proxies Nextcloud's DAV endpoint under the same
-# origin (SabreDAV has no CORS knob, and upstream's answer is a whole extra
-# CORS-proxy container).
+# After a tag bump, `pnpmDeps.hash` moves too: scripts/nix-fix-hashes.py.
 #
-# Source and version: the `calino-src` flake input (pkgs/pins.nix). On a tag
-#   bump `pnpmDeps.hash` moves too; Renovate's postUpgradeTask recomputes it
-#   (scripts/nix-fix-hashes.py). By hand: lib.fakeHash, build, paste `got:`.
-#
-# ⚠ pnpm VERSION SKEW. package.json declares `packageManager: pnpm@10.30.3`;
-#   we build with pnpm_10 (10.34.x on 26.11, the newest 10.x; 26.05 needed
-#   pnpm_10_latest). lockfileVersion 9.0 reads on any 10.x, and the
-#   fetcher, the config hook and buildPhase each disable
-#   `manage-package-manager-versions` so the declaration is never enforced —
-#   without that, pnpm tries to fetch 10.30.3 from the registry and the sandbox
-#   has no network. That skew is the first thing to suspect if a phase breaks.
+# ⚠ package.json pins pnpm@10.30.3 and we build with a newer 10.x. The fetcher, the config hook
+#   and buildPhase each disable `manage-package-manager-versions`, or pnpm tries to download
+#   10.30.3 in the sandbox. Suspect this first if a phase breaks.
 {
   lib,
   stdenv,
@@ -64,41 +49,14 @@ stdenv.mkDerivation (finalAttrs: {
     pnpm_10.configHook
   ];
 
-  # ⚠ THE `envPrefix` PATCH IS GONE — upstream fixed it. Through 0.30.0
-  #   vite.config.ts never set `envPrefix`, so Vite's `VITE_` default dropped
-  #   the CALINO_* knobs src/config.ts reads off import.meta.env and
-  #   CALINO_ENABLE_SW=true still baked `enableServiceWorker:!1` (PWA silently
-  #   off). As of this version vite.config.ts declares
-  #   `envPrefix: ['VITE_', 'CALINO_GITHUB_REPO', 'CALINO_CONTACT_EMAIL',
-  #   'CALINO_ENABLE_SW']`, which covers the one knob we set. Keeping the old
-  #   --replace-fail would now fail the build on an anchor upstream rewrote.
-  #   Still worth re-verifying after a bump the cheap way: grep the built
-  #   bundle for `enableServiceWorker:` — `!0` is on, `!1` is off.
+  # sabre-based servers answer 412, not 404, to a conditional DELETE of an object already gone.
+  # Calino always sends If-Match and only forgives 404/410, so such an event could never be
+  # deleted from the UI. Still open upstream at 0.33.6.
   #
-  # ⚠ THE DELETE PATCH STAYS. A conditional DELETE of an object that is already
-  #   gone answers 412, not 404, on sabre-based servers (Nextcloud, Baikal) —
-  #   "An If-Match header was specified and the resource did not exist".
-  #   CalDAVClient.deleteEvent always sends If-Match (it hands tsdav the etag),
-  #   and assertResponseOk's `tolerateGone` forgives only 404/410, so that
-  #   branch is unreachable here and the throw surfaces as a failed delete.
-  #   Measured against this very deployment: DELETE without If-Match → 404,
-  #   DELETE with If-Match → 412. Net effect is that any event whose local copy
-  #   outlives the server object becomes PERMANENTLY undeletable from the UI —
-  #   every retry re-412s. Upstream has now fixed two DIFFERENT 412s — issue
-  #   #110's proxy-prefixed resource URL, and issue #163's stale-etag replay,
-  #   which is what 0.33.5 carries (PR #169, ours) — but `tolerateGone` still
-  #   lists only 404/410, so this hole is open. Re-verified at 0.33.6.
+  # A 412 can also be a real conflict, so the patch probes first: only a definitive 404/410 on
+  # HEAD counts as deleted.
   #
-  #   412 has two causes and only one is benign, so this does NOT simply widen
-  #   the tolerate list: it probes first. No etag (404/410 on HEAD) means the
-  #   object is gone and the delete already happened; a live object means a
-  #   concurrent edit invalidated our etag, which is a real conflict that must
-  #   keep throwing. `proxyFetch` + `authHeader` are the same pair fetchEtag
-  #   uses for its own out-of-band PROPFIND, and a network error deliberately
-  #   does NOT absolve the 412 — only a definitive "not there" does.
-  #
-  #   Anchored on the comment line rather than the assert call, so the insert
-  #   lands before it. Upstream fix pending; drop this once released.
+  # After a bump, check the PWA is still on: `enableServiceWorker:!0` in the built bundle.
   postPatch = ''
     substituteInPlace src/features/caldav/client/CalDAVClient.ts \
       --replace-fail \

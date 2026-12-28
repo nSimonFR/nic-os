@@ -1,28 +1,13 @@
-# CLIP content filter for Immich Workflows.
-#
-# Immich has a real workflow engine, and immich.nix already uses it (the
-# `Auto-file screenshots` workflow). What the bundled `immich-plugin-core` cannot
-# do is filter on what is IN a picture: its filters are filename, EXIF, type,
-# date, location and missing-timezone. This adds that missing step:
+# CLIP content filter for Immich Workflows, whose own filters can't look at the picture. The
+# code is github:nSimonFR/immich-clip-filter; this is only the host's configuration.
 #
 #   AssetMetadataExtraction -> nic-clip#clipFilter(seedAlbum=…, albumIds=[…])
 #
-# Everything about HOW it works now lives in github:nSimonFR/immich-clip-filter —
-# the sidecar, the WASM plugin, the pending queue, the drainer, and 169 unit plus
-# 36 contract tests. Same arrangement as sure-nix / airtrail-nix: a
-# flake input plus a thin module holding only this host's configuration.
-#
-# The two facts worth keeping in front of whoever reads this file next:
-#
-#   * beast holds the GPU and is usually OFF, so most uploads have no CLIP
-#     embedding when the workflow fires. Those are *undecided*, not "no": the
-#     sidecar parks them on a queue and the drain timer finishes them once Immich
-#     has caught up. Immich never re-queues missing embeddings on its own, so the
-#     drainer also kicks its smartSearch job — without that, a parked asset waits
-#     forever no matter how patient the timer is.
-#   * the step is SELF-CONTAINED (it does its own type check and its own album
-#     add) because Immich reads workflow_step with no ORDER BY, so a filter cannot
-#     reliably gate a later action step. Do not chain assetAddToAlbums after it.
+#   * beast (GPU) is usually off, so most uploads have no embedding yet: the sidecar queues
+#     them, and the drain timer also starts Immich's smartSearch job, which never re-queues
+#     missing embeddings itself.
+#   * The step adds to the album itself: Immich reads workflow_step with no ORDER BY, so don't
+#     chain assetAddToAlbums after it.
 {
   config,
   pkgs,
@@ -50,17 +35,8 @@ in
   services.immich-clip-filter = {
     enable = true;
 
-    # ⚠️ NOT the project's `clip-filter` default. This install registered the
-    # plugin as `nic-clip` before the code was extracted, and four live workflow
-    # steps point at that row: a step references a plugin_method belonging to one
-    # plugin row, keyed by NAME. Renaming would make Immich import a second,
-    # separate plugin, stop loading this one (it would no longer be in the
-    # folder), and leave every existing step pointing at nothing — each then has
-    # to be deleted and recreated by hand.
-    #
-    # Keeping the name AND the version means the upsert matches on
-    # (name, version) and wasmBytes is updated in place, which is the only path
-    # that leaves the workflows working.
+    # Not the project's default `clip-filter`: live workflow steps point at the plugin row by
+    # name. Renaming would import a second plugin and orphan every step.
     pluginName = "nic-clip";
 
     # Same key as immich-api-key, decrypted a second time for the immich user —

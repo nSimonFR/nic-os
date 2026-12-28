@@ -1,34 +1,22 @@
-# hosts/beast/t3code.nix
-#
 # T3 Code server on beast, a second T3 Connect node beside the rpi5's
 # (hosts/rpi5/agents/t3code.nix): a cloudflared tunnel to 127.0.0.1:3773, plus
-# https://beast.<tailnet>, which the rpi5's link tries before the relay. Stock upstream `t3` (pkgs/agents/t3code.nix, linux-x64),
-# without the nSimonFR-ai fork's changes.
+# https://beast.<tailnet>, which the rpi5's link tries first. Upstream's `t3`, without the
+# fork's changes.
 #
-# beast is off unless woken: `beast-wake` from the rpi5 (ADR 0012). Its
-# idle hibernate (idle-hibernate.nix) waits while `t3-live-threads` reports a live thread, and T3's
-# own sleep lock (polkit rule below) keeps hypridle from hibernating it, so a
-# running thread is cut off by neither.
+# beast is off unless woken (`beast-wake`, ADR 0012). Neither the idle hibernate
+# (`t3-live-threads`) nor hypridle (T3's sleep lock, polkit rule below) cuts a running thread.
 #
-# Sign-in and link state live in ~/.t3/userdata, set up once by hand on beast:
+# Set up once by hand on beast, besides logging in the agent CLIs (state in ~/.t3/userdata):
 #   t3 connect login --headless && t3 connect link
 #   sudo systemctl restart t3code
-# Agent CLIs (claude, codex) need their own login on beast too.
 #
-# One server per machine: this unit. The desktop app (t3code-desktop, launcher
-# "T3 Code") is only a client of it. Its own embedded server would be a second
-# "BeAsT" with its own threads, and it can't share ~/.t3 with this one (one server
-# per T3 home), so the app keeps its UI state in ~/.t3-gui with its local
-# environment turned off, and connects to this server like the Mac does. Pair it
-# once by hand, in the graphical session (the app saves the link in KWallet):
+# The desktop app is only a client of this unit: two servers can't share ~/.t3, so it keeps
+# its state in ~/.t3-gui with its local environment off. Pair it in the graphical session,
+# then Confirm in the app (revoking one of its sessions revokes all of them):
 #   xdg-open "$(t3 pair --label 'beast desktop app' | sed -n 's/^App link: //p')"
-# then Confirm in the app. Revoking one of the app's sessions (`t3 auth session
-# revoke`) revokes all of them: pair again after.
 #
-# Like the rpi5's server, it runs behind the Pi's OneCLI: keys saved in T3
-# (Linear: `__linear_key__`) and the ones sessions use are placeholders, replaced
-# by the real value on the Pi. The env is fetched over ssh at each start
-# (shared/onecli-fetch.nix); the last copy is reused if the Pi is down.
+# It runs behind the Pi's OneCLI: keys saved in T3 are placeholders. The env is fetched over
+# ssh at each start (shared/onecli-fetch.nix); the last copy is reused if the Pi is down.
 {
   config,
   inputs,

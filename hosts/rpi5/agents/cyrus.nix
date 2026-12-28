@@ -1,44 +1,24 @@
-# Cyrus — Linear coding-agent dispatcher (cyrusagents/cyrus, Apache-2.0).
+# Cyrus: Linear webhooks → Claude Code on the issue → a PR as the configured GitHub user.
+# Public at /cyrus on the 443 path-mux (front-proxy.nix) → 127.0.0.1:3456, prefix stripped.
 #
-# Receives Linear webhooks, spawns Claude Code (via @anthropic-ai/claude-agent-sdk)
-# against issues, opens PRs as the configured GitHub user. Public URL via the 443
-# nginx path-mux at /cyrus (front-proxy.nix) → 127.0.0.1:3456 (prefix stripped).
+# cyrus-build.service copies the `cyrus-src` flake input to /var/lib/cyrus/src and builds it
+# with pnpm once per rev (marker: .built-rev). `pnpm.fetchDeps` ran out of memory on the Pi.
 #
-# Packaging: source comes from the `cyrus-src` flake input (flake.nix,
-# `flake = false`), so it's locked in flake.lock and auto-bumped by
-# `nix flake update` (no manual rev/hash to maintain here).
-# A one-shot `cyrus-build.service` copies the source into /var/lib/cyrus/src and
-# runs `pnpm install --frozen-lockfile && pnpm -r build` on first start (or when
-# the pinned rev changes). Pure-Nix packaging via `pnpm.fetchDeps` was tried and
-# OOM'd downloading platform-binary deps (win32/musl/etc.) on the rpi5 sandbox.
-# The activation approach trades reproducibility for working software — the
-# build runs once per source rev, marker file at /var/lib/cyrus/.built-rev
-# prevents redundant rebuilds.
+# `enableBrowserUse` tells the agent it can drive a browser; upstream ships neither binary,
+# so we supply agent-browser and chromium, and MemoryMax leaves room for them.
 #
-# Browser use: `enableBrowserUse` (default true) flips upstream's
-# CYRUS_BROWSER_USE_ENABLED, which appends a system-prompt addendum telling the
-# agent it can drive a real browser. Upstream leaves it off for self-hosts
-# because the addendum's two promised binaries are not shipped; we supply them
-# (pkgs/agents/agent-browser.nix + pkgs.chromium) and raise MemoryMax to fit a
-# headless Chromium in the unit's cgroup.
+# ANTHROPIC_BASE_URL is Aperture, which forwards the personal `claude setup-token`
+# (CLAUDE_CODE_OAUTH_TOKEN) to Anthropic.
 #
-# Aperture path: ANTHROPIC_BASE_URL points at Aperture (ai.gate-mintaka.ts.net),
-# whose passthrough provider forwards the personal Pro `claude setup-token`
-# (CLAUDE_CODE_OAUTH_TOKEN) to Anthropic and logs every request.
-#
-# Flip `services.cyrus.enable = true` in configuration.nix AFTER:
-#   1. Creating the Linear OAuth app (see manual steps below).
-#   2. Encrypting cyrus-linear-{client-id,client-secret,webhook-secret}.age.
-#   3. Running `sudo -u cyrus gh auth login` for nSimonFR-ai.
-#
-# Manual: linear.app → Settings → API → OAuth Applications → New
-#   Callback URL:  https://rpi5.gate-mintaka.ts.net/cyrus/callback
-#                  (must be exact — cyrus hardcodes /callback, not /oauth/callback;
-#                   nginx strips /cyrus so it lands at cyrus's root /callback)
-#   Webhook URL:   https://rpi5.gate-mintaka.ts.net/cyrus/linear-webhook
-#                  (must be exact — cyrus mounts at /linear-webhook, NOT /webhooks/linear)
-#   Scopes:        write, app:assignable, app:mentionable
-#   Webhook event: "Agent session events"
+# Before enabling:
+#   1. linear.app → Settings → API → OAuth Applications → New
+#        Callback URL:  https://rpi5.gate-mintaka.ts.net/cyrus/callback
+#        Webhook URL:   https://rpi5.gate-mintaka.ts.net/cyrus/linear-webhook
+#        (both paths are hardcoded in cyrus)
+#        Scopes:        write, app:assignable, app:mentionable
+#        Webhook event: "Agent session events"
+#   2. Encrypt cyrus-linear-{client-id,client-secret,webhook-secret}.age.
+#   3. sudo -u cyrus gh auth login   (as nSimonFR-ai)
 {
   config,
   lib,
@@ -73,19 +53,8 @@ let
   # consumer, so callPackage'd here rather than added to pkgs/overlay.nix.
   agent-browser = pkgs.callPackage ../../../pkgs/agents/agent-browser.nix { };
 
-  # ── `cyrus` CLI wrapper ────────────────────────────────────────────────────
-  # This module documents `sudo -u cyrus -H cyrus self-auth-linear` in five
-  # places (the header, the `repositories` description, and three runtime "run
-  # 'cyrus self-auth-linear' first" hints) — and until now no `cyrus` existed
-  # anywhere on the system, so every one of those was an instruction that
-  # cannot be followed. `sudo: cyrus: command not found` is the whole
-  # bootstrap path, hit twice in one session.
-  #
-  # There is no upstream bin to install: pnpm never links the workspace CLI's
-  # `bin` into a store path we own, and the entry point is a bare
-  # /var/lib/cyrus/src/… script that needs node on PATH. So wrap it. The
-  # wrapper is what makes the documentation true rather than a rewording of
-  # every hint into a 3-line `node …` invocation.
+  # `cyrus` for `sudo -u cyrus -H cyrus self-auth-linear`: upstream installs no bin, only a
+  # script under /var/lib/cyrus/src that needs node on PATH.
   cyrusCli = pkgs.writeShellApplication {
     name = "cyrus";
     runtimeInputs = [ pkgs.nodejs_22 ];
@@ -358,17 +327,10 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    # Cyrus's agent clones user repos and runs whatever lint/test/build the
-    # repo declares. Many npm packages ship per-platform prebuilt ELFs (biome,
-    # esbuild, swc, prisma, sharp, ...) dynamically linked against
-    # /lib/ld-linux-aarch64.so.1 + stock glibc. On NixOS those paths don't
-    # exist and execve fails before the program starts. nix-ld provides the
-    # loader shim at /lib/ld-linux-* and stages a library set under
-    # LD_LIBRARY_PATH so generic-Linux binaries Just Work.
-    # Makes `sudo -u cyrus -H cyrus <cmd>` — the invocation this module's own
-    # docs and runtime hints tell you to run — actually resolve.
     environment.systemPackages = [ cyrusCli ];
 
+    # Cloned repos run npm packages with prebuilt ELFs (biome, esbuild, swc, prisma, sharp…)
+    # that expect /lib/ld-linux-aarch64.so.1 and glibc.
     programs.nix-ld = {
       enable = true;
       libraries = with pkgs; [
@@ -673,15 +635,9 @@ in
       "L+ /var/lib/cyrus/.claude/skills/agent-browser - - - - ${agent-browser}/share/agent-browser/skills/agent-browser"
     ];
 
-    # ── RTK Claude hook + ultracode install ────────────────────────────────
-    # The Claude Agent SDK spawns `claude` with HOME=/var/lib/cyrus, so it reads
-    # the user settings at /var/lib/cyrus/.claude/settings.json. Merge in the
-    # same PreToolUse → `rtk hook claude` entry used by the interactive Claude
-    # config (home/dotfiles/claude-settings.json) so cyrus's agent shell-outs get
-    # token-compressed too. Also wire in the ultracode mode setting if enabled.
-    # Idempotent: the jq merge replaces .hooks.PreToolUse and .ultracode.
-    # NOTE (verify live): whether the SDK honours file-based hooks is unconfirmed
-    # — if a session shows no rewriting, fall back to a CLAUDE.md instruction.
+    # The Agent SDK runs `claude` with HOME=/var/lib/cyrus, so the PreToolUse → `rtk hook claude`
+    # entry (and ultracode, if enabled) is merged into the settings.json there.
+    # Unconfirmed: whether the SDK honours file-based hooks.
     systemd.services.cyrus-rtk-hook = {
       description = "Install the RTK PreToolUse hook and ultracode settings into cyrus's Claude settings";
       wantedBy = [ "multi-user.target" ];

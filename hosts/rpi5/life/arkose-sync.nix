@@ -1,18 +1,11 @@
-# Arkose+ (SocialBoulder) climbing sessions -> /var/lib/arkose-sync/sessions.json.
+# Arkose+ climbing sessions → /var/lib/arkose-sync/sessions.json.
 #
-# No password is stored. tailnet-mitm captures the app's resume token
-# when the phone opens Arkose+ on the tailnet (expiry 2126, so valid until the
-# app logs out); that write starts arkose-sync. An hourly timer re-runs it for
-# tops logged after the first open and as a daily fallback; idle runs exit
-# before any network I/O (see nicos_scripts/connectors/arkose.py).
+# No password: tailnet-mitm captures the app's resume token when the phone opens Arkose+ on
+# the tailnet, which starts this unit; an hourly timer catches later tops. If the token is
+# logged out the unit fails and alerts: open the app on the tailnet again.
 #
-# A logged-out token makes the unit fail -> systemd-failed-alert on Telegram.
-# Fix: open the app on the tailnet.
-#
-# Both hosts sit on Meteor Galaxy's shared ingress (57.130.73.159), so the
-# phone's other Galaxy-hosted apps also route via rpi5, passed through
-# undecrypted; while rpi5 is down they (and Arkose+) can't connect.
-# IPv4 only: there is no AAAA today; one would bypass the capture.
+# Arkose+ shares its ingress (57.130.73.159) with other apps, which therefore also route via
+# rpi5, undecrypted, and fail while it is down. IPv4 only: an AAAA would bypass the capture.
 { pkgs, ... }:
 let
   dir = "/var/lib/arkose-sync";

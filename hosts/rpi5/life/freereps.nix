@@ -1,51 +1,12 @@
-# hosts/rpi5/life/freereps.nix
+# FreeReps, an Apple Health server (pkgs/services/freereps.nix), fed by the iPhone app
+# (id6760661354) over the tailnet.
 #
-# FreeReps — self-hosted Apple Health server (meltforce/FreeReps). The package
-# is in-repo (pkgs/services/freereps.nix, via pkgs/overlay.nix) rather than an
-# external flake, because upstream ships only a docker-compose stack; there is
-# no module to enable, so the unit is spelled out here.
+# ⚠ NO AUTHENTICATION: without tsnet every request is user 1, so anyone reaching the port can
+#   read and write the health data. Never funnel it. tsnet stays off on purpose: it would cost
+#   ~120-200 MB always on and rule out socket activation.
 #
-# The iPhone side is the free App Store app (id6760661354). It takes an
-# arbitrary host+port, so it talks to the Tailscale Serve origin below — which
-# means the phone needs Tailscale, exactly like every other tailnet-only service
-# here.
-#
-# ── ⚠ THERE IS NO AUTHENTICATION ─────────────────────────────────────────────
-# FreeReps has exactly two identity modes (server/internal/server/server.go's
-# identityMiddleware): if tsnet is running it calls Tailscale WhoIs and maps the
-# caller to a user, and if it is NOT running every request silently becomes
-# `DevIdentity` — user_id 1, no credential of any kind. There is no password, no
-# API key, no third mode.
-#
-# tsnet is off here (see FREEREPS_TS_ENABLED below), so this instance is the
-# second one: anything that can reach the port can read and write the health
-# data. The tailnet is the entire security boundary, and that is a deliberate
-# RAM trade, not an oversight —
-#
-#   tsnet on:  FreeReps joins the tailnet as its OWN node, with its own
-#              gvisor-based userspace netstack (~60–120 MB RSS) and its own node
-#              state. It also binds the tailnet IP instead of 127.0.0.1, which
-#              makes socket-activation impossible — the proxy has nothing local
-#              to forward to — so the cost is permanent, not per-request. Call
-#              it ~120–200 MB always-on for a single-user health dashboard.
-#   tsnet off: 0 MB at rest, ~70–100 MB awake, and Tailscale Serve provides the
-#              same tailnet-only reachability from the outside.
-#
-# On a 4 GB box that already runs Immich, Home Assistant, AFFiNE, Sure and
-# Postgres, the second option is the one that fits. Consequence to keep in mind:
-# do NOT funnel this (funnel = false below, and Tailscale only permits funnels on
-# 443/8443/10000 anyway, none of which this uses).
-#
-# ── Ingest is unbounded ──────────────────────────────────────────────────────
-# No handler wraps the request body in http.MaxBytesReader, and the unified
-# import path does a full io.ReadAll (server/internal/server/handlers.go:132)
-# before decoding, so a large push materialises whole in the Go heap. Nothing
-# sits in front to cap it either: this service is NOT behind the nginx path-mux
-# (front-proxy.nix), so there is no client_max_body_size to lean on — Tailscale
-# Serve forwards a body of any size. MemoryMax on the unit is therefore the only
-# guard, and it is load-bearing: without it an oversized import is an
-# rpi5-wide OOM event (known_issue_rpi5_oom_thrash), with it the import fails
-# and nothing else on the box notices.
+# ⚠ Ingest is unbounded: the import reads the whole body into memory and nothing in front caps
+#   it. MemoryMax on the unit is the only guard against an oversized push.
 {
   config,
   pkgs,
@@ -231,17 +192,9 @@ in
         icon = "mdi-heart-pulse";
         group = "Life";
         description = "Apple Health";
-        # Reads the freereps Postgres directly (nicos_scripts/homepage/stats.py
-        # fetch_freereps), NOT /api/v1/stats — so the daily poll never wakes the
-        # socket-activated service.
-        #
-        # Three different windows, one per question. Distance is month-to-date
-        # INCLUDING today, because a running monthly total is cumulative and
-        # simply grows through the day. Steps are YESTERDAY, the last complete
-        # day: the aggregator refreshes once a day at an arbitrary hour, so a
-        # "today" figure would be a partial day frozen for 24h. Weight is the
-        # last weigh-in, routinely weeks old and shown as-is, because weigh-ins
-        # are far too sparse for any per-period figure.
+        # Read from Postgres directly (fetch_freereps), so the poll never wakes the service.
+        # Distance is month-to-date; steps are yesterday's, since the daily refresh would freeze a
+        # partial today; weight is the last weigh-in, however old.
         stats = {
           key = "freereps";
           fields = [

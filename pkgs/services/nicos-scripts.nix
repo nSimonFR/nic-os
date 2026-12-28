@@ -4,23 +4,10 @@
   runCommandLocal,
   runtimeShell,
 }:
-# nicos-scripts — the shared library + connector entry points for the rpi5
-# Python scripts (hosts/rpi5/scripts/lib/).
-#
-# Why a package at all: the old wiring was
-# `${pkgs.python3}/bin/python3 ${./scripts/steam-to-ryot.py}`, which puts a bare
-# file in the store with no importable sibling — so a shared helper module was
-# impossible (hence nine copies of `log()`), and nothing could be imported by a
-# test either. Building a real Python package gives both: `bin/steam-to-ryot` for
-# the systemd units, and `import nicos_scripts` for pytest.
-#
-# Stdlib only, on purpose (see pyproject.toml). If a script ever needs a real
-# dependency, add it to `dependencies` there AND to `dependencies` here — the
-# build will not resolve anything from PyPI.
-#
-# The tests run in checkPhase, so building this derivation IS the test run:
+# nicos-scripts: the library and entry points of the rpi5 Python scripts
+# (hosts/rpi5/scripts/lib/). Stdlib only; a new dependency goes in pyproject.toml AND here.
+# The tests run in checkPhase:
 #   nix build .#checks.aarch64-linux.nicos-scripts   (or x86_64-linux on beast)
-# Pure Python, so it builds on either platform — the checks do not need the Pi.
 let
   root = ../../hosts/rpi5/scripts/lib;
 

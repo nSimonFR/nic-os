@@ -1,21 +1,15 @@
-# hosts/rpi5/security/death-plan-switch.nix
+# Death Plan Switch: a weekly check-in email; if missed, it asks the next of kin, then emails
+# each contact their message. PHP-FPM behind the 443 path-mux at /switch, scheduler on a
+# 15-min timer.
 #
-# Death Plan Switch — weekly check-in email; if missed, asks the next of kin, then
-# emails each contact the message written for them. PHP-FPM (ondemand, ~0 RAM at
-# rest) behind the 443 path-mux at /switch, scheduler on a 15-min systemd timer.
+# Only the contact pages are public. index.php and install.php answer 404 to funnel traffic,
+# which tailscaled marks with Tailscale-Funnel-Request (it strips a client-sent one).
 #
-# Contacts open their links from outside the tailnet, so only the contact-facing
-# pages are public. The admin pages (index.php, install.php) answer 404 to funnel
-# traffic: tailscaled strips a client-sent Tailscale-Funnel-Request and sets it
-# itself on funnel requests only.
+# ⚠ A Pi or tailnet outage silences it too; the Healthchecks.io heartbeat (monitoring.nix)
+#   covers that case.
 #
-# ⚠ Upstream says host it apart from what it watches: a Pi or tailnet outage
-#   silences it too. The server-wide Healthchecks.io heartbeat (monitoring.nix)
-#   is the alarm for that case.
-#
-# FIRST-TIME SETUP (from a tailnet device): open <publicUrl>/install.php. SMTP is
-# hydroxide on 127.0.0.1:1025, no TLS, login = proton address, password = bridge
-# password. Skip the installer's crontab step — the timer below already runs it.
+# First-time setup, from the tailnet: <publicUrl>/install.php. SMTP is hydroxide on
+# 127.0.0.1:1025, no TLS, proton address + bridge password. Skip the crontab step.
 {
   config,
   lib,

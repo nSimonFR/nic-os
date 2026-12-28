@@ -1,11 +1,8 @@
-# hosts/rpi5/agents/t3code.nix
+# T3 Code server (Ferrum, see shared/t3-server.nix), reached through T3 Connect (a
+# cloudflared tunnel to 127.0.0.1:3773). On the tailnet it is only Aperture's `t3` MCP
+# connector (aperture-sync.nix), at :4120. Every request needs a T3 credential.
 #
-# T3 Code server (Ferrum, see shared/t3-server.nix), reached from the desktop/mobile/web apps through T3 Connect
-# (a cloudflared tunnel to 127.0.0.1:3773). On the tailnet it is reachable only as
-# Aperture's `t3` MCP connector (aperture-sync.nix), at :4120; every
-# request still needs a T3 credential.
-#
-# Sign-in and link state live in ~/.t3/userdata, set up once by hand:
+# Set up once by hand (state in ~/.t3/userdata):
 #   t3 connect login --headless && t3 connect link
 #   sudo systemctl restart t3code
 {

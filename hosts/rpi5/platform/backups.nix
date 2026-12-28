@@ -2,19 +2,8 @@
 # Each backup lands on the HDD so restic (storj-backup.nix) picks it up.
 { pkgs, ... }:
 {
-  # ── PostgreSQL (built-in NixOS module) ─────────────────────────────────
-  # `databases` is NOT listed here. It is derived from
-  # `nic.services.<name>.postgresDatabases` (hosts/rpi5/lib/service-registration.nix),
-  # declared in each service's own module.
-  #
-  # The hand-maintained list this replaced had drifted in both directions: it
-  # dumped `ghostfolio`, left over from a service no module in the repo defines
-  # any more, while Karakeep — which does have state — was absent because SQLite
-  # services had no representation here at all. Dropping ghostfolio stops the
-  # nightly dump; the database itself is still live (25 MB, effectively static)
-  # and its last dump stays on /mnt/data, exactly as paperless_production's did
-  # when that service was retired. Drop the database when you're satisfied
-  # nothing wants it.
+  # `databases` is derived from `nic.services.<name>.postgresDatabases`
+  # (lib/service-registration.nix).
   services.postgresqlBackup = {
     enable = true;
     location = "/mnt/data/backups/postgresql";
@@ -69,16 +58,8 @@
     };
   };
 
-  # ── Wealthfolio (SQLite — the server edition is SQLite-only) ────────────
-  # Everything lives at /var/lib/wealthfolio on the SSD, outside /mnt/data, so
-  # restic (storj-backup.nix, which backs up /mnt/data and nothing else) would
-  # never see it. This atomic .backup is the only path the portfolio takes to
-  # Storj; nic.services.wealthfolio.backup pins it as the answer and
-  # lib/service-registration.nix asserts the unit exists.
-  #
-  # The WAL matters here: the server holds the DB open continuously (it is not
-  # socket-idle), so a plain file copy could catch a torn page. `.backup` is the
-  # online-backup API and is safe against the live writer.
+  # On the SSD, outside /mnt/data, so this dump is the portfolio's only way to Storj. `.backup`
+  # because the server holds the DB open: a plain copy could catch a torn page.
   systemd.services.wealthfolio-backup = {
     description = "Wealthfolio database backup";
     serviceConfig = {
@@ -102,18 +83,8 @@
     };
   };
 
-  # ── Karakeep (SQLite + assets) ─────────────────────────────────────────
-  # Karakeep keeps everything under /var/lib/karakeep on the SSD — outside
-  # /mnt/data, so restic (storj-backup.nix, which backs up /mnt/data only) never
-  # saw it. Bookmarks, tags and AI summaries were unbacked from the day the
-  # service landed; `nic.services.karakeep.backup` now pins this unit as the
-  # answer, and lib/service-registration.nix asserts the unit exists.
-  #
-  # db.db holds the bookmarks; assets/ holds crawled favicons and images (the
-  # local Chromium archiver is disabled, so this stays small). queue.db is the
-  # job queue — regenerable, but 56 KB, so not worth the special case.
-  # Runs as karakeep so it reads the 0600 DB whether or not the socket-idle
-  # stack is awake; .backup only touches the file, not the running server.
+  # Everything is under /var/lib/karakeep on the SSD, outside restic's /mnt/data. db.db holds the
+  # bookmarks, assets/ the favicons and images. Runs as karakeep to read the 0600 DB.
   systemd.services.karakeep-backup = {
     description = "Karakeep database + assets backup";
     serviceConfig = {
@@ -140,18 +111,8 @@
     };
   };
 
-  # ── Registration for the two $HOME dumps below ─────────────────────────
-  # Both of these live here rather than in an owning module, which is unusual
-  # enough to say why: blogwatcher is a bare CLI with no module at all, and
-  # Hermes' module (hosts/rpi5/agents/hermes/hermes.nix) is a *home-manager* module,
-  # where `nic.services` — a NixOS option — does not exist.
-  #
-  # Registering is not paperwork. `nic.backupUnits` is what storj-backup.nix
-  # orders restic `After=`, and restic's timer carries `RandomizedDelaySec =
-  # 10m`, so it starts anywhere in 04:30–04:40. Without an entry here the only
-  # thing keeping a dump out of a half-written upload is the gap between two
-  # wall-clock times — which is exactly the arrangement the ordering was added
-  # to replace.
+  # Registered here because blogwatcher has no module and Hermes' is a home-manager one, where
+  # `nic.services` doesn't exist. Registering is what orders restic after these dumps.
   nic.services.blogwatcher = {
     backup = [ "unit" ];
     backupUnits = [ "blogwatcher-backup.service" ];
@@ -169,15 +130,9 @@
     backupUnits = [ "mail-digest-backup.service" ];
   };
 
-  # ── mail-digest (SQLite in $HOME) ──────────────────────────────────────
-  # Every mail Jev has classified, with its signals, rank and surfaced count.
-  # Nothing upstream can rebuild it: re-fetching the mailbox gives the messages
-  # back but not their verdicts, and re-classifying costs money and returns
-  # different numbers, which is exactly what the stored jev_model is there to
-  # make visible. Also the only corpus for scoring Jev at all.
-  #
-  # Runs as nsimon because the DB is in that home; `.backup` is the online
-  # backup API, safe against the 08:30 digest running concurrently.
+  # Every mail Jev classified, with its signals and rank: re-classifying costs money and gives
+  # other numbers. Runs as nsimon, whose home holds the DB; `.backup` is safe against the 08:30
+  # digest.
   systemd.services.mail-digest-backup = {
     description = "mail-digest database backup";
     serviceConfig = {
@@ -201,20 +156,8 @@
     };
   };
 
-  # ── blogwatcher (SQLite in $HOME) ──────────────────────────────────────
-  # The tracked feeds and the read/unread state of every article live in
-  # /home/nsimon/.blogwatcher/blogwatcher.db, on the SSD, outside /mnt/data,
-  # and restic (storj-backup.nix) backs up /mnt/data and nothing else. The
-  # daily digest (hermes/workspace/daily-pending-digest.sh) calls `read-all`
-  # every morning, so the unread set is *only* here — nothing upstream can
-  # rebuild it.
-  #
-  # 0.0.3 made this urgent rather than theoretical: it migrates the schema in
-  # place on first open (ALTER TABLE blogs ADD COLUMN user_agent), so the very
-  # first blogwatcher command after the upgrade rewrites the only copy.
-  #
-  # Runs as nsimon because the DB is in that home; `.backup` is the online
-  # backup API, safe against a `scan` running concurrently.
+  # Feeds and read/unread state live only in /home/nsimon/.blogwatcher/blogwatcher.db, on the
+  # SSD. Runs as nsimon; `.backup` is safe against a concurrent `scan`.
   systemd.services.blogwatcher-backup = {
     description = "blogwatcher database backup";
     serviceConfig = {
@@ -241,32 +184,18 @@
     };
   };
 
-  # ── Hermes (SQLite + runtime files in $HOME) ───────────────────────────
-  # Hermes is the sole agent, and everything it has ever said or been told is
-  # in /home/nsimon/.hermes — on the SSD, outside /mnt/data, so restic never
-  # saw any of it. state.db alone is 91 MB: 7,301 messages across 141 sessions
-  # plus their FTS index. None of it is reconstructible from anywhere.
+  # Everything Hermes was told lives in /home/nsimon/.hermes, on the SSD. Dumped:
   #
-  # What is dumped, and what is deliberately not:
+  #   state.db                   conversations and sessions
+  #   kanban.db                  task board
+  #   memory_store.db            memory
+  #   verification_evidence.db   verification trail
+  #   cron/executions.db         job history
+  #   memories/, memory/         MEMORY.md / USER.md, written at runtime
+  #   cron/jobs.json             live jobs, edited by the agent: the repo has no copy
   #
-  #   state.db                 conversation history + sessions (the big one)
-  #   kanban.db                the agent's task board
-  #   memory_store.db          what it has chosen to remember
-  #   verification_evidence.db  its own verification trail
-  #   cron/executions.db       job run history
-  #   memories/, memory/       MEMORY.md / USER.md, written at runtime
-  #   cron/jobs.json           live job definitions — editable by the agent,
-  #                            so the repo is NOT a copy of this
-  #
-  # Skipped because a rebuild recreates them: skills/ (58 MB, rsynced from the
-  # store), documents (likewise), lsp/, cache/, audio_cache/, image_cache/,
-  # logs/, and sessions/ (3.6 MB of request_dump_*.json debug artefacts — the
-  # conversations themselves are in state.db). .env is agenix-derived. That is
-  # 211 MB on disk reduced to ~100 MB dumped.
-  #
-  # `.timeout 60000` before `.backup`, which the other units here do without:
-  # they dump databases that are idle at 04:00, whereas Hermes writes
-  # continuously and would otherwise lose the race to a busy database.
+  # Skipped: what a rebuild recreates (skills, documents, caches, .env), logs, and sessions/
+  # (debug dumps). `.timeout 60000` because Hermes writes continuously.
   systemd.services.hermes-backup = {
     description = "Hermes agent state backup";
     serviceConfig = {

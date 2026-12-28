@@ -1,14 +1,7 @@
-# nextcloud.nix — Nextcloud serving Files (replaces filebrowser) + Contacts +
-# Calendar + Tasks via DAV. Nextcloud's home is /mnt/data/nextcloud (the HDD);
-# the nixpkgs module places config at <home>/config/ and data at <home>/data/,
-# so user files live at /mnt/data/nextcloud/data/nsimon/files/{ADMINISTRATIVE,
-# ...}. /mnt/data/cloud is a bind-mount of that user-files dir, exposing a
-# clean view (no Nextcloud config/, data/, appdata_* internals) to the
-# Tailscale Drive share defined in tailscale-serve.nix.
-# Calendars/addressbooks stay in PostgreSQL.
-#
-# Same shape as sure.nix / airtrail.nix: shared system PostgreSQL + shared
-# Redis, password set via a oneshot ALTER USER service, secrets via agenix.
+# Nextcloud: Files, Contacts, Calendar and Tasks. Home is /mnt/data/nextcloud (HDD), config
+# in <home>/config, data in <home>/data; calendars and address books are in PostgreSQL.
+# /mnt/data/cloud is a bind mount of nsimon's files, for the Tailscale Drive share
+# (tailscale-serve.nix) without Nextcloud's internals.
 {
   config,
   pkgs,
@@ -379,18 +372,11 @@ in
     "d /mnt/data/nextcloud 0755 root root -"
   ];
 
-  # Defensive: keep the user-files dir owned by the php-fpm user. If it ever ends
-  # up root-owned (e.g. a stray privileged op in the tree), occ file scans fail
-  # ("not writable") and files dropped via the drive/PAPERLESS feeder never become
-  # visible to Nextcloud. A tmpfiles `z` rule can't repair this — systemd-tmpfiles
-  # refuses the root→nextcloud "unsafe path transition" — so use a plain chown
-  # oneshot (non-recursive: only the dir itself).
-  #
-  # Second ExecStart grants nsimon (Hermes) rwX on the tree, so it can r/w
-  # /mnt/data/cloud without the `nextcloud` group, which also reads config.php.
-  # Additive POSIX ACL; the default (d:) entry covers files created later. `-R`
-  # skips symlinks, so PHOTOS -> immich leaves the immich tree alone.
-  # RemainAfterExit: a changed ExecStart then re-runs on switch, not next boot.
+  # If the user-files dir ends up root-owned, occ scans fail and dropped files never show up.
+  # tmpfiles `z` refuses that root→nextcloud transition, hence a plain, non-recursive chown.
+  # The second ExecStart gives nsimon (Hermes) rwX by ACL rather than the `nextcloud` group,
+  # which also reads config.php. `-R` skips symlinks, so PHOTOS → immich is untouched.
+  # RemainAfterExit makes a changed ExecStart re-run on switch.
   systemd.services.nextcloud-files-owner = {
     description = "Own nsimon's Nextcloud files dir + grant nsimon an ACL (Hermes r/w)";
     wantedBy = [ "multi-user.target" ];

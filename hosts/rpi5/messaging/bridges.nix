@@ -1,15 +1,11 @@
-# mautrix bridges, one per network, all on Tuwunel (tuwunel.nix). Not the nixpkgs
-# modules: they cover 4 of these 7, each with its own token handling, and assume
+# mautrix bridges on Tuwunel (tuwunel.nix). The nixpkgs modules cover 4 of these 7 and assume
 # Synapse.
 #
-#   matrix-appservices-setup  root oneshot before Tuwunel: mints each bridge's
-#                             appservice tokens once, writes the registrations.
-#   mautrix-<name>            the bridge; config rendered at every start, tokens
-#                             envsubst'd in so they stay out of the store.
+#   matrix-appservices-setup  root oneshot: mints appservice tokens once, writes registrations.
+#   mautrix-<name>            the bridge; config rendered at every start, tokens envsubst'd in.
 #
-# Always on (each holds its network's connection), capped with GOMEMLIMIT so the
-# Go heap stays small rather than relying on a cgroup cap. State in Postgres
-# over peer auth, dumped by postgresqlBackup. Login: `login` in the bot's DM.
+# Always on, with GOMEMLIMIT keeping the Go heap small. State in Postgres over peer auth.
+# Login: `login` in the bot's DM.
 {
   config,
   lib,

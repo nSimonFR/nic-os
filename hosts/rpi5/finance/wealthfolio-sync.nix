@@ -1,27 +1,8 @@
-# hosts/rpi5/finance/wealthfolio-sync.nix
+# Sure → Wealthfolio mirror. Sure is the source of truth.
 #
-# Sure -> Wealthfolio mirror, plus the read-only wall that makes the mirror the
-# only writer.
-#
-# Sure stays the single source of truth. Wealthfolio is a nicer set of charts
-# over the same holdings, so everything in it is derived and nothing there
-# should ever be edited by hand — an edit would survive exactly until the next
-# sync and then vanish, which is the worst kind of data loss because it looks
-# like it worked.
-#
-# WRITABLE, on purpose. There used to be an nginx allowlist on :13346 that
-# default-denied every write method, so the mirror was the only writer and the
-# UI could not edit anything it owned. That has been removed at nSimon's
-# request: `tailscale serve` points straight at the app again.
-#
-# What that costs, stated once so it is not a surprise: THE SYNC STILL WINS on
-# anything it mirrors. Snapshots are upserted by (account, date), so a holding
-# edited by hand is replaced at 06:23 the next morning. Accounts, positions,
-# quantities and cost basis all come from Sure and go back to coming from Sure.
-#
-# What survives an edit: allocation targets (not in Sure at all), goals made by
-# hand (only goals stamped "Mirrored from Sure" are pruned), addons, settings,
-# and anything else the sync never writes.
+# The Wealthfolio UI is writable, but the sync wins on what it mirrors: accounts, positions,
+# quantities and cost basis are overwritten at 06:23. Edits that survive: allocation targets,
+# goals made by hand (only those stamped "Mirrored from Sure" are pruned), addons, settings.
 {
   config,
   pkgs,

@@ -109,15 +109,9 @@ in
   systemd.services.forgejo.serviceConfig.MemoryMax = "256M";
   systemd.services.forgejo.environment.GOMEMLIMIT = "200MiB";
 
-  # ── Forgejo state backup (secrets, config, avatars) ────────────────────
-  # The repos live on /mnt/data/repositories and the DB is dumped by
-  # postgresqlBackup — both already reach Storj via restic. What was NOT
-  # covered is the ~440 KB of non-declarative state under /var/lib/forgejo:
-  # custom/conf/secret_key (encrypts 2FA secrets, OAuth tokens and mirror
-  # passwords stored in the DB), internal_token, oauth2_jwt_secret,
-  # data/jwt/private.pem, data/ssh/gitea.rsa (SSH host key) and avatars.
-  # Without secret_key a restored DB is undecryptable, so this is the piece
-  # that actually makes the other backups restorable.
+  # Repos (/mnt/data) and the DB dump already reach Storj. This adds the ~440 KB of state in
+  # /var/lib/forgejo: secret_key (without it a restored DB can't be decrypted), tokens, JWT and
+  # SSH host keys, avatars.
   systemd.tmpfiles.rules = [
     "d /mnt/data/backups/forgejo 0750 forgejo forgejo -"
   ];

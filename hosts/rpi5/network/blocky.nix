@@ -1,6 +1,6 @@
 { lib, tileStat, ... }:
 let
-  # Keep Yahoo Finance provider reachable for Ghostfolio.
+  # Keep Yahoo Finance reachable (market data).
   # Must be listed under every group in clientGroupsBlock to override its denylist.
   allowed = ''
     fc.yahoo.com

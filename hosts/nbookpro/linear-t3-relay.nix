@@ -1,14 +1,8 @@
-# linear-t3-relay on the Mac: one agent per Linear workspace, driving the
-# desktop app's T3 Code server (127.0.0.1:3773).
-#
-# Each instance's environment (Linear app secrets, BASE_URL, project,
-# allowlist…) is one agenix file. The relay mints and renews its own T3 bearer
-# with `t3 auth pairing create`, so no T3 token is stored outside its state.
-#
-# Public HTTPS is rpi5's 443 path-mux (hosts/rpi5/network/front-proxy.nix):
-#   https://rpi5.gate-mintaka.ts.net/linear-t3/<name>/ → <this Mac>:<port>/
-# which reaches these ports over the personal tailnet. BASE_URL in each env
-# file carries that prefix.
+# One agent per Linear workspace, driving the desktop app's T3 Code server
+# (127.0.0.1:3773). Each instance has one agenix env file; the relay mints and renews its
+# own T3 bearer. Public HTTPS is rpi5's path-mux (hosts/rpi5/network/front-proxy.nix):
+# https://rpi5.gate-mintaka.ts.net/linear-t3/<name>/ → <this Mac>:<port>/, and BASE_URL in
+# each env file carries that prefix.
 {
   config,
   lib,

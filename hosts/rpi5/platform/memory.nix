@@ -25,15 +25,9 @@ in
     # THP faults in a whole boot. Off, min_free_kbytes is the 64 MiB set below
     # and ~135 MiB go back to the services.
     "transparent_hugepage=never"
-    # The firmware injects cgroup_disable=memory (/chosen/bootargs), which made
-    # every MemoryMax/MemoryHigh here a silent no-op. The kernel has
-    # CONFIG_MEMCG=y, and cgroup_enable= is handled after it, so this, appended
-    # to cmdline.txt behind the firmware's arguments, wins. Check after boot:
+    # The firmware injects cgroup_disable=memory, which made every MemoryMax/MemoryHigh a silent
+    # no-op; cgroup_enable= is handled after it, so this wins. Check:
     # `grep memory /sys/fs/cgroup/cgroup.controllers`.
-    # What it changes: the existing caps are enforced (they push a unit's cold
-    # pages into zram once it passes them, and OOM-kill inside the unit only if
-    # reclaim fails), `systemctl status` shows real memory per unit, and
-    # memory.reclaim / systemd-oomd become usable.
     "cgroup_enable=memory"
   ];
 
@@ -59,23 +53,12 @@ in
     ACTION=="add|change", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", KERNEL=="sd[a-z]", ATTR{queue/read_ahead_kb}="128"
   '';
 
-  # ── zram writeback ─────────────────────────────────────────────────────────
-  # zram keeps every swapped page in RAM, compressed: 1.1 GiB of RAM for 5.3
-  # GiB of pages, much of it never read again. With a backing device, pages
-  # left idle for an hour go to the SSD and free their RAM; a later read comes
-  # from the SSD instead of failing. The kernel has CONFIG_ZRAM_WRITEBACK.
-  #
-  # zram takes a backing device only before its disksize is set, so this runs
-  # ahead of zram-generator at boot (the setting lands at the next boot). It is
-  # wanted, not required: if it fails, zram swap comes up as before without
-  # writeback. zramSwap.writebackDevice is not used because zram-generator
-  # fails the whole device when that path is missing.
-  #
-  # Written-back pages are stored uncompressed and can hold decrypted secrets,
-  # so the file sits under plain dm-crypt with a random key per boot (as NixOS
-  # randomEncryption swap does): nothing on it is readable after a reboot.
-  # PartOf: a restart of the zram setup resets zram0, which drops the backing
-  # device, so this is restarted with it.
+  # zram writeback: pages idle for an hour go to the SSD and free their RAM.
+  # zram takes a backing device only before its disksize is set, so this runs ahead of
+  # zram-generator, at the next boot. Not zramSwap.writebackDevice: zram-generator fails the
+  # whole device when that path is missing, while here swap still comes up without writeback.
+  # Written-back pages can hold secrets, hence dm-crypt with a random key per boot. PartOf:
+  # restarting the zram setup drops the backing device.
   systemd.services.zram-writeback-device = {
     description = "Attach an encrypted SSD backing file to zram0 for idle-page writeback";
     unitConfig = {

@@ -9,43 +9,25 @@
   tailnetFqdn,
   ...
 }:
-# Hermes Agent home-manager module — the rpi5 Telegram agent.
+# Hermes Agent, the rpi5 Telegram agent: an `nsimon` user service reaching tiny-llm-gate
+# through Aperture. Python + Node, hundreds of MB resident, hence MemoryMax=2G (headless
+# Chromium included).
 #
-# Runs as an `nsimon` user service polling the Telegram bot and reaching
-# tiny-llm-gate through Aperture. It succeeded PicoClaw (retired 2026-07): the
-# shared cross-agent skills, the local agent skills (./skills), the persona
-# documents (./documents) and the agenix agent-env secret all moved here when
-# the A/B ended.
+# Config facts, checked against hermes 0.19.0:
+#   - A custom OpenAI-compatible endpoint needs `model` as a dict plus a matching entry in
+#     `custom_providers`. The documented `providers:` map did not register.
+#   - `api_mode = "chat"` avoids the hang on the Ollama-native probe (upstream #26489).
+#   - A model with context_length under 64k is rejected at startup.
+#   - No failover is configured (see gateModel): a plan-cap 429 takes Hermes offline until the
+#     quota resets.
+#   - TELEGRAM_ALLOWED_USERS gates DMs and senders, TELEGRAM_GROUP_ALLOWED_CHATS the groups.
 #
-# Hermes is a Python+Node runtime: expect hundreds of MB resident, hence
-# MemoryMax=2G (headless Chromium included).
-#
-# Config surface — all VERIFIED against the built hermes 0.19.0 binary:
-#   - Runner is `hermes gateway run` (foreground); config/state live in $HERMES_HOME.
-#   - A custom OpenAI-compatible endpoint is selected by making `model` a DICT
-#     ({provider=custom, base_url, model, api_key}) PLUS a matching entry in the
-#     top-level `custom_providers` list (hermes_cli/main.py _save_custom_provider
-#     + _active_custom_key_from_base_url). The `providers:` map from the docs did
-#     NOT register as an active provider on 0.19.0.
-#   - `api_mode = "chat"` forces /v1/chat/completions, dodging the Ollama-native
-#     probe hang (upstream #26489).
-#   - context_length ≥64k is required or hermes rejects the model at startup;
-#     every model in the /model list is declared at 131072.
-#   - No failover is configured (see the gateModel note below): a plan-cap 429
-#     on the primary takes Hermes offline until the quota resets.
-#   - Telegram auto-enables from TELEGRAM_BOT_TOKEN in $HERMES_HOME/.env
-#     (gateway/config.py:1721); TELEGRAM_ALLOWED_USERS gates DMs + senders,
-#     TELEGRAM_GROUP_ALLOWED_CHATS the allowed groups (comma-separated).
-#   - Neither Aperture nor the gate behind it needs a real credential, so
-#     api_key="unused" is a non-secret placeholder; the only real secret (bot
-#     token) is written into .env at start (0600), never into the Nix store.
-#
-# Runtime layout:
-#   ~/.hermes/config.yaml   — generated below, overwritten on restart
-#   ~/.hermes/.env          — bot token + allowlist, written 0600 from /run/agenix
-#   ~/.hermes/skills/       — SKILL.md skills (shared/skills + ./skills)
-#   ~/.hermes/*.md          — SOUL.md / IDENTITY.md / USER.md (from ./documents)
-#   ~/.hermes/…             — SQLite memory + agent state (Hermes-managed)
+# ~/.hermes at runtime:
+#   config.yaml   generated below, overwritten on restart
+#   .env          bot token + allowlist, written 0600 at start
+#   skills/       shared/skills + ./skills
+#   *.md          persona files from ./documents
+#   the rest      SQLite memory and state, owned by Hermes
 let
   hermes = pkgs.hermes-messaging;
 
@@ -55,19 +37,9 @@ let
 
   hermesHome = "/home/nsimon/.hermes";
 
-  # Route through Aperture (tailnet) rather than the gate's loopback :4001, so
-  # Hermes' LLM usage, cost and full request/response bodies land on the
-  # observability dashboard alongside Sure and claude-cli — Hermes was the last
-  # significant client still invisible there. Aperture forwards to tiny-llm-gate
-  # and needs no real credential, so api_key stays the "unused" placeholder.
-  #
-  # Tradeoff (deliberate, reversed from the original design): Aperture is a
-  # separate tailnet node, so Hermes' inference now depends on tailscaled being
-  # healthy. To revert to the loopback path, swap this back to
-  # `${tinyLlmGateUrl}/v1` and re-add tinyLlmGateUrl to the module arguments.
-  #
-  # Aperture rejects /v1/embeddings — harmless here because memory.provider is
-  # `holographic`, which runs on local SQLite/FTS5 and needs no embeddings.
+  # Aperture rather than the gate's loopback :4001, so usage and bodies show on its dashboard.
+  # The cost: inference depends on tailscaled. Aperture rejects /v1/embeddings, unused here
+  # (`holographic` memory is local SQLite).
   gateBase = "${apertureUrl}/v1";
   # Hermes defaults to GPT-6 Luna through tiny-llm-gate's Codex route.
   gateModel = "gpt-6-luna";
@@ -80,37 +52,14 @@ let
   # catalog (the picker in shared/llm-models.nix, shared with T3 Code).
   gateModels.${gateModel} = 131072;
 
-  # NO Anthropic fallback here, deliberately — do not re-add one without
-  # funding Extra Usage first (claude.ai/settings/usage).
-  #
-  # The gate's `claude` model works for other clients, but Anthropic rejects
-  # THIS one: it fingerprints third-party clients by request CONTENT, and
-  # Hermes' system prompt or its 18-tool set each trip it alone, with
-  # HTTP 400 "Third-party apps now draw from your extra usage, not your plan
-  # limits." Verified 2026-08-05 against both pooled OAuth accounts (acct1
-  # team, acct2 max) — so the gate's sticky-until-429 failover cannot route
-  # around it — and across every transport: the OpenAI-translated `claude`
-  # route, the gate's native /v1/messages passthrough (the exact path Claude
-  # Code uses, sentinel included), and api.anthropic.com directly. Switching
-  # Hermes to `api_mode = "anthropic_messages"` therefore changes nothing;
-  # only the payload's content matters, and only trivial Claude-Code-shaped
-  # requests pass on plan limits alone.
-  #
-  # Cyrus (hosts/rpi5/agents/cyrus.nix) shares this Anthropic path and is unaffected — it
-  # drives the real Claude Code SDK, so it is not a third-party client.
+  # No Anthropic fallback without funding Extra Usage (claude.ai/settings/usage): Anthropic
+  # spots third-party clients by request content, and Hermes' system prompt or tool set each
+  # trip it with HTTP 400 "Third-party apps now draw from your extra usage" on every account
+  # and transport (2026-08-05). Cyrus is unaffected: it runs the real Claude Code SDK.
 
-  # Skill set = shared cross-agent skills (shared/skills) + Hermes' local skills
-  # (dawarich, immich-memories, mail, …) that several
-  # cron jobs depend on. These local skills moved here from the retired PicoClaw
-  # module (hosts/rpi5/agents/hermes/skills). All descend from OpenClaw's SKILL.md format.
-  #
-  # The MTG Commander pair lives in shared/mtg-skills and stays OUT of
-  # shared/skills, which home/claude.nix auto-wires into every general-purpose
-  # agent. Kept under mtg/ here for Hermes' runtime layout.
-  #
-  # This list is the single declaration of what the repo seeds into
-  # ~/.hermes/skills; hermes-skill-promote below derives its exclusion set from
-  # it, so the two cannot drift.
+  # What the repo seeds into ~/.hermes/skills: shared/skills plus Hermes' own, which several
+  # cron jobs need. hermes-skill-promote derives its exclusions from this list. The MTG pair
+  # stays out of shared/skills, which home/claude.nix gives to every agent.
   skillTree = import ../../../../shared/skill-tree.nix { inherit lib; };
   skillLineages = [
     { source = ../../../../shared/skills; }
@@ -140,36 +89,19 @@ let
     name = "hermes-telegram-send";
   };
 
-  # Cron job bodies — ./cron-scripts/*.sh, seeded into ~/.hermes/scripts/ and bound
-  # with `hermes cron edit <id> --script <name>.sh --no-agent`. A `no_agent` tick
-  # spends zero tokens, so it cannot fail on the plan-cap 429 that had killed five
-  # of the ten jobs. They are real files rather than Nix strings so you can read,
-  # `bash -n` and run one by hand when a tick fails; this only stamps in the store
-  # paths, because Hermes' PATH does not carry nicos-scripts.
+  # Cron bodies (./cron-scripts/*.sh), seeded into ~/.hermes/scripts/ and bound with
+  # `hermes cron edit <id> --script <name>.sh --no-agent`: no tokens, so no plan-cap 429.
   #
-  # Scheduler contract (cron/scheduler.py `_run_job_script`): non-empty stdout is
-  # delivered verbatim, empty stdout is a silent run, a non-zero exit is sent as an
-  # alert. Hence `>/dev/null` in the ones that send their own richer message.
+  # Contract: non-empty stdout is delivered verbatim, empty is a silent run, a non-zero exit is
+  # an alert. The interpreter follows the extension, so files must end in `.sh` (anything else
+  # runs as Python), and must be real files: the containment check resolves symlinks.
   #
-  # Env: none of these re-source agent-env, because the cron path is NOT the
-  # model-driven terminal path described at `terminal.env_passthrough` below. That
-  # one (code_execution_tool.py `_scrub_child_env`) substring-strips any name
-  # containing KEY/TOKEN/SECRET/…; this one (`build_subprocess_env` →
-  # `_sanitize_subprocess_env`) strips only registry-known provider keys plus two
-  # narrow patterns (AUXILIARY_*_API_KEY, GATEWAY_RELAY_*_{SECRET,KEY,TOKEN}).
-  # Verified against 0.19.1: GEMINI_API_KEY is stripped, DAWARICH_API_KEY survives,
-  # and HOME/HERMES_HOME are propagated by the subprocess HOME contract. So what
-  # hermes-exec sources is already in scope, and `export HOME=` was a no-op.
+  # They don't source agent-env: the cron path keeps its variables, except known provider keys
+  # such as GEMINI_API_KEY (0.19.1). The terminal path strips far more, see
+  # `terminal.env_passthrough` below.
   #
-  # Two non-obvious constraints on the output: each file must end in `.sh` — the
-  # interpreter is chosen by extension and the shebang is deliberately ignored, so
-  # anything else is run as Python — and it must be a real file, not a store
-  # symlink, because the containment check resolves symlinks before comparing
-  # against the scripts dir. Hence `install` here and `rsync -L` below.
-  #
-  # `--replace-quiet`, not `--replace-fail`: no single script uses every
-  # placeholder. The grep is what keeps a typo'd one a build failure instead of a
-  # 10:30 runtime failure.
+  # `--replace-quiet` because no script uses every placeholder; the grep fails the build on a
+  # typo'd one.
   cronScriptsDir =
     pkgs.runCommand "hermes-cron-scripts" { nativeBuildInputs = [ pkgs.shellcheck ]; }
       ''
@@ -598,15 +530,8 @@ in
       ExecStart = "${promoteWrapper}";
     };
   };
-  # NOTE: the weekly-tabletop-events service+timer that used to live here is gone.
-  # It duplicated Hermes cron job 92715566fb3e — both fired Mon 09:00 against the
-  # SAME SQLite state, and weekly_events reports only what changed since the last
-  # run, so whichever won the race consumed the diff and the other sent nothing.
-  # They also delivered to different chats (this timer to nSimon's DM with
-  # `--send`, the cron job to the nSimon/ServaTilis/Alfie group via stdout), which
-  # made the digest land in a nondeterministic place each week. The cron job is now
-  # the single path — see cron-scripts/weekly-events.sh. Restoring a systemd
-  # timer instead would mean dropping that job, not adding to it.
+  # No systemd timer for weekly-tabletop-events: Hermes cron job 92715566fb3e runs it
+  # (cron-scripts/weekly-events.sh), and two runs on the same state consume each other's diff.
 
   systemd.user.timers.hermes-skill-promote = {
     Unit.Description = "Hourly promotion of Hermes self-authored skills into nic-os";

@@ -1,14 +1,7 @@
-# hosts/rpi5/media/romm.nix
-#
-# RomM: the game library (ROMs, covers, per-machine collections), reachable from
-# any browser. The ROMs live here on the SSD and are deliberately NOT backed up
-# (owner's decision, 2026-12-23). The saves uploaded by Tender and the web player are,
-# by romm-backup below.
-#
-# nixpkgs' module, from the nixpkgs-romm pin. nginx serves the pages and the
-# downloads; everything behind /api sleeps when idle (socketActivate), so RomM
-# costs no RAM outside of use. Awake: ~420 MiB with one web worker (measured
-# with upstream's image, 2026-12-23). romm.slice caps the lot.
+# RomM, the game library, from the nixpkgs-romm pin. ROMs live on the SSD and are not backed
+# up (owner's decision, 2026-12-23); saves are, by romm-backup below.
+# nginx serves pages and downloads; what is behind /api sleeps when idle (~420 MiB awake,
+# capped by romm.slice).
 #
 #   tailscale :3720 → nginx :13380 → wake-up proxy :13381 → RomM :13382
 {

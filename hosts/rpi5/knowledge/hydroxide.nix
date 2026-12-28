@@ -6,29 +6,17 @@
   username,
   ...
 }:
-# Hydroxide — third-party ProtonMail bridge exposing IMAP / SMTP / CardDAV.
+# Hydroxide, a ProtonMail bridge: IMAP/SMTP on tailscale0 only, CardDAV on 127.0.0.1 behind
+# Tailscale Serve. Needs v0.2.31 or later: before it, sending to non-Proton recipients fails
+# with API code [2001].
 #
-# Pulled from nixpkgs-unstable for v0.2.31, which includes the
-# "protonmail: fix 'invalid or missing message signature' errors" series
-# (commits 8f4049b…759f6d1c). nixos-25.11 still ships 0.2.30 (pre-fix), and
-# without these patches sending to non-Proton recipients fails with Proton
-# API code [2001]. Drop the unstable pin once nixos-25.11 catches up.
-# IMAP/SMTP exposed only on tailscale0; CardDAV stays on 127.0.0.1 and is
-# proxied via Tailscale Serve (see nic.services.hydroxide.public below).
-#
-# FIRST-TIME SETUP (auth.json must be created interactively before the
-# daemon can serve any requests — the service will crashloop until then):
-#
+# First-time setup (it crash-loops until auth.json exists):
 #   1. systemctl stop hydroxide
-#   2. sudo -u hydroxide -H \
-#        XDG_CONFIG_HOME=/var/lib/hydroxide/.config \
+#   2. sudo -u hydroxide -H XDG_CONFIG_HOME=/var/lib/hydroxide/.config \
 #        hydroxide auth <user>@protonmail.com
-#      → enter Proton password, TOTP, mailbox password if prompted.
-#      → CAPTURE the printed bridge password — it cannot be recovered.
+#      Save the printed bridge password: it cannot be recovered.
 #   3. systemctl start hydroxide
-#
-# Mail clients log in with the bridge password (NOT the Proton account
-# password). Plaintext on tailnet is fine — tailnet is encrypted.
+# Mail clients log in with the bridge password, not the Proton one.
 let
   smtpPort = 1025;
   imapPort = 1143;

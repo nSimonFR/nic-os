@@ -1,25 +1,9 @@
-# Event-driven travel-booking → Nextcloud calendar sync.
-#
-# A persistent daemon (the `travel-cal-sync` entry point of the nicos-scripts
-# package, hosts/rpi5/scripts/lib/) reads Proton over the local
-# hydroxide IMAP bridge (same creds as paperless-proton-poll), detects travel
-# bookings through tiny-llm-gate, and writes each as a VEVENT into a
-# Nextcloud calendar over CalDAV. It holds an IMAP IDLE connection, so a new
-# booking lands on the calendar within minutes of arriving — no polling timer.
-# Each booking has a stable UID, so the PUT is idempotent (no duplicates).
-#
-# It also files document attachments into Paperless's consume folder: a trip's
-# tickets and vouchers, and any other mail whose PDF a second LLM call judges
-# worth keeping (invoices, payslips, tax: yes; brochures: no).
-#
-# Runs as root (like paperless-proton-poll) so it can read all three secrets:
-#   /run/agenix/protonmail-bridge-password   (Proton IMAP, hydroxide:hydroxide 0440)
-#   /run/agenix/nextcloud-homepage-password  (Nextcloud app-password, reused; nsimon 0400)
-#   /run/agenix/telegram-bot-token           (summary alerts, nsimon:for-sure 0440)
-# No new secret: the existing Nextcloud app-password (also used by the homepage
-# dashboard widget) is a full user token, so it authenticates CalDAV writes too.
-# The mailbox is opened read-only and never mutated. Crash-loops surface via the
-# existing systemd-failed Telegram alert in monitoring.nix.
+# Travel bookings from Proton mail → events in a Nextcloud calendar, within minutes: a daemon
+# holding an IMAP IDLE connection on hydroxide, with detection through tiny-llm-gate. Stable
+# UIDs make the PUT idempotent. The mailbox is opened read-only.
+# It also files attachments into Paperless's consume folder: a trip's tickets, and any PDF a
+# second LLM call judges worth keeping (invoices, payslips, tax).
+# Runs as root to read its three secrets, which belong to different users.
 {
   config,
   pkgs,

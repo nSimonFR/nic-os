@@ -6,25 +6,15 @@
   tileStat,
   ...
 }:
-# Vaultwarden — self-hosted Bitwarden-compatible password manager.
-# Public at https://<tailnetFqdn>/vaultwarden via the 443 path-mux (front-proxy.nix)
-# → the socket-activate proxy on 127.0.0.1:8222 → vaultwarden on 127.0.0.1:8223.
-# Public so Emergency Access grantees need no tailnet.
+# Vaultwarden, public at /vaultwarden on the 443 path-mux (front-proxy.nix) → 127.0.0.1:8222
+# (socket-activate proxy) → 8223. Public so Emergency Access grantees need no tailnet; the
+# /admin panel is tailnet-only (404 over funnel), its token is in agenix.
 #
-# ADMIN PANEL: https://<tailnetFqdn>/vaultwarden/admin — tailnet only, 404 over funnel.
-# Admin token is managed via agenix (vaultwarden-admin-token secret).
+# Signups are off: invite users from the admin panel (link:
+# `journalctl -u vaultwarden -b | grep -i invite`).
 #
-# FIRST-TIME SETUP:
-#   1. Deploy with SIGNUPS_ALLOWED = false (default).
-#   2. Open the admin panel, invite yourself via "Users → Invite User".
-#      Activation link: journalctl -u vaultwarden -b | grep -i invite
-#   3. Complete signup via the web vault.
-#
-# SSH AGENT (requires Bitwarden desktop ≥ 2024.12.0):
-#   - Enable in desktop Settings → SSH Agent.
-#   - SSH keys with passphrases are NOT supported by the agent.
-#   - Keys imported from 1Password .1pux become empty secure notes (bitwarden/clients#13977);
-#     re-add them manually as SSH Key vault items after import.
+# Bitwarden's SSH agent doesn't support keys with a passphrase, and keys imported from a
+# 1Password .1pux become empty notes (bitwarden/clients#13977): re-add them as SSH Key items.
 let
   externalPort = 8222;
   backendPort = 8223;

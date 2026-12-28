@@ -1,21 +1,17 @@
-# One Code Mode MCP server (pkgs/agents/aperture-codemode) shared by every agent on the
-# Pi: Claude Code sessions (hosts/rpi5/home.nix) and Hermes (hermes/hermes.nix). As a
-# stdio server each session started its own Node copy (~60 MiB each, five at once under
-# T3); this is one process, one Aperture connection and one tool cache.
-# Socket-activated: 0 at rest. Stateless HTTP, so an idle exit strands no client.
-# Loopback-only; Aperture already trusts any process on this node (tailnet identity).
+# One Code Mode MCP server (pkgs/agents/aperture-codemode) shared by every agent on the Pi;
+# as a stdio server each session ran its own ~60 MiB Node copy. Socket-activated, stateless
+# HTTP, loopback-only.
 #
-# A second instance, aperture-codemode-chatgpt, serves ChatGPT on the web (personal Plus
-# account): ChatGPT's servers call it, so it sits on the public 443 funnel at /chatgpt-mcp/
-# (front-proxy.nix) and every request needs a Pocket ID access token for the `chatgpt` client,
-# which only `admins` (Nico) can get. Add it in ChatGPT: chatgpt.com/plugins → + → Add custom
-# MCP server, URL `<publicUrl>/mcp`, OAuth with client id `chatgpt` and the secret
-# from `nic.sso.clients.chatgpt.secretFile` (also in Vaultwarden, "Pocket ID chatgpt client").
+# aperture-codemode-chatgpt serves ChatGPT on the web, on the public 443 funnel at
+# /chatgpt-mcp/ (front-proxy.nix). Every request needs a Pocket ID token for the `chatgpt`
+# client (`admins` only). To add it: chatgpt.com/plugins → + → Add custom MCP server, URL
+# `<publicUrl>/mcp`, OAuth client id `chatgpt`, secret from
+# `nic.sso.clients.chatgpt.secretFile` (also in Vaultwarden).
 #
-# A third, aperture-codemode-direct, sits behind Aperture instead of in front of it: it holds
-# the sleepy apps' connectors (`direct` in aperture-sync.nix) and serves each at /direct/<id>
-# from a tool list saved on disk, so Aperture's hourly re-list no longer boots the app. Tailnet
-# face for Aperture, bearer token from mcp-tokens.service; it alone holds those apps' secrets.
+# aperture-codemode-direct sits behind Aperture: it serves the sleepy apps' connectors
+# (`direct` in aperture-sync.nix) at /direct/<id> from a saved tool list, so Aperture's
+# hourly re-list doesn't boot the app. Bearer token from mcp-tokens.service; it alone holds
+# those apps' secrets.
 {
   config,
   lib,

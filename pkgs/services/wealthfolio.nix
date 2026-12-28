@@ -1,29 +1,10 @@
-# Wealthfolio — private investment/portfolio tracker (wealthfolio/wealthfolio).
+# Wealthfolio, taken from the upstream image: a source build is ~910 crates plus a pnpm
+# frontend on the Pi, and the release tarball is amd64 only. `wealthfolio-server` is static
+# musl, so it runs on NixOS as is; we keep it and the prebuilt dist.
 #
-# WHY THE UPSTREAM IMAGE AND NOT A SOURCE BUILD:
-# the server half of Wealthfolio is a single Axum binary (`apps/server`, SQLite
-# via diesel) plus a static React `dist/`. Building it here means ~910 Rust
-# crates — including aws-lc-sys, which needs cmake + bindgen — followed by a
-# pnpm/Turborepo frontend, on a 3.9 GB Pi. beast cannot take the load off: it is
-# x86_64 and this is the only aarch64 box.
-#
-# Upstream's release assets ship a server tarball for linux-amd64 ONLY, so on
-# aarch64 the multi-arch container image is the sole prebuilt artifact. What it
-# holds is unusually well-behaved for our purposes: `wealthfolio-server` is a
-# STATICALLY LINKED musl binary (`file` reports "statically linked", confirmed
-# on the Pi before this was written), so it runs on NixOS untouched — no
-# patchelf, no interpreter fixup, no LD_LIBRARY_PATH. We take the binary and
-# the prebuilt dist out of the image and drop the rest of the Alpine rootfs.
-#
-# BUMPING: Renovate bumps `version`; scripts/nix-fix-hashes.py refreshes the
-# per-arch `imageDigest` and `hash` (nix-prefetch-docker).
-#
-# pullImage is a fixed-output derivation, and an FOD path is keyed on (hash,
-# name) — NOT on what it fetched. `finalImageTag = version` is therefore
-# load-bearing: it puts the version in the store path's name, so bumping
-# `version` while forgetting the digest changes the name and forces a refetch
-# instead of silently reusing the old image under a new version number. That is
-# the same trap that shipped sure-0.7.3 as v0.7.2 for a day.
+# After a Renovate bump, scripts/nix-fix-hashes.py refreshes `imageDigest` and `hash`.
+# `finalImageTag = version` puts the version in the store path's name, so a stale digest is
+# refetched instead of silently reusing the old image.
 {
   lib,
   stdenvNoCC,

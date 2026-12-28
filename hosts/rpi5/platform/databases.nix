@@ -10,33 +10,16 @@ in
   services.postgresql = {
     enable = true;
 
-    # TimescaleDB, for freereps' hypertables (hosts/rpi5/life/freereps.nix). Its
-    # first migration is `CREATE EXTENSION timescaledb` + four
-    # create_hypertable() calls, so this is a hard dependency, not a tuning
-    # choice — freereps cannot migrate without it.
-    #
-    # The APACHE edition deliberately. Plain `timescaledb` in nixpkgs is the
-    # community build under the Timescale License and is marked unfree, which
-    # this host would have to opt out of globally. FreeReps uses no TSL feature
-    # — only hypertables and time_bucket, both Apache-licensed; there is no
-    # compression policy, retention policy or continuous aggregate anywhere in
-    # its migrations or queries (checked at bring-up). It also arrives prebuilt
-    # from cache.nixos.org, where the community build would be a local compile.
+    # freereps' migrations need TimescaleDB (hypertables). The Apache edition: the community build
+    # is unfree and not in cache.nixos.org, and FreeReps uses none of its features.
     extensions = ps: with ps; [ timescaledb-apache ];
     # TCP needed for Docker --network=host containers (peer auth over unix socket doesn't work in Docker).
     # nixpkgs sets listen_addresses at regular priority via enableTCPIP; mkForce overrides it.
     settings = {
       listen_addresses = lib.mkForce pgHost;
 
-      # ── TimescaleDB ───────────────────────────────────────────────────
-      # A LIST, not a string, on purpose: the option's type is
-      # `coercedTo (listOf str) (concatStringsSep ",") types.commas`, and
-      # `commas` is a separatedString — so independent definitions MERGE into
-      # one comma-joined value instead of colliding. The nixpkgs immich module
-      # already declares `vchord.so` here for Immich's vector index; the
-      # rendered postgresql.conf ends up with both. Writing a plain string (or
-      # mkForce'ing one) would silently drop whichever the other module wanted
-      # and break Immich's smart search.
+      # Keep this a list: definitions merge, and the immich module adds `vchord.so`. A plain string
+      # or mkForce would drop it and break Immich's search.
       shared_preload_libraries = [ "timescaledb" ];
 
       # Default is 16 background workers, and TimescaleDB sizes this for a

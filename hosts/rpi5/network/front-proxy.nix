@@ -1,44 +1,19 @@
-# front-proxy.nix — nginx path-mux on the single public 443 Tailscale Funnel.
-#
-# Tailscale Funnel only permits ports 443/8443/10000. To expose Nextcloud and Cyrus
-# publicly without a port each, one Funnel on 443 points at this vhost, which routes
-# by path:
+# nginx path-mux on the public 443 Funnel (Funnel only allows 443, 8443 and 10000):
 #
 #   tailscale funnel --https=443  →  127.0.0.1:8092 (this vhost)
-#     /                 → 301 → /nextcloud/
-#     /nextcloud/       → 127.0.0.1:8091/  (Nextcloud — prefix STRIPPED: NC routes at its
-#                                            vhost root; overwritewebroot=/nextcloud only
-#                                            rewrites the links NC generates)
-#     /cyrus/           → 127.0.0.1:3456/  (Cyrus — prefix STRIPPED: cyrus mounts its
-#                                            routes (/callback, /linear-webhook,
-#                                            /github-webhook) at root and only knows its
-#                                            public base via CYRUS_BASE_URL=…/cyrus, so
-#                                            stripping /cyrus lands each at the right route)
-#     /linear-t3/<name>/ → <mac>:<port>/ (linear-t3-relay on the Mac — prefix STRIPPED)
-#     /.well-known/{caldav,carddav} → 301 → /nextcloud/remote.php/dav/  (DAV auto-discovery
-#                                            lands at the domain root; redirect to Nextcloud)
+#     /                  → 301 → /nextcloud/
+#     /nextcloud/        → 127.0.0.1:8091/  (prefix stripped; overwritewebroot only rewrites
+#                                             the links Nextcloud generates)
+#     /cyrus/            → 127.0.0.1:3456/  (prefix stripped)
+#     /linear-t3/<name>/ → <mac>:<port>/    (prefix stripped)
+#     /.well-known/{caldav,carddav} → 301 → /nextcloud/remote.php/dav/
 #
-# PWA manifests are a recurring trap on this vhost and are NOT fixable here. An app's
-# web app manifest names its own `start_url`/`scope`/icon `src`s, and apps that assume
-# they own the domain root hardcode "/" — so an installed home-screen app is scoped to,
-# and launches at, whatever else lives at the root (usually Nextcloud), while its icons
-# 404. Same for root-absolute `<link rel="manifest">`/`apple-touch-icon` hrefs and
-# service-worker registrations. Rewriting those in nginx would mean sub_filter-ing each
-# app's HTML and JSON, so every muxed app instead carries the fix in its own -nix flake,
-# derived from the prefix it is already built with:
-#   Sure      — sure-nix patches/base/pwa-relative-url-root.patch (root_path + a
-#               `app-base-path` meta tag the service worker registration reads)
-#   RxResume  — reactive-resume-nix package.nix postPatch (id/start_url/scope from
-#               appBasePath; Vite already re-roots index.html's hrefs)
-#   Nextcloud — nothing to do: overwritewebroot=/nextcloud already re-roots the manifest
-#               the theming app generates.
-# Cyrus is webhook-only and has no PWA surface. When adding a muxed app, check
-# `curl -H 'Host: …' http://127.0.0.1:8092/<prefix>/` for a manifest link and follow it.
+# ⚠ A muxed app's PWA manifest often hardcodes "/", so the installed app opens Nextcloud and
+#   its icons 404. Fix it in the app's own flake (sure-nix's pwa-relative-url-root.patch,
+#   reactive-resume-nix's postPatch), not here. When adding an app, follow the manifest link
+#   in `curl -H 'Host: …' http://127.0.0.1:8092/<prefix>/`.
 #
-# Reuses the nginx instance the Nextcloud module already runs (no extra process).
-# The funnel entry that targets :8092 is nic.services.front-proxy.public, declared below; Nextcloud +
-# Cyrus entries carry `proxied = true` so tailscale-serve.nix emits no direct
-# serve/funnel command for them — this vhost fronts them instead.
+# Muxed entries set `proxied = true`, so tailscale-serve.nix emits no command for them.
 { ... }:
 let
   mac = import ../../../shared/nbookpro-tailnet.nix;

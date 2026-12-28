@@ -1,24 +1,8 @@
-# hosts/rpi5/knowledge/karakeep.nix
-#
-# Karakeep (ex-Hoarder) — AI-tagged bookmark / read-later app. Native nixpkgs
-# 25.11 `services.karakeep` module: builds for aarch64, stores everything in
-# SQLite under /var/lib/karakeep (no Postgres setup), and auto-manages its own
-# Meilisearch instance for full-text search.
-#
-# AI auto-tagging/summaries run through tiny-llm-gate → beast Ollama (local,
-# zero external cost). No agenix secret: karakeep-init generates MEILI_MASTER_KEY
-# + NEXTAUTH_SECRET into /var/lib/karakeep/settings.env on first boot.
-#
-# Memory-constrained RPi5: the stack (web + workers + Meilisearch) sleeps after
-# 10 min idle via the socket-activation pattern (hosts/rpi5/lib/socket-activate.nix,
-# same as paperless), returning to ~0 RAM at rest.
-#
-# Local headless Chromium (screenshots + full-page archival) is DISABLED: nixpkgs
-# has no cached aarch64 build at our pinned rev, so browser.enable = true would
-# compile Chromium from source on the Pi (multi-hour, OOM-thrash risk). Karakeep
-# keeps link crawling, readable-text extraction, favicons, AI tagging/summaries,
-# embeddings and full-text search without it. To restore screenshots later,
-# offload the browser to beast (x86_64, cached) and set BROWSER_WEB_URL.
+# Karakeep, AI-tagged bookmarks (nixpkgs module; SQLite in /var/lib/karakeep, own Meilisearch).
+# Tagging runs through tiny-llm-gate → beast's Ollama. karakeep-init generates its secrets
+# into /var/lib/karakeep/settings.env on first boot, so no agenix secret.
+# No local Chromium (screenshots, full-page archive): nixpkgs has no cached aarch64 build at
+# our rev. To get them back, run the browser on beast and set BROWSER_WEB_URL.
 {
   config,
   pkgs,
@@ -115,18 +99,9 @@ in
   # peaks were 840-936 MiB with the 512 MiB parser.
   systemd.services.karakeep-workers.serviceConfig.MemoryMax = "700M";
 
-  # ── Socket-activated idle sleep (hosts/rpi5/lib/socket-activate.nix) ─────────────
-  # The proxy on :8210 lazily starts karakeep-web on first connection and stops
-  # the stack after idleSec. socketActivate clears the boot-time
-  # wantedBy=multi-user.target on the realUnit and on each sleepWith worker,
-  # rebinding them to karakeep-web's lifecycle (wantedBy + partOf). karakeep-init
-  # is intentionally left on its default lifecycle: it's a RemainAfterExit oneshot
-  # (~0 RAM) that must run at boot to generate /var/lib/karakeep/settings.env (a
-  # persistent StateDirectory file) before the first wake.
-  #
-  # Behavior change to flag (like paperless): while asleep, a bookmark saved via
-  # the extension/app first wakes the stack; the worker then crawls + AI-tags it
-  # asynchronously.
+  # The stack sleeps after idleSec; workers follow karakeep-web. karakeep-init keeps its
+  # default lifecycle: it must write settings.env at boot, before the first wake.
+  # A bookmark saved while asleep first wakes the stack, then is crawled asynchronously.
   services.socketActivate.karakeep = {
     enable = true;
     realUnit = "karakeep-web.service";
