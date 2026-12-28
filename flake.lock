@@ -1679,17 +1679,17 @@
     "romm-tender-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1797976250,
-        "narHash": "sha256-6dBlVdvzI9HZQAkEZ/MJ1yfPbJO32bTdramhDTunaxo=",
+        "lastModified": 1798443700,
+        "narHash": "sha256-GYKxAlIVLqWV5FTxjw7xflkbfMWo+OMMV0IQ75skc2o=",
         "owner": "danielcopper",
         "repo": "romm-tender",
-        "rev": "cd78bb2a3422a4b89816ce6e277fb3c8808df6c8",
+        "rev": "b4a34a8cd5391dc8ee3d576cd814051ad66a130e",
         "type": "github"
       },
       "original": {
         "owner": "danielcopper",
         "repo": "romm-tender",
-        "rev": "cd78bb2a3422a4b89816ce6e277fb3c8808df6c8",
+        "rev": "b4a34a8cd5391dc8ee3d576cd814051ad66a130e",
         "type": "github"
       }
     },

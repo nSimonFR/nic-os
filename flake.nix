@@ -185,7 +185,7 @@
     # Tender (RomM library into Steam). A commit, not a tag: only main runs without
     # Decky; move to the first release after 0.33.1 when it exists.
     romm-tender-src = {
-      url = "github:danielcopper/romm-tender/cd78bb2a3422a4b89816ce6e277fb3c8808df6c8";
+      url = "github:danielcopper/romm-tender/b4a34a8cd5391dc8ee3d576cd814051ad66a130e";
       flake = false;
     };
     calino-src = {
