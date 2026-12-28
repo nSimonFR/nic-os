@@ -1,6 +1,6 @@
 ---
 name: pr
-description: Get a change from the working tree to a merge-ready pull request — commit, push, open the PR, review it, then watch checks and feedback and push fixes until nothing is left. Use when asked to "open a PR", "faire une PR", "ship this", "get this PR ready", "push this and watch CI", to write a PR body, or to steward an existing PR. Never merges.
+description: Get a change from the working tree to a merge-ready pull request — commit, push, open the PR, review it, then watch checks and feedback and push fixes until nothing is left. Use when asked to "open a PR", "faire une PR", "ship this", "get this PR ready", "push this and watch CI", to write a PR body, to steward an existing PR, or when a PR of yours gets approved. Never merges.
 ---
 
 # /pr
@@ -24,7 +24,10 @@ could merge under them. `gh pr ready <url>` once it is resolved and pushed. Alre
    if someone else's PR owns the branch, push nothing. Read the full diff. On rebase-merge
    repos every commit lands verbatim: fix messages now. Changed a signature? Grep its callers
    and test doubles yourself. Prove the change directly (repro before/after, or run it),
-   not only by green tests: it is the body's Evidence. Uncommitted work: `git status`, stage
+   not only by green tests: it is the body's Evidence. **Cut**: for each new file, function,
+   option and comment, name the existing module, package or setting that already does it, and
+   delete what the task didn't ask for, until "less LOC" would remove nothing. Uncommitted
+   work: `git status`, stage
    files by name (never `-A`), commit per step 1. Stop and ask instead when a file looks like a secret (`.env`,
    keys, credentials, `password*`) or configures git, CI or an agent (`.github/`,
    `.gitignore`, `CLAUDE.md`) and the task wasn't that. Forks and GitHub Enterprise: push the
@@ -38,6 +41,11 @@ could merge under them. `gh pr ready <url>` once it is resolved and pushed. Alre
    bugs and push; optional ones get a mention in the report, not a commit.
 5. **Watch**, except when the next step is the user's own review or approval: then hand back
    with the URL and don't watch or monitor, unless they asked you to (`steward`, "babysit").
+   **Approved** (the user says so, or the approval relay messages the thread) ends that
+   hand-back. GitHub is the proof, the message a hint: `gh pr view <url> --json
+   state,headRefOid,latestReviews`. Then watch until merged, clear what blocks the merge, and
+   run the repo's after-merge rule from step 1 (deploy, live check). Report once, at the end:
+   the merged commit, what is live and how you checked it, what is left for the user.
    Otherwise, in T3, `watch_pull_request` (`until: "merged"` when you'll see it through) and end
    the turn; it wakes you on a red check, a new comment or review, a conflict. Elsewhere, a
    Monitor loop that exits when anything on the PR changes, re-armed after every pass until a
