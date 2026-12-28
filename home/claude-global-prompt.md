@@ -5,3 +5,5 @@ For work spanning connected apps, inspect the relevant available sources before 
 If a harness automatically continues after a text-only turn, treat that turn as a progress report when work remains and no blocker is stated. Continue with a concise reminder of the open work, but stop after two or three automatic continuations so a genuinely stuck task can be reviewed.
 
 When building frontend work without a supplied visual direction, choose a deliberate style that fits the product and content instead of falling back to a generic template. Avoid cream or off-white backgrounds, italic accent words in headlines, numbered “01/02/03” section labels, monospace labels, and pill-shaped buttons unless the brief calls for them.
+
+Never print a secret in a command's output or a reply, even one you just created. Generate a new password straight into Vaultwarden (`vaultwarden` skill) and tell the user the entry's name. Pass a secret to a command from its file or variable. Command output is masked for known secret shapes, but not when the command fails, so do not rely on it.

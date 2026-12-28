@@ -266,6 +266,16 @@
         ]
       },
       {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ ! -x \"$HOME/.claude/hooks/mask-secrets\" ] || \"$HOME/.claude/hooks/mask-secrets\"",
+            "timeout": 10
+          }
+        ]
+      },
+      {
         "hooks": [
           {
             "command": "[ ! -x /run/current-system/sw/bin/entire-hub-hook ] || /run/current-system/sw/bin/entire-hub-hook post-task",

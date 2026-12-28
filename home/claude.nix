@@ -381,6 +381,19 @@ in
         executable = true;
       };
 
+      # PostToolUse hook on every tool: replaces secrets in its output before Claude reads it, so
+      # they reach neither the model nor the transcript. Claude Code gives no hook a say over the
+      # output of a command that fails: that case is not covered.
+      ".claude/hooks/mask-secrets" = {
+        executable = true;
+        source = pkgs.writeShellScript "claude-mask-secrets" ''
+          export GITLEAKS=${lib.getExe pkgs.gitleaks}
+          export GITLEAKS_MASK_CONFIG=${./dotfiles/gitleaks-mask.toml}
+          export MASK_SECRET_DIRS="/run/agenix:${dirOf config.nic.userSecrets.wakatime-cfg}"
+          exec ${lib.getExe pkgs.python3Minimal} -S ${./scripts/claude-mask-secrets.py}
+        '';
+      };
+
       # SessionStart/Stop hook: sync the shared auto-memory of the Home Repos
       # (~/MyDocuments/PERSO, ~/MyDocuments/TRUSK) between the Mac and the Pi through
       # git — pull before the index loads, commit + push memory/ only after each turn.
