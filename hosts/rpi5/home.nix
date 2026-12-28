@@ -38,6 +38,8 @@ in
   # OneCLI's keys included. secrets-zsh (real Linear and Trusk tokens) is not
   # declared on this host at all.
   nic.userSecretsFromSystem = true;
+  # Trusk database passwords and MCP tokens: Mac only (home/mcp.nix).
+  nic.userSecretsSkip = [ "mcp-secrets" ];
 
   # The Pi's shared Code Mode server (agents/aperture-codemode.nix) instead of a stdio
   # copy per session (home/mcp.nix): ~60 MiB saved per concurrent Claude session.

@@ -17,7 +17,6 @@ in
   "mcp-secrets.age".publicKeys = [
     nsimon-age
     nsimon-ed25519
-    rpi5-host
   ];
   "wakatime.cfg.age".publicKeys = [
     nsimon-age

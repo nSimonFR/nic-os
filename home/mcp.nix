@@ -6,7 +6,7 @@
   ...
 }:
 let
-  # Absent where the host skips it (beast: its MCPs all come from Aperture).
+  # Mac only: beast and the Pi skip it, their MCPs all come from Aperture.
   secretsPath = config.nic.userSecrets.mcp-secrets or "/nonexistent";
 
   # Runs an MCP server with the agenix secrets loaded and uv on PATH. A fixed path,
