@@ -1,17 +1,23 @@
-# Wakes review-gate.yml when a review changes: it can make or void the approval
-# the gate reads. These events run the workflow file of the PR itself, so this one
-# holds no token and no secret: it only starts the gate, which runs from main and
-# re-reads everything.
+# Wakes review-gate.yml when something it reads changes: a review (it can make or
+# void the approval) or a new head (it starts pending). These events run the
+# workflow file of the PR itself, so this one holds no token and no secret: it
+# only starts the gate, which runs from main and re-reads everything.
 name: Review signal
 
 on:
   pull_request_review:
     types: [submitted, edited, dismissed]
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, ready_for_review, synchronize]
 
 permissions: {}
 
 jobs:
   signal:
     runs-on: ubuntu-latest
+    # Renovate's new heads are skipped, and a skipped signal runs no gate job: it
+    # gets no status until Nico approves, and it rebases its PRs on every push to main.
+    if: github.event_name != 'pull_request' || github.event.pull_request.user.login != 'nic-os-renovate[bot]'
     steps:
       - run: echo "Something the gate reads changed; review-gate.yml takes it from here."
