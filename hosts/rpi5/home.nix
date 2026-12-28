@@ -8,11 +8,15 @@
 let
   # gh through OneCLI (hosts/rpi5/security/onecli.nix), which attaches
   # nSimonFR-ai's token; gh only needs some token to think it is logged in.
+  # Except for a real token given by the caller: Ferrum runs gh with the human's,
+  # saved in T3's Settings, for its pull request panel.
   ghBrokered = pkgs.writeShellApplication {
     name = "gh";
     text = ''
       proxy=/var/lib/onecli-agent/proxy.env
-      if [ -r "$proxy" ]; then
+      if [[ "''${GH_TOKEN-}" =~ ^(gh[a-z]_|github_pat_) ]]; then
+        unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy
+      elif [ -r "$proxy" ]; then
         set -a
         # shellcheck source=/dev/null
         . "$proxy"
