@@ -1,0 +1,292 @@
+#!/usr/bin/env python3
+"""pr-approval-relay — tell the T3 thread that owns a PR when its head gets approved.
+
+A thread hands a PR back for review and stops; nothing tells it the approval came,
+so the merge and the deploy go unwatched. Each run asks GitHub for the PRs whose
+current head the reviewer approved, finds the thread that linked each one, on this
+host or on a linked T3 host, through T3's MCP endpoint, and sends it one message.
+No agent runs here and no thread is kept: that message is all T3 shows.
+
+An approval is closed once its thread was told, or once every linked host answered
+that it has no such thread. A host that is asleep is asked when it is back; a host
+that answered is not asked again.
+
+Config via environment:
+  RELAY_REPOS          owner/name, space-separated  (default nSimonFR/nic-os)
+  RELAY_REVIEWER       whose approval counts         (default nSimonFR)
+  RELAY_DAYS           how old an approval may be    (default 3)
+  RELAY_STATE          (default ~/.local/state/pr-approval-relay/state.json)
+  RELAY_T3_MCP         T3's MCP endpoint             (default http://127.0.0.1:3773/mcp)
+  RELAY_T3_TOKEN_FILE  its bearer token              (default /var/lib/t3-mcp-token/token)
+  RELAY_GH             gh binary                     (default gh)
+  RELAY_DRY_RUN        "0" to send and record        (default dry run)
+"""
+
+import json
+import subprocess
+import sys
+import time
+import urllib.request
+from dataclasses import dataclass
+from pathlib import Path
+
+from ..httpjson import _urlopen
+from ..logs import logger
+from ..secrets import env_int, env_str, read_secret
+from ..state import ensure_dir, load_json, save_json
+
+log = logger("pr-approval-relay")
+
+# 100 PRs by last update: about RELAY_DAYS of this repo, so an approval whose host was
+# asleep is still listed when the host is back.
+QUERY = """
+query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) {
+  pullRequests(first: 100, states: [OPEN, MERGED], orderBy: {field: UPDATED_AT, direction: DESC}) {
+    nodes { number url headRefOid
+      latestReviews(first: 10) { nodes { author { login } state submittedAt commit { oid } } } } } } }
+"""
+
+MESSAGE = (
+    "Approved: {reviewer} approved {url} at {sha8} (relayed by pr-approval-relay; "
+    '`gh pr view` is the proof). Follow the `pr` skill, step 5 "Approved": see it '
+    "merged, deployed and checked live, then report once."
+)
+
+# This host, among the hosts asked: seen from here it has no environment id.
+LOCAL = "local"
+
+
+@dataclass(frozen=True)
+class Config:
+    repos: tuple
+    state: Path
+    reviewer: str = "nSimonFR"
+    days: int = 3
+    mcp: str = "http://127.0.0.1:3773/mcp"
+    token_file: str = "/var/lib/t3-mcp-token/token"
+    gh: str = "gh"
+    dry_run: bool = True
+
+    @classmethod
+    def from_env(cls, env=None):
+        home = Path(env_str("HOME", "", env) or Path.home())
+        return cls(
+            repos=tuple(env_str("RELAY_REPOS", "nSimonFR/nic-os", env).split()),
+            state=Path(
+                env_str("RELAY_STATE", "", env)
+                or home / ".local/state/pr-approval-relay/state.json"
+            ),
+            reviewer=env_str("RELAY_REVIEWER", "nSimonFR", env),
+            days=env_int("RELAY_DAYS", 3, env),
+            mcp=env_str("RELAY_T3_MCP", "http://127.0.0.1:3773/mcp", env),
+            token_file=env_str(
+                "RELAY_T3_TOKEN_FILE", "/var/lib/t3-mcp-token/token", env
+            ),
+            gh=env_str("RELAY_GH", "gh", env),
+            dry_run=env_str("RELAY_DRY_RUN", "1", env) != "0",
+        )
+
+
+@dataclass(frozen=True)
+class Approval:
+    number: int
+    sha: str
+    url: str
+
+
+def approvals(cfg, run=subprocess.run, now=time.time):
+    """The reviewer's approvals of a PR's current head: a later push voids one, and
+    auto-merge usually lands the PR before this runs, so merged PRs count."""
+    since = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now() - cfg.days * 86400))
+    out = []
+    for repo in cfg.repos:
+        owner, _, name = repo.partition("/")
+        res = run(
+            [cfg.gh, "api", "graphql", "-f", f"owner={owner}", "-f", f"name={name}"]
+            + ["-f", f"query={QUERY}"],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=True,
+        )
+        for pr in json.loads(res.stdout)["data"]["repository"]["pullRequests"]["nodes"]:
+            if any(
+                (r.get("author") or {}).get("login") == cfg.reviewer
+                and r["state"] == "APPROVED"
+                and (r.get("commit") or {}).get("oid") == pr["headRefOid"]
+                and r["submittedAt"] > since
+                for r in pr["latestReviews"]["nodes"]
+            ):
+                out.append(Approval(pr["number"], pr["headRefOid"], pr["url"]))
+    return out
+
+
+class T3:
+    """T3's MCP endpoint over HTTP: just enough to call a tool."""
+
+    def __init__(self, url, token, opener=None):
+        self.url, self.token, self.opener, self.session = url, token, opener, None
+
+    def rpc(self, method, params=None, reply=True):
+        body = {"jsonrpc": "2.0", "method": method, "params": params or {}}
+        if reply:
+            body["id"] = 1
+        headers = {
+            "Content-Type": "application/json",
+            "Accept": "application/json, text/event-stream",
+            "Authorization": f"Bearer {self.token}",
+        }
+        if self.session:
+            headers["Mcp-Session-Id"] = self.session
+        req = urllib.request.Request(
+            self.url, data=json.dumps(body).encode(), headers=headers, method="POST"
+        )
+        with _urlopen(self.opener)(req, timeout=60) as resp:
+            self.session = resp.headers.get("Mcp-Session-Id") or self.session
+            raw = resp.read().decode()
+        if not reply:
+            return None
+        # One JSON object, or a server-sent event stream carrying it.
+        frames = [raw] + [
+            line[5:] for line in raw.splitlines() if line.startswith("data:")
+        ]
+        for frame in frames:
+            try:
+                msg = json.loads(frame)
+            except ValueError:
+                continue
+            if "error" in msg:
+                raise RuntimeError(f"{method}: {msg['error']}")
+            if "result" in msg:
+                return msg["result"]
+        raise RuntimeError(f"{method}: no result in {raw[:200]!r}")
+
+    def call(self, tool, host=LOCAL, **args):
+        if not self.session:
+            self.rpc(
+                "initialize",
+                {
+                    "protocolVersion": "2025-06-18",
+                    "capabilities": {},
+                    "clientInfo": {"name": "pr-approval-relay", "version": "1"},
+                },
+            )
+            self.rpc("notifications/initialized", reply=False)
+        if host != LOCAL:
+            args["environmentId"] = host
+        res = self.rpc("tools/call", {"name": tool, "arguments": args})
+        text = "".join(c.get("text", "") for c in res.get("content") or [])
+        if res.get("isError"):
+            raise RuntimeError(f"{tool}: {text[:300]}")
+        return json.loads(text)
+
+
+def owner(t3, host, url):
+    """-> (the thread on `host` that linked the PR, whether T3 watches it for that
+    thread). Search finds the threads that mention the PR; only a link makes one its
+    owner. Several owners: T3's first hit."""
+    hits = t3.call("t3_thread_search", host, query=url, limit=20).get("matches") or []
+    for hit in hits:
+        cursor = {}
+        while True:
+            page = t3.call(
+                "list_thread_pull_requests", host, threadId=hit["threadId"], **cursor
+            )
+            for pr in page.get("pullRequests") or []:
+                if (pr.get("url") or "").lower() == url.lower():
+                    return hit["threadId"], bool(pr.get("watching"))
+            if not page.get("nextCursor"):
+                break
+            cursor = {"cursor": page["nextCursor"]}
+    return None, False
+
+
+def relay(cfg, t3, a, entry, every, up, log=log):
+    """Ask the hosts not asked yet; set entry["done"] once the approval is closed."""
+    for host in up:
+        if host in entry["asked"]:
+            continue
+        try:
+            thread, watched = owner(t3, host, a.url)
+        except Exception as e:  # noqa: BLE001
+            log(f"{a.url}: {host} did not answer: {e}")
+            continue
+        if not thread:
+            entry["asked"].append(host)
+            continue
+        if watched:
+            # T3 wakes a watching thread on the review and on the merge by itself.
+            entry["done"] = f"watched by {thread} on {host}"
+        elif cfg.dry_run:
+            log(f"DRY RUN — would tell {thread} on {host}: {a.url}")
+            return
+        else:
+            t3.call(
+                "t3_thread_send",
+                host,
+                threadId=thread,
+                mode="auto",
+                # A retry after a lost reply must not tell the thread twice.
+                clientRequestId=f"pr-approved-{a.number}-{a.sha}",
+                message=MESSAGE.format(
+                    reviewer=cfg.reviewer, url=a.url, sha8=a.sha[:8]
+                ),
+            )
+            entry["done"] = f"told {thread} on {host}"
+        break
+    else:
+        if set(every) <= set(entry["asked"]):
+            entry["done"] = "no owner"
+    if entry.get("done"):
+        log(f"{a.url}: {entry['done']}")
+
+
+def main(env=None, run=subprocess.run, t3=None, now=time.time, log=log):
+    cfg = Config.from_env(env)
+    try:
+        found = approvals(cfg, run=run, now=now)
+    except (subprocess.SubprocessError, OSError, ValueError, KeyError, TypeError) as e:
+        log(f"GitHub did not answer: {getattr(e, 'stderr', None) or e}")
+        return 1
+    state = load_json(str(cfg.state), None)
+    if state is None and not cfg.dry_run:
+        # No state yet (or lost): the approvals already given were followed without
+        # the relay. Telling their threads now would wake days of finished work.
+        state = {a.sha: {"pr": a.url, "at": now(), "done": "baseline"} for a in found}
+        log(f"first run: {len(state)} earlier approvals taken as handled")
+        ensure_dir(str(cfg.state.parent))
+        save_json(str(cfg.state), state, indent=1)
+        return 0
+    # An approval older than RELAY_DAYS is no longer listed: its entry can go.
+    keep = now() - (cfg.days + 1) * 86400
+    state = {sha: e for sha, e in (state or {}).items() if e.get("at", 0) > keep}
+    todo = [a for a in found if not state.get(a.sha, {}).get("done")]
+    if not todo:
+        return 0
+    try:
+        t3 = t3 or T3(cfg.mcp, read_secret(cfg.token_file))
+        links = t3.call("t3_environment_links").get("links") or []
+    except Exception as e:  # noqa: BLE001
+        log(f"T3 did not answer: {e}")
+        return 1
+    every = [LOCAL] + [link["environmentId"] for link in links]
+    up = [LOCAL] + [
+        link["environmentId"] for link in links if link.get("status") == "reachable"
+    ]
+    failed = 0
+    for a in todo:
+        entry = state.setdefault(a.sha, {"pr": a.url, "at": now(), "asked": []})
+        before = json.dumps(entry)
+        try:
+            relay(cfg, t3, a, entry, every, up, log=log)
+        except Exception as e:  # noqa: BLE001
+            log(f"{a.url}: not sent, retry next run: {e}")
+            failed += 1
+        if not cfg.dry_run and json.dumps(entry) != before:
+            ensure_dir(str(cfg.state.parent))
+            save_json(str(cfg.state), state, indent=1)
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

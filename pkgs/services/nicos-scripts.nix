@@ -103,6 +103,7 @@ python3Packages.buildPythonPackage {
     "nicos_scripts.homepage.stats"
     "nicos_scripts.claude.notify_aggregator"
     "nicos_scripts.claude.window_anchor"
+    "nicos_scripts.claude.approval_relay"
     "nicos_scripts.claude.settle_retro"
     "nicos_scripts.immich.adopt"
     "nicos_scripts.paperless.proton_poll"
