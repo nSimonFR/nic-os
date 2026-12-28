@@ -1,0 +1,60 @@
+# Rules of the claude-mask-secrets hook. Apart from .gitleaks.toml (the CI commit scan) because
+# these also match on context (password lines, headers), which is too noisy to fail a PR on.
+[extend]
+useDefault = true
+
+[[rules]]
+id = "firecrawl-api-key"
+regex = '''\bfc-[0-9a-f]{32}\b'''
+keywords = ["fc-"]
+
+[[rules]]
+id = "telegram-bot-token"
+regex = '''[0-9]{8,10}:AA[A-Za-z0-9_-]{33}'''
+keywords = [":aa"]
+
+[[rules]]
+id = "anthropic-token"
+regex = '''\bsk-ant-[A-Za-z0-9_-]{24,}'''
+keywords = ["sk-ant-"]
+
+[[rules]]
+id = "authorization-header"
+regex = '''(?i)\bauthorization["']?\s*[:=]\s*["']?(?:bearer|basic|token)\s+([A-Za-z0-9+/_.=~-]{16,})'''
+secretGroup = 1
+entropy = 3
+keywords = ["authorization"]
+[[rules.allowlists]]
+description = "Code or prose: a real token has a digit"
+regexTarget = "secret"
+regexes = ['''^[^0-9]+$''']
+
+[[rules]]
+id = "url-password"
+regex = '''(?i)\b[a-z][a-z0-9+.-]*://[^\s:/@"'<>]*:([^\s/@"'<>$*{}]{8,})@[a-z0-9.-]+'''
+secretGroup = 1
+entropy = 2.5
+keywords = ["://"]
+
+[[rules]]
+id = "password-line"
+regex = '''(?i)\b(?:password|passwd|passphrase|mot de passe)[*_`"' ]*[:=][*_`"' ]*([^\s`"'<>(){}$]{10,})'''
+secretGroup = 1
+entropy = 3.3
+keywords = ["password", "passwd", "passphrase", "mot de passe"]
+[[rules.allowlists]]
+description = "Code: password: process.env.DB_PASSWORD"
+regexTarget = "secret"
+regexes = ['''^[A-Za-z_]\w*(?:\??\.[A-Za-z_]\w*)+''', '''^/''']
+
+[[rules]]
+id = "cookie-header"
+regex = '''(?i)\b(?:set-)?cookie["']?\s*:\s*["']?([^\s=;]+=[^\s;"']{24,}(?:;\s*[^\s=;]+=[^\s;"']+)*)'''
+secretGroup = 1
+entropy = 3.5
+keywords = ["cookie"]
+
+[[allowlists]]
+description = "Public T3 Connect config, and OneCLI placeholders"
+regexTarget = "secret"
+regexes = ['''pk_live_Y2xlcmsudDMuY29kZXMk''', '''hzxSgY2cH10sDU2r''', '''^__[a-z0-9_]+__$''']

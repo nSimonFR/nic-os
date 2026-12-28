@@ -501,6 +501,23 @@
                 done
                 touch $out
               '';
+          # claude-mask-secrets.py (the hook that hides secrets from Claude), with the real gitleaks.
+          claude-mask-secrets =
+            pkgs.runCommand "claude-mask-secrets-tests"
+              {
+                nativeBuildInputs = [
+                  (pkgs.python3.withPackages (ps: [ ps.pytest ]))
+                  pkgs.gitleaks
+                ];
+              }
+              ''
+                mkdir -p src/tests
+                cp ${./home/scripts/claude-mask-secrets.py} src/claude-mask-secrets.py
+                cp ${./home/scripts/tests/test_claude_mask_secrets.py} src/tests/test_claude_mask_secrets.py
+                export GITLEAKS_MASK_CONFIG=${./home/dotfiles/gitleaks-mask.toml}
+                pytest -q -p no:cacheprovider src/tests
+                touch $out
+              '';
           # claude-memory-sync.sh (the Home Repo memory hook), against throwaway git repos.
           memory-sync =
             pkgs.runCommand "claude-memory-sync-tests"
