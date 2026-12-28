@@ -61,6 +61,7 @@ let
     "twofactor_backupcodes"
     "twofactor_totp"
     "notifications" # client-sync notifications
+    "notify_push" # tells clients about changes, so they stop polling
     "comments"
     "contactsinteraction" # "recently contacted" sidebar feed for Contacts
     "serverinfo" # /ocs/v2.php/apps/serverinfo (homepage widget hook)
@@ -247,14 +248,12 @@ in
       mail_domain = "protonmail.com";
     };
 
-    # Always on: the Mac client's connection check, every 62 s and not configurable, means
-    # an on-demand pool never sleeps. Keep 1-2 spare workers instead of all 8.
+    # Workers fork on demand and exit when idle: ~120 MiB saved, ~50 ms on the next request.
+    # Needs notify_push: a polling Mac client keeps all 8 alive.
     poolSettings = {
-      "pm" = "dynamic";
+      "pm" = "ondemand";
       "pm.max_children" = "8";
-      "pm.start_servers" = "1";
-      "pm.min_spare_servers" = "1";
-      "pm.max_spare_servers" = "2";
+      "pm.process_idle_timeout" = "60s";
       "pm.max_requests" = "500";
     };
 
@@ -263,6 +262,28 @@ in
       "opcache.interned_strings_buffer" = "12";
       "opcache.max_accelerated_files" = "10000";
       "opcache.revalidate_freq" = "60";
+    };
+  };
+
+  # With a push connection the desktop client stops its 30 s file poll, 60 s notification poll
+  # and 62 s connection check, which is what lets the PHP pool above sleep.
+  services.nextcloud.notify_push = {
+    enable = true;
+    nextcloudUrl = ncUrl; # clients reach the daemon at <ncUrl>/push
+  };
+  systemd.services.nextcloud-notify_push.environment = {
+    # Direct, not through Tailscale, which rewrites the X-Forwarded-For that setup checks.
+    NEXTCLOUD_URL = lib.mkForce "http://127.0.0.1:${toString port}";
+    # The daemon reads config.php only; our redis settings are in override.config.php.
+    REDIS_URL = "redis://${redisHost}:${toString redisPort}/${toString redisDb}";
+  };
+  # Setup tests the public URL, which needs Tailscale up: keep trying for a while at boot.
+  systemd.services.nextcloud-notify_push_setup = {
+    after = [ "tailscale-serve.service" ];
+    serviceConfig.RestartSec = lib.mkForce "30s";
+    unitConfig = {
+      StartLimitIntervalSec = lib.mkForce 900;
+      StartLimitBurst = lib.mkForce 20;
     };
   };
 
