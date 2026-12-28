@@ -7,13 +7,17 @@ port: in game, Steam gives the Deck the slot after the external controllers. Bin
 made once from port 1: edit that file to change them.
 Docked on a TV, Dolphin renders at 3x (1920 wide, the Steam tiles run at Native); 2x handheld.
 """
+
 import os
 import pathlib
 import re
 import time
 
 D = pathlib.Path.home() / ".var/app/net.retrodeck.retrodeck/config/dolphin-emu"
-GAMES = pathlib.Path.home() / ".var/app/net.retrodeck.retrodeck/data/dolphin-emu/GameSettings"
+GAMES = (
+    pathlib.Path.home()
+    / ".var/app/net.retrodeck.retrodeck/data/dolphin-emu/GameSettings"
+)
 # Wii games that take GameCube controllers: emulated Wiimotes off, so the pads are GC pads.
 GC_PAD_WII = ["RMCP01"]  # Mario Kart Wii
 # Template inputs (Xbox layout: DualSense, Xbox and Steam's pads) for pads with another layout,
@@ -22,12 +26,28 @@ GC_PAD_WII = ["RMCP01"]  # Mario Kart Wii
 # sticks a0 a1 / a3 a2, d-pad hat.
 LAYOUTS = {
     "0810:0001": {
-        "SOUTH": "Button 2", "EAST": "Button 1", "WEST": "Button 3", "NORTH": "Button 0",
-        "TL": "Button 6", "TR": "Button 7", "SELECT": "Button 8", "START": "Button 9",
-        "THUMBL": "Button 10", "THUMBR": "Button 11", "TL2": "Button 4", "TR2": "Button 5",
-        "Full Axis 2+": "Button 4", "Full Axis 5+": "Button 5", "Axis 2+": "Button 4", "Axis 5+": "Button 5",
-        "Axis 4-": "Axis 2-", "Axis 4+": "Axis 2+",
-        "Axis 6-": "Axis 4-", "Axis 6+": "Axis 4+", "Axis 7-": "Axis 5-", "Axis 7+": "Axis 5+",
+        "SOUTH": "Button 2",
+        "EAST": "Button 1",
+        "WEST": "Button 3",
+        "NORTH": "Button 0",
+        "TL": "Button 6",
+        "TR": "Button 7",
+        "SELECT": "Button 8",
+        "START": "Button 9",
+        "THUMBL": "Button 10",
+        "THUMBR": "Button 11",
+        "TL2": "Button 4",
+        "TR2": "Button 5",
+        "Full Axis 2+": "Button 4",
+        "Full Axis 5+": "Button 5",
+        "Axis 2+": "Button 4",
+        "Axis 5+": "Button 5",
+        "Axis 4-": "Axis 2-",
+        "Axis 4+": "Axis 2+",
+        "Axis 6-": "Axis 4-",
+        "Axis 6+": "Axis 4+",
+        "Axis 7-": "Axis 5-",
+        "Axis 7+": "Axis 5+",
     },
 }
 
@@ -59,7 +79,11 @@ def controllers():
         if not (name and ids and re.search(r"\bjs\d+", block)):
             continue
         name = name[1].strip()
-        if ids[1] == "28de" or name.startswith("Microsoft X-Box 360 pad") or re.search(r"Motion Sensors|Touchpad", name):
+        if (
+            ids[1] == "28de"
+            or name.startswith("Microsoft X-Box 360 pad")
+            or re.search(r"Motion Sensors|Touchpad", name)
+        ):
             continue  # the Deck, Steam's virtual pads, side nodes Dolphin merges
         index = seen[name] = seen.get(name, -1) + 1
         out.append((f"evdev/{index}/{name}", f"{ids[1]}:{ids[2]}"))
@@ -67,7 +91,11 @@ def controllers():
 
 
 def adapt(body, layout):
-    return re.sub(r"`([^`]*)`", lambda m: f"`{layout.get(m[1], m[1])}`", body) if layout else body
+    return (
+        re.sub(r"`([^`]*)`", lambda m: f"`{layout.get(m[1], m[1])}`", body)
+        if layout
+        else body
+    )
 
 
 def remap(name, section, slots, enable):
@@ -76,7 +104,9 @@ def remap(name, section, slots, enable):
     template = D / f"{name}.nic-template"
     if not template.exists():
         first = next(s for s in sections if s.startswith(f"[{section}1]"))
-        template.write_text(re.sub(r"^Device = .*\n", "", first.split("\n", 1)[1], flags=re.M))
+        template.write_text(
+            re.sub(r"^Device = .*\n", "", first.split("\n", 1)[1], flags=re.M)
+        )
     body = template.read_text().rstrip("\n")
     rest = [s for s in sections if s and not re.match(rf"\[{section}\d\]", s)]
     out = []
@@ -99,26 +129,65 @@ pads.append((f"evdev/0/Microsoft X-Box 360 pad {len(pads)}", None))  # the Deck
 slots = pads + [None] * (4 - len(pads))
 
 remap("GCPadNew.ini", "GCPad", slots, lambda b, on: b)
-remap("WiimoteNew.ini", "Wiimote", slots,
-      lambda b, on: re.sub(r"^Source = .*$", f"Source = {1 if on else 0}", b, flags=re.M))
+remap(
+    "WiimoteNew.ini",
+    "Wiimote",
+    slots,
+    lambda b, on: re.sub(r"^Source = .*$", f"Source = {1 if on else 0}", b, flags=re.M),
+)
 
 hk = D / "Hotkeys.ini"
-hotkeys = next((dev for dev, ids in pads if ids not in LAYOUTS), pads[0][0])  # bound in the Xbox layout
-write(hk, re.sub(r"^Device = .*$", f"Device = {hotkeys}", hk.read_text(), count=1, flags=re.M))
+hotkeys = next(
+    (dev for dev, ids in pads if ids not in LAYOUTS), pads[0][0]
+)  # bound in the Xbox layout
+write(
+    hk,
+    re.sub(
+        r"^Device = .*$", f"Device = {hotkeys}", hk.read_text(), count=1, flags=re.M
+    ),
+)
 
 ini = D / "Dolphin.ini"
 text = ini.read_text()
 for i, slot in enumerate(slots):
-    text = re.sub(rf"^SIDevice{i} = .*$", f"SIDevice{i} = {0 if slot is None else 6}", text, flags=re.M)
+    text = re.sub(
+        rf"^SIDevice{i} = .*$",
+        f"SIDevice{i} = {0 if slot is None else 6}",
+        text,
+        flags=re.M,
+    )
 write(ini, text)
 
-docked = any(c.name != "card0-eDP-1" and (c / "status").read_text().strip() == "connected"
-             for c in pathlib.Path("/sys/class/drm").glob("card*-*") if (c / "status").exists())
+docked = any(
+    c.name != "card0-eDP-1" and (c / "status").read_text().strip() == "connected"
+    for c in pathlib.Path("/sys/class/drm").glob("card*-*")
+    if (c / "status").exists()
+)
 gfx = D / "GFX.ini"
-write(gfx, re.sub(r"^InternalResolution = .*$", f"InternalResolution = {3 if docked else 2}", gfx.read_text(), flags=re.M))
+write(
+    gfx,
+    re.sub(
+        r"^InternalResolution = .*$",
+        f"InternalResolution = {3 if docked else 2}",
+        gfx.read_text(),
+        flags=re.M,
+    ),
+)
 
 for game in GC_PAD_WII:
     f = GAMES / f"{game}.ini"
-    text = re.sub(r"^\[Controls\]\n(?:(?!\[).*\n?)*", "", f.read_text() if f.exists() else "", flags=re.M)
-    write(f, text.rstrip("\n") + "\n[Controls]\n" + "".join(f"WiimoteSource{i} = 0\n" for i in range(4)))
-print("ports:", [s[0] if s else "off" for s in slots], "docked" if docked else "handheld")
+    text = re.sub(
+        r"^\[Controls\]\n(?:(?!\[).*\n?)*",
+        "",
+        f.read_text() if f.exists() else "",
+        flags=re.M,
+    )
+    write(
+        f,
+        text.rstrip("\n")
+        + "\n[Controls]\n"
+        + "".join(f"WiimoteSource{i} = 0\n" for i in range(4)),
+    )
+print(
+    "ports:", [s[0] if s else "off" for s in slots], "docked" if docked else "handheld"
+)
