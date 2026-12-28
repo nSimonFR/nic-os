@@ -27,7 +27,8 @@ in
 {
   system.activationScripts.postActivation.text = lib.mkAfter ''
     echo "activating Home Manager for ${username}..."
-    sudo -u ${username} -H env HOME_MANAGER_BACKUP_EXT=hm-backup ${hm}/activate \
+    # Dated: with a fixed name, an old backup blocks every later activation.
+    sudo -u ${username} -H env HOME_MANAGER_BACKUP_EXT="hm-backup-$(date +%Y%m%d-%H%M%S)" ${hm}/activate \
       || echo "warning: Home Manager activation failed; run home-manager switch by hand" >&2
     ${lib.getExe t3StaleCheck} ${username} ${hmConfig.pkgs.t3code-desktop.version} || true
   '';
