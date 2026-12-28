@@ -225,7 +225,7 @@ def test_a_host_that_fails_is_asked_again_and_said_once(env, logged):
     started(env)
     for _ in range(3):
         t3 = FakeT3({MAC: {"t1": [URL]}}, broken={MAC})
-        assert go(env, t3, pr(7), log=log) == 1
+        assert go(env, t3, pr(7), log=log) == 0  # a refusal is not a failed unit
         assert MAC in t3.asked() and "done" not in entry(env)
     assert [line for line in lines if "boom" in line] == [
         f"{URL}: retrying at each run: {MAC}: boom"
@@ -241,7 +241,7 @@ def test_a_refused_send_does_not_stop_the_other_approvals(env, logged):
     url8 = URL[:-1] + "8"
     owners = {MAC: {"t7": [URL]}, ar.LOCAL: {"t8": [url8]}}
     t3 = FakeT3(owners, refuse={"t7"})
-    assert go(env, t3, pr(7), pr(8, head="b" * 40), log=log) == 1
+    assert go(env, t3, pr(7), pr(8, head="b" * 40), log=log) == 0
     assert "done" not in entry(env)
     assert entry(env, url8, "b" * 40)["done"] == "told t8 on local"
     assert any("waiting on a question" in line for line in lines)
@@ -289,8 +289,26 @@ def test_github_down_fails_the_run_without_touching_t3(env, logged):
 
     lines, log = logged
     t3 = FakeT3()
-    assert ar.main(env, run=run, t3=t3, now=lambda: NOW, log=log) == 1
+    waits = []
+    args = {"t3": t3, "now": lambda: NOW, "log": log, "sleep": waits.append}
+    assert ar.main(env, run=run, **args) == 1
+    assert waits == [30, 120]
     assert t3.calls == [] and "HTTP 502" in lines[0]
+
+
+def test_a_github_hiccup_does_not_cost_the_run(env):
+    started(env)
+    answers = [subprocess.TimeoutExpired("gh", 60), None]
+
+    def run(cmd, **kw):
+        if error := answers.pop(0):
+            raise error
+        return gh(pr(7))(cmd, **kw)
+
+    t3 = FakeT3({ar.LOCAL: {"t1": [URL]}})
+    args = {"t3": t3, "now": lambda: NOW, "log": print, "sleep": lambda s: None}
+    assert ar.main(env, run=run, **args) == 0
+    assert len(t3.sent()) == 1
 
 
 def reply(body, sse=False):

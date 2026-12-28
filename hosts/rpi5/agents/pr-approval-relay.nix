@@ -61,6 +61,7 @@ in
       LoadCredential = "secret:${config.age.secrets.github-review-webhook-secret.path}";
       RuntimeDirectory = runDir;
       MemoryMax = "64M";
+      RestartSec = 10;
       NoNewPrivileges = true;
       ProtectSystem = "strict";
       ProtectHome = true;
@@ -90,12 +91,14 @@ in
       User = username;
       Group = "users";
       # Removed before the run: an approval that lands during it starts another one.
-      ExecStartPre = "+${pkgs.coreutils}/bin/rm -f ${trigger}";
+      # Then GitHub's API gets a moment to list the review it just announced.
+      ExecStartPre = [
+        "+${pkgs.coreutils}/bin/rm -f ${trigger}"
+        "${pkgs.coreutils}/bin/sleep 10"
+      ];
       ExecStart = "${pkgs.nicos-scripts}/bin/pr-approval-relay";
-      TimeoutStartSec = "5min";
-      # Fails while GitHub, T3 or a thread refuses: retry only then.
-      Restart = "on-failure";
-      RestartSec = "2min";
+      # No Restart=: a unit waiting for its restart makes every deploy's activation fail.
+      TimeoutStartSec = "10min";
       Environment = [
         "HOME=/home/${username}"
         # gh from the user profile: the OneCLI-brokered one (hosts/rpi5/home.nix).
