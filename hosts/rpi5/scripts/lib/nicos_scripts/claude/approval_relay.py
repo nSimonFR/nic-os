@@ -9,7 +9,8 @@ No agent runs here and no thread is kept: that message is all T3 shows.
 
 An approval is closed once its thread was told, or once every linked host answered
 that it has no such thread. A host that is asleep is asked when it is back; a host
-that answered is not asked again.
+that answered is not asked again. One still open after RELAY_DAYS is given up.
+The first run closes every approval already given, and tells nobody.
 
 Config via environment:
   RELAY_REPOS          owner/name, space-separated  (default nSimonFR/nic-os)
@@ -37,13 +38,15 @@ from ..state import ensure_dir, load_json, save_json
 
 log = logger("pr-approval-relay")
 
-# 100 PRs by last update: about RELAY_DAYS of this repo, so an approval whose host was
-# asleep is still listed when the host is back.
+# 100 PRs by last update: more than RELAY_DAYS of this repo (56 in 3 days), so an
+# approval whose host was asleep is still listed when the host is back.
+# Opinionated reviews: a comment after the approval does not replace it, as in the gate.
 QUERY = """
 query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) {
   pullRequests(first: 100, states: [OPEN, MERGED], orderBy: {field: UPDATED_AT, direction: DESC}) {
     nodes { number url headRefOid
-      latestReviews(first: 10) { nodes { author { login } state submittedAt commit { oid } } } } } } }
+      latestOpinionatedReviews(first: 10) {
+        nodes { author { login } state submittedAt commit { oid } } } } } } }
 """
 
 MESSAGE = (
@@ -115,7 +118,7 @@ def approvals(cfg, run=subprocess.run, now=time.time):
                 and r["state"] == "APPROVED"
                 and (r.get("commit") or {}).get("oid") == pr["headRefOid"]
                 and r["submittedAt"] > since
-                for r in pr["latestReviews"]["nodes"]
+                for r in pr["latestOpinionatedReviews"]["nodes"]
             ):
                 out.append(Approval(pr["number"], pr["headRefOid"], pr["url"]))
     return out
@@ -182,9 +185,9 @@ class T3:
 
 
 def owner(t3, host, url):
-    """-> (the thread on `host` that linked the PR, whether T3 watches it for that
-    thread). Search finds the threads that mention the PR; only a link makes one its
-    owner. Several owners: T3's first hit."""
+    """The thread on `host` that linked the PR, or None. Several linked it: T3's first
+    hit. T3 searches neither archived threads nor delegated children, so a PR only
+    they linked ends with no owner."""
     hits = t3.call("t3_thread_search", host, query=url, limit=20).get("matches") or []
     for hit in hits:
         cursor = {}
@@ -192,53 +195,56 @@ def owner(t3, host, url):
             page = t3.call(
                 "list_thread_pull_requests", host, threadId=hit["threadId"], **cursor
             )
-            for pr in page.get("pullRequests") or []:
-                if (pr.get("url") or "").lower() == url.lower():
-                    return hit["threadId"], bool(pr.get("watching"))
+            if any(
+                (pr.get("url") or "").lower() == url.lower()
+                for pr in page.get("pullRequests") or []
+            ):
+                return hit["threadId"]
             if not page.get("nextCursor"):
                 break
             cursor = {"cursor": page["nextCursor"]}
-    return None, False
+    return None
 
 
 def relay(cfg, t3, a, entry, every, up, log=log):
-    """Ask the hosts not asked yet; set entry["done"] once the approval is closed."""
+    """Ask the hosts not asked yet and tell the owner; entry["done"] closes the
+    approval. -> what went wrong, "" when nothing did."""
+    trouble = []
     for host in up:
         if host in entry["asked"]:
             continue
         try:
-            thread, watched = owner(t3, host, a.url)
+            thread = owner(t3, host, a.url)
+            if thread and not cfg.dry_run:
+                t3.call(
+                    "t3_thread_send",
+                    host,
+                    threadId=thread,
+                    mode="auto",
+                    # T3 delivers a request id once: a retry after a lost reply is safe.
+                    clientRequestId=f"pr-approved-{a.number}-{a.sha}",
+                    message=MESSAGE.format(
+                        reviewer=cfg.reviewer, url=a.url, sha8=a.sha[:8]
+                    ),
+                )
         except Exception as e:  # noqa: BLE001
-            log(f"{a.url}: {host} did not answer: {e}")
+            trouble.append(f"{host}: {e}")
             continue
         if not thread:
             entry["asked"].append(host)
-            continue
-        if watched:
-            # T3 wakes a watching thread on the review and on the merge by itself.
-            entry["done"] = f"watched by {thread} on {host}"
         elif cfg.dry_run:
             log(f"DRY RUN — would tell {thread} on {host}: {a.url}")
-            return
+            return ""
         else:
-            t3.call(
-                "t3_thread_send",
-                host,
-                threadId=thread,
-                mode="auto",
-                # A retry after a lost reply must not tell the thread twice.
-                clientRequestId=f"pr-approved-{a.number}-{a.sha}",
-                message=MESSAGE.format(
-                    reviewer=cfg.reviewer, url=a.url, sha8=a.sha[:8]
-                ),
-            )
             entry["done"] = f"told {thread} on {host}"
-        break
+            break
     else:
         if set(every) <= set(entry["asked"]):
             entry["done"] = "no owner"
     if entry.get("done"):
         log(f"{a.url}: {entry['done']}")
+        return ""
+    return "; ".join(trouble)
 
 
 def main(env=None, run=subprocess.run, t3=None, now=time.time, log=log):
@@ -248,19 +254,33 @@ def main(env=None, run=subprocess.run, t3=None, now=time.time, log=log):
     except (subprocess.SubprocessError, OSError, ValueError, KeyError, TypeError) as e:
         log(f"GitHub did not answer: {getattr(e, 'stderr', None) or e}")
         return 1
+
+    def save():
+        if not cfg.dry_run:
+            ensure_dir(str(cfg.state.parent))
+            save_json(str(cfg.state), state, indent=1)
+
+    # Two PRs can share a head: the PR is part of the key.
+    todo = {f"{a.url}@{a.sha}": a for a in found}
     state = load_json(str(cfg.state), None)
     if state is None and not cfg.dry_run:
         # No state yet (or lost): the approvals already given were followed without
         # the relay. Telling their threads now would wake days of finished work.
-        state = {a.sha: {"pr": a.url, "at": now(), "done": "baseline"} for a in found}
+        state = {
+            k: {"pr": a.url, "at": now(), "done": "baseline"} for k, a in todo.items()
+        }
         log(f"first run: {len(state)} earlier approvals taken as handled")
-        ensure_dir(str(cfg.state.parent))
-        save_json(str(cfg.state), state, indent=1)
+        save()
         return 0
+    state = state or {}
     # An approval older than RELAY_DAYS is no longer listed: its entry can go.
     keep = now() - (cfg.days + 1) * 86400
-    state = {sha: e for sha, e in (state or {}).items() if e.get("at", 0) > keep}
-    todo = [a for a in found if not state.get(a.sha, {}).get("done")]
+    for key in [k for k, e in state.items() if e.get("at", 0) <= keep]:
+        gone = state.pop(key)
+        if not gone.get("done"):
+            log(f"{gone['pr']}: given up, only {gone['asked']} answered")
+        save()
+    todo = {k: a for k, a in todo.items() if not state.get(k, {}).get("done")}
     if not todo:
         return 0
     try:
@@ -274,17 +294,20 @@ def main(env=None, run=subprocess.run, t3=None, now=time.time, log=log):
         link["environmentId"] for link in links if link.get("status") == "reachable"
     ]
     failed = 0
-    for a in todo:
-        entry = state.setdefault(a.sha, {"pr": a.url, "at": now(), "asked": []})
+    for key, a in todo.items():
+        entry = state.setdefault(key, {"pr": a.url, "at": now(), "asked": []})
         before = json.dumps(entry)
-        try:
-            relay(cfg, t3, a, entry, every, up, log=log)
-        except Exception as e:  # noqa: BLE001
-            log(f"{a.url}: not sent, retry next run: {e}")
+        trouble = relay(cfg, t3, a, entry, every, up, log=log)
+        # Said once, not at every run it lasts: a thread waiting on a question
+        # refuses messages for as long as nobody answers it.
+        if trouble and trouble != entry.get("trouble"):
+            log(f"{a.url}: retrying at each run: {trouble}")
+        entry.pop("trouble", None)
+        if trouble:
+            entry["trouble"] = trouble
             failed += 1
-        if not cfg.dry_run and json.dumps(entry) != before:
-            ensure_dir(str(cfg.state.parent))
-            save_json(str(cfg.state), state, indent=1)
+        if json.dumps(entry) != before:
+            save()
     return 1 if failed else 0
 
 
