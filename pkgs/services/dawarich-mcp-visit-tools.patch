@@ -1,20 +1,18 @@
 diff --git a/app/controllers/api/v1/mcp_controller.rb b/app/controllers/api/v1/mcp_controller.rb
-index 8b12ca7..ef87894 100644
+index 1b47f95..5edb0ff 100644
 --- a/app/controllers/api/v1/mcp_controller.rb
 +++ b/app/controllers/api/v1/mcp_controller.rb
-@@ -3,7 +3,10 @@
- module Api
-   module V1
+@@ -5,7 +5,8 @@ module Api
      class McpController < ApiController
--      TOOLS = [McpTools::GetTimeline, McpTools::GetLatestLocation, McpTools::SearchVisits].freeze
-+      TOOLS = [
-+        McpTools::GetTimeline, McpTools::GetLatestLocation, McpTools::SearchVisits,
+       TOOLS = [
+         McpTools::GetTimeline, McpTools::GetLatestLocation, McpTools::SearchVisits,
+-        McpTools::GetTravelStats, McpTools::GetPlacesVisited
++        McpTools::GetTravelStats, McpTools::GetPlacesVisited,
 +        McpTools::ListVisits, McpTools::UpdateVisit, McpTools::MergeVisits, McpTools::BulkUpdateVisits
-+      ].freeze
+       ].freeze
  
        before_action :require_pro_api!
- 
-@@ -26,7 +29,7 @@ module Api
+@@ -34,7 +35,7 @@ module Api
            name: 'dawarich',
            title: 'Dawarich',
            version: APP_VERSION,

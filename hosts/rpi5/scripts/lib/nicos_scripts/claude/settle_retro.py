@@ -7,14 +7,17 @@ the original thread is untouched — in plan mode with read-only tools. Findings
 land in RETRO_DIR as markdown and are never pushed: nic-os is public, and a retro
 quotes the session it reviews.
 
-A thread is reviewed again only when it is re-settled with more turns. The first
-run records what is already settled without reviewing it.
+A thread is reviewed again only when it is re-settled with more turns. A review
+that failed at no cost stays due for a day; a paid failure is final. The first
+run records what is already settled without reviewing it. What a thread left open
+is also appended to RETRO_DIR/LEFTOVERS.md, one list per host.
 
 Config via environment:
   RETRO_T3_DB        T3 state DB              (default ~/.t3/userdata/statev2.sqlite)
   RETRO_DIR          output dir               (default ~/retros)
   RETRO_STATE        reviewed-thread ledger   (default $RETRO_DIR/.state.json)
-  RETRO_CLAUDE       claude binary            (default claude)
+  RETRO_CLAUDE       claude binary            (default claude; a thread of instance
+                     claudeAgent_<account> runs `<binary>-<account>` when it exists)
   RETRO_MODEL        model                    (default sonnet)
   RETRO_MIN_TURNS    skip shorter threads     (default 3)
   RETRO_MAX_PER_RUN  reviews per run          (default 2)
@@ -25,9 +28,11 @@ Config via environment:
 import json
 import os
 import re
+import shutil
 import sqlite3
 import subprocess
 import sys
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -37,20 +42,27 @@ from ..state import ensure_dir, load_json, save_json
 
 log = logger("t3-settle-retro")
 
+LEFTOVERS = "## Leftovers"
+# How long a review that failed at no cost (offline, usage limit, no claude) stays due.
+RETRY_S = 24 * 3600
+
 PROMPT = (
     "/mattpocock-skills:retro this session, up to the message before this one. "
     "Your reply is saved verbatim to a markdown file: start straight at the first "
-    "candidate, no preamble. This run is read-only — suggest, never apply."
+    "candidate, no preamble. This run is read-only — suggest, never apply. "
+    f"End with a `{LEFTOVERS}` section: one bullet per thing this thread left open "
+    "when it was settled (a PR not merged or not deployed, with its URL; a promised "
+    "follow-up; a step only the user can do), or the single word none."
 )
 
 QUERY = """
 SELECT t.thread_id, t.title, t.payload_json, pr.title,
-       pt.payload_json, ps.payload_json,
+       pt.payload_json, ps.payload_json, pt.provider_instance_id,
        (SELECT count(*) FROM orchestration_v2_projection_runs r WHERE r.thread_id = t.thread_id)
 FROM orchestration_v2_projection_threads t
 JOIN orchestration_v2_projection_provider_threads pt ON pt.provider_thread_id = (
   SELECT provider_thread_id FROM orchestration_v2_projection_provider_threads
-  WHERE thread_id = t.thread_id AND provider = 'claudeAgent'
+  WHERE thread_id = t.thread_id AND driver = 'claudeAgent'
   ORDER BY updated_at DESC LIMIT 1)
 LEFT JOIN orchestration_v2_projection_provider_sessions ps ON ps.provider_session_id = pt.provider_session_id
 LEFT JOIN projection_projects pr ON pr.project_id = t.project_id
@@ -100,6 +112,7 @@ class Thread:
     project: str
     session_id: str
     turns: int
+    instance: str = ""
 
 
 def settled_threads(db, connect=sqlite3.connect):
@@ -110,7 +123,7 @@ def settled_threads(db, connect=sqlite3.connect):
     finally:
         con.close()
     out = []
-    for tid, title, thread_json, project, pt_json, ps_json, runs in rows:
+    for tid, title, thread_json, project, pt_json, ps_json, instance, runs in rows:
         try:
             thread, pt, ps = (
                 json.loads(j or "{}") for j in (thread_json, pt_json, ps_json)
@@ -131,6 +144,7 @@ def settled_threads(db, connect=sqlite3.connect):
                 project=project or "",
                 session_id=session,
                 turns=int(runs or 0),
+                instance=instance or "",
             )
         )
     return out
@@ -158,9 +172,15 @@ def out_path(cfg, t):
     )
 
 
-def argv(cfg, t):
+def binary(cfg, t, which=shutil.which):
+    """The thread's own account: each Claude instance has its config dir and login."""
+    account = t.instance.partition("_")[2]
+    return (account and which(f"{cfg.claude}-{account}")) or cfg.claude
+
+
+def argv(cfg, t, which=shutil.which):
     return [
-        cfg.claude,
+        binary(cfg, t, which),
         "-p",
         "--resume",
         t.session_id,
@@ -191,11 +211,19 @@ def render(t, cfg, result):
     return "\n".join(head) + "\n" + (result.get("result") or "").strip() + "\n"
 
 
+def leftovers(t, md):
+    """-> the entry for LEFTOVERS.md, or "" when the thread left nothing open."""
+    body = md.rpartition(LEFTOVERS)[2].strip() if LEFTOVERS in md else ""
+    if not body or body.lower().strip(" .*_`-") == "none":
+        return ""
+    return f"## {t.settled_at[:10]} · {t.project} · {t.title} (`{t.thread_id}`)\n\n{body}\n\n"
+
+
 def review(cfg, t, run=None, isdir=os.path.isdir, log=log):
-    """-> the markdown, or None on failure."""
+    """-> (the markdown or None on failure, whether that failure cost nothing)."""
     if not isdir(t.cwd):
         log(f"{t.thread_id}: cwd {t.cwd!r} is gone, cannot resume")
-        return None
+        return None, False
     try:
         res = (run or subprocess.run)(
             argv(cfg, t),
@@ -207,7 +235,7 @@ def review(cfg, t, run=None, isdir=os.path.isdir, log=log):
         )
     except Exception as e:  # noqa: BLE001
         log(f"{t.thread_id}: claude failed: {e}")
-        return None
+        return None, not isinstance(e, subprocess.TimeoutExpired)
     try:
         result = json.loads(res.stdout)
     except ValueError:
@@ -216,11 +244,18 @@ def review(cfg, t, run=None, isdir=os.path.isdir, log=log):
         log(
             f"{t.thread_id}: claude exited {res.returncode}: {(res.stdout + res.stderr).strip()[:300]}"
         )
-        return None
-    return render(t, cfg, result)
+        return None, not result.get("total_cost_usd")
+    return render(t, cfg, result), False
 
 
-def main(env=None, connect=sqlite3.connect, run=None, isdir=os.path.isdir, log=log):
+def main(
+    env=None,
+    connect=sqlite3.connect,
+    run=None,
+    isdir=os.path.isdir,
+    log=log,
+    now=time.time,
+):
     cfg = Config.from_env(env)
     threads = settled_threads(cfg.db, connect=connect)
 
@@ -248,14 +283,21 @@ def main(env=None, connect=sqlite3.connect, run=None, isdir=os.path.isdir, log=l
                 f"DRY RUN — would review {t.title!r} into {path}: {' '.join(argv(cfg, t))}"
             )
             continue
-        md = review(cfg, t, run=run, isdir=isdir, log=log)
-        # Recorded either way: a failed review must not be retried, and paid for, every tick.
-        ledger[t.thread_id] = {"turns": t.turns, "ok": md is not None}
-        if md is None:
-            failed += 1
+        md, free = review(cfg, t, run=run, isdir=isdir, log=log)
+        entry = ledger.get(t.thread_id, {})
+        since = entry.get("failing_since", now())
+        if md is None and free and now() - since < RETRY_S:
+            # Still due next run: an outage must not cost every thread settled during it.
+            ledger[t.thread_id] = {**entry, "failing_since": since}
         else:
+            # Recorded: a paid failure must not be retried, and paid for, every tick.
+            ledger[t.thread_id] = {"turns": t.turns, "ok": md is not None}
+            failed += md is None
+        if md is not None:
             ensure_dir(str(cfg.out_dir))
             path.write_text(md)
+            with open(cfg.out_dir / "LEFTOVERS.md", "a") as f:
+                f.write(leftovers(t, md))
             log(f"{t.title!r} -> {path}")
         save_json(str(cfg.state_file), ledger, indent=2, sort_keys=True)
     return 1 if failed else 0

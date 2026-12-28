@@ -53,6 +53,18 @@ inputs: final: _prev: {
   # ryot connectors), and
   # `nix build .#nicos-scripts` — which is also the flake check.
   nicos-scripts = final.callPackage ./services/nicos-scripts.nix { };
+  # The settle retro alone, for hosts that run nothing else of nicos-scripts.
+  # Consumers: shared/t3-settle-retro.nix (rpi5, beast) and
+  # hosts/nbookpro/t3-settle-retro.nix.
+  t3-settle-retro = final.nicos-scripts.slim {
+    name = "t3-settle-retro";
+    module = "claude.settle_retro";
+    files = [
+      "claude/__init__.py"
+      "claude/settle_retro.py"
+      "state.py"
+    ];
+  };
 
   # findmy: locate my Find My tags. Consumers: hosts/nbookpro/home.nix (CLI + map)
   # and hosts/rpi5/life/findmy.nix (the map for the iPhone).
