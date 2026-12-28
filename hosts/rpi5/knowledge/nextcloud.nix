@@ -247,13 +247,14 @@ in
       mail_domain = "protonmail.com";
     };
 
-    # Workers fork on demand and exit when idle: ~120 MiB saved, ~50 ms on the next request.
-    # Keep the timeout well under the Mac client's 30 s poll: at 60s its ~10 req/min
-    # kept all 8 workers alive.
+    # Always on: the Mac client's connection check, every 62 s and not configurable, means
+    # an on-demand pool never sleeps. Keep 1-2 spare workers instead of all 8.
     poolSettings = {
-      "pm" = "ondemand";
+      "pm" = "dynamic";
       "pm.max_children" = "8";
-      "pm.process_idle_timeout" = "10s";
+      "pm.start_servers" = "1";
+      "pm.min_spare_servers" = "1";
+      "pm.max_spare_servers" = "2";
       "pm.max_requests" = "500";
     };
 
