@@ -8,6 +8,8 @@
   nodejs_24,
   pnpm_10,
   python313,
+  # Sync by itself each time it starts (tender-sync-on-start.ts).
+  syncOnStart ? false,
 }:
 let
   pin = import ../pins.nix "romm-tender-src";
@@ -28,6 +30,13 @@ stdenv.mkDerivation (finalAttrs: {
     substituteInPlace frontend/src/utils/steamShortcuts.ts --replace-fail \
       'const appIds = Array.from(deckApps.keys());' \
       'const appIds = Array.from(deckApps.keys()).filter((id) => { const app = (typeof appStore === "undefined" ? null : appStore.GetAppOverviewByAppID(id)) as any; return !app?.per_client_data?.length || app.local_per_client_data; });'
+  ''
+  + lib.optionalString syncOnStart ''
+    cp ${./tender-sync-on-start.ts} frontend/src/utils/syncOnStart.ts
+    substituteInPlace frontend/src/index.tsx \
+      --replace-fail 'import { detach } from "./utils/detach";' \
+        'import { detach } from "./utils/detach"; import { syncOnStart } from "./utils/syncOnStart";' \
+      --replace-fail 'detach(releaseRead);' 'detach(releaseRead); detach(syncOnStart());'
   '';
 
   pnpmRoot = "frontend";

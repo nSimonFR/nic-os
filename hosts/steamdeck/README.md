@@ -141,7 +141,10 @@ GameCube or Wii). It runs as the user service `nic-tender`, without Decky (`tend
 `pkgs/desktop/romm-tender.nix`, built from a commit until a release after 0.33.1 exists). Its panel is in the
 Quick Access menu.
 
-To add a game, put it in the RomM collection "Deck", sync in Tender's panel, then press Download on its page.
+To add a game, put it in RomM. Both Steam accounts always get the same games: a platform switched on in one
+account is on for the other, and Tender adds new games by itself each time it starts (`nic.tender.mirrorAccounts`;
+off on beast). Then press Download on the game's page; a file already here is linked without asking. A sync that
+would remove a tile waits for the Sync button. Switching a platform off must be done in both accounts.
 
 Tender knows one player per machine. Here each Steam account has its own profile (settings, RomM sign-in,
 database, artwork) in `romm-tender/<AccountName>/` under `~/.config`, `~/.local/share`, `~/.cache` and
@@ -151,7 +154,7 @@ upload the wrong player's saves. `romm-tender-steam-account.patch` tells it whic
 upstream takes the last modified one, which is often the other player's.
 
 First use, once per Steam account: in RomM (signed in as that player), Settings > API Tokens, create a token and
-press Pair; in Tender's Settings > Connections, Sign in > Pairing code. Then switch the "Deck" collection on.
+press Pair; in Tender's Settings > Connections, Sign in > Pairing code.
 Each player needs their own RomM account before switching save sync on: with a shared one, one player's save
 would replace the other's.
 
@@ -162,7 +165,7 @@ Cheats live in RomM too, in the game's folder there: `cheats/<RetroArch core>/<r
 `cheats/dolphin/<game ID>.ini` (game page > Files). `romm-cheats.py` copies them here and turns them on each time
 Tender starts, so restart Steam after changing one. RomM keeps no older versions; rpi5 backs them up each night.
 
-ROM files are shared: a game downloaded on one account shows Use Existing Files on the other, and
+ROM files are shared: a game downloaded on one account is linked on the other, and
 uninstalling it removes it for both.
 
 ## Per-account saves
