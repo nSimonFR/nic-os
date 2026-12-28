@@ -10,7 +10,8 @@
   ...
 }:
 let
-  tailmux = pkgs.callPackage ../../pkgs/cli/tailmux-taildrop.nix { };
+  # Homebrew build: Taildrop since tailmux 2.2.0.
+  tailmux = "/opt/homebrew/opt/tailmux/bin/tailmux";
   # `tailmux cli` only needs the daemon's HTTP address (configuration.nix).
   cliConfig = pkgs.writeText "tailmux-cli.json" (
     builtins.toJSON {
@@ -27,7 +28,7 @@ let
       out=${home}/Downloads
       mkdir -p "$inbox"
       while :; do
-        if ! ${lib.getExe tailmux} cli -config ${cliConfig} -profile personal \
+        if ! ${tailmux} cli -config ${cliConfig} -profile personal \
           file get --wait --conflict=rename "$inbox"; then
           sleep 30 # tailmux down or restarting
           continue
