@@ -668,11 +668,11 @@
       },
       "locked": {
         "dir": "connectors/for-sure",
-        "lastModified": 1796459395,
-        "narHash": "sha256-mqj07yDJhgV6sjEICAP2uxCdyokwm8It3dNwxSqyXGI=",
+        "lastModified": 1798473206,
+        "narHash": "sha256-GjOKNajoIbJmgIMjbjw6rTWOK0pZTkoYSNIEUdsSyP0=",
         "owner": "nSimonFR",
         "repo": "for-sure",
-        "rev": "674246adce54b5fef9695d516d76137d33238c1d",
+        "rev": "9ab37d17fe3ed74aa311b12fd654997be3754d4d",
         "type": "github"
       },
       "original": {
