@@ -1,11 +1,11 @@
 # Tell the T3 thread that owns a PR when its head gets approved, so the thread follows
 # the merge and the deploy (shared/skills/pr, step 5) instead of staying stopped at its
-# hand-back. A timer, not a GitHub webhook: T3's webhook tasks need a thread to run in,
-# and the PR's owner can be on any linked T3 host.
+# hand-back. It polls GitHub: a T3 webhook task needs a thread of its own to run in.
 #
 # On-demand: sudo systemctl start pr-approval-relay
 # Logic: hosts/rpi5/scripts/lib/nicos_scripts/claude/approval_relay.py
-# Tell a thread again: drop the head's entry from ~/.local/state/pr-approval-relay/state.json.
+# State: ~/.local/state/pr-approval-relay/state.json. T3 delivers an approval's message
+# once, so dropping an entry does not tell a thread again.
 { pkgs, username, ... }:
 {
   systemd.services.pr-approval-relay = {
