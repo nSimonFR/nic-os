@@ -34,7 +34,7 @@ let
 in
 {
   # Headless Steam Big Picture session for the Steam Link app, at the Deck's 1280x800. Started
-  # at boot; while it runs beast never auto-powers off (non-greeter login).
+  # at boot; only a running game keeps beast from hibernating (idle-hibernate.sh).
   #   ssh beast sudo systemctl start|stop steam-remote   (a stop lasts until the next boot)
   #   XDG_RUNTIME_DIR=/run/user/1000 gamescopectl screenshot /tmp/x.png
   # Never beside Hyprland: its Steam takes every pad through Steam Input, and gamescope

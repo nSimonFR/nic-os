@@ -15,10 +15,28 @@ busy=()
 [ -e /run/beast-keep-awake ] && busy+=("keep-awake flag (beast-wake --no-poweroff)")
 
 # Real logins only (class "user": desktop or ssh, an agent working over ssh is
-# using the box), never greetd's greeter or a user manager.
+# using the box), never greetd's greeter, a user manager, the headless streaming
+# units (PAMName=login) or the Mac's permanent `meet-headset-state` ssh.
+headless=$(systemctl show -P MainPID stream-session steam-remote 2>/dev/null | tr '\n' ' ' || true)
+meet_only() { # session id: nothing in it but sshd, meet-headset-state and its children
+  ps -eo pid=,ppid=,lsession=,args= | awk -v s="$1" '
+    $3 != s { next }
+    / [^ ]*meet-headset-state$/ { meet[$1] = 1; found = 1; next }
+    $4 ~ /^sshd/ { next }
+    { parent[$1] = $2 }
+    END { for (p in parent) if (!(parent[p] in meet)) exit 1; exit !found }'
+}
 sessions=$(loginctl list-sessions --no-legend 2>/dev/null |
-  awk '$6 == "user" && $3 != "greeter" { print $3 }' | sort -u | tr '\n' ' ' || true)
+  awk '$6 == "user" && $3 != "greeter" { print $1, $3, $5 }' |
+  while read -r id user leader; do
+    [[ " $headless " == *" $leader "* ]] || meet_only "$id" || echo "$user"
+  done | sort -u | tr '\n' ' ' || true)
 [ -n "${sessions// /}" ] && busy+=("session(s): ${sessions% }")
+
+# A connected Moonlight client or a running game (stream-status.nix).
+if stream=$(cat /run/stream-status/status 2>/dev/null) && [ -n "$stream" ]; then
+  busy+=("${stream//$'\n'/; }")
+fi
 
 for unit in nixos-upgrade nixos-rebuild-switch-to-configuration; do
   systemctl -q is-active "$unit" && busy+=("$unit running")
