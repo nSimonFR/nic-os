@@ -16,7 +16,8 @@ to the file.
 Author commits, pushes and PRs as **nSimonFR-ai**, never nSimonFR. A PR merges once
 the required CI checks and its `review-gate` status (`.github/workflows/review-gate.yml`)
 are green: Nico approved its head (a push voids it). Only Renovate's App bypasses it; nSimonFR-ai
-can't merge without it.
+can't merge without it. The T3 thread that linked the PR gets his approval as an `Approved:`
+message (`hosts/rpi5/agents/pr-approval-relay.nix`).
 
 On rpi5, git and gh reach GitHub through OneCLI, which attaches nSimonFR-ai's
 token (`hosts/rpi5/security/onecli.nix`): plain `git push` / `gh pr create` already act as

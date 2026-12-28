@@ -4,6 +4,7 @@
     ./entire.nix
     ./cyrus.nix
     ./t3code.nix
+    ./pr-approval-relay.nix
     ./tiny-llm-gate.nix
     ./aperture-sync.nix
     ./hermes-tile.nix

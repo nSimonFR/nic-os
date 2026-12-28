@@ -55,6 +55,8 @@ homepage-stats = "nicos_scripts.homepage.stats:main"
 claude-notify-aggregator = "nicos_scripts.claude.notify_aggregator:main"
 claude-context-baseline = "nicos_scripts.claude.context_baseline:main"
 claude-window-anchor = "nicos_scripts.claude.window_anchor:main"
+# Timer: a thread stops at its PR hand-back; this tells it when the approval came.
+pr-approval-relay = "nicos_scripts.claude.approval_relay:main"
 # T3 Code has no on-settle hook: this polls its DB and runs /retro on each settle.
 t3-settle-retro = "nicos_scripts.claude.settle_retro:main"
 # Hand-run, not on a timer: it makes a second copy on disk.
