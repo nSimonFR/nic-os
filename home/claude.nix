@@ -8,11 +8,9 @@
   ...
 }:
 let
-  # Which skills reach which surface (shared/skill-tree.nix defines skill /
-  # lineage / surface). shared/skills is auto-discovered, so adding one is still
-  # just a directory; Hermes selects the same lineage in hosts/rpi5/agents/hermes/hermes.nix.
-  # claude-skills is Claude-Code-only — the Hermes agent already IS the Telegram
-  # bot. shared/mtg-skills is in neither, deliberately: MTG surfaces only.
+  # Which skills reach which surface (terms: shared/skill-tree.nix). shared/skills is
+  # auto-discovered. claude-skills is for Claude Code only; shared/mtg-skills is left out: MTG
+  # surfaces only.
   skillTree = import ../shared/skill-tree.nix { inherit lib; };
   sharedSkillsDir = ../shared/skills;
 
@@ -343,12 +341,8 @@ in
       ".claude-secondary/CLAUDE.md".source =
         config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nic-os/home/dotfiles/claude-global.md";
 
-      # Second Claude config dir (~/.claude-secondary) — tiny-llm-gate's acct2
-      # spare login (see hosts/rpi5/claude/claude-oauth-2.nix). Its settings.json was previously
-      # unmanaged; point it at the SAME baseline as ~/.claude so it inherits the
-      # Aperture gate URL, permissions and hooks — one source of truth. Writable
-      # out-of-store symlink; note runtime toggles (/voice, theme, …) are shared
-      # with the primary config since both symlink the same file.
+      # Second Claude config dir, on the same baseline as ~/.claude. Both link the same file, so
+      # runtime toggles (/voice, theme…) are shared.
       ".claude-secondary/settings.json".source =
         config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nic-os/home/dotfiles/claude-settings.json";
 

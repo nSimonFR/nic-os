@@ -420,12 +420,9 @@ let
     fi
   '';
 
-  # ExecStart wrapper: source shared skill creds, set HERMES_HOME, and give the
-  # agent the same PATH an interactive nsimon shell (and picoclaw) sees so its
-  # local terminal backend can shell out to firefly/gh/HA tools. ripgrep is a
-  # hermes code-search dependency (see `hermes postinstall`), so ensure it's on
-  # PATH. HERMES_ACCEPT_HOOKS=1 auto-approves shell hooks in this headless
-  # service (no TTY to prompt on).
+  # Source the skill credentials and give the agent an interactive shell's PATH, for gh and the
+  # HA tools. ripgrep is a hermes code-search dependency. HERMES_ACCEPT_HOOKS=1 approves shell
+  # hooks: there is no TTY to prompt on.
   execWrapper = pkgs.writeShellScript "hermes-exec" ''
     set -a
     . /run/agenix/agent-env

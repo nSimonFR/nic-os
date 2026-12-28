@@ -81,11 +81,9 @@ in
     };
   };
 
-  # Pocket ID login (hosts/rpi5/security/pocket-id.nix). PocketBase keeps OAuth2
-  # providers in the users collection, not in env, so the pre-start writes them
-  # there while the hub is down. Accounts link by verified email. Password login
-  # stays: beszel-smart-refresh signs in with a password, and the superuser
-  # login at /_/ is the way back in.
+  # Pocket ID login. PocketBase keeps OAuth2 providers in its database, so the pre-start writes
+  # them while the hub is down. Accounts link by verified email. Password login stays:
+  # beszel-smart-refresh uses it, and the superuser login at /_/ is the way back in.
   nic.sso.clients.beszel = {
     name = "Beszel";
     callbackUrls = [ "https://${tailnetFqdn}:3000/api/oauth2-redirect" ];
@@ -329,8 +327,6 @@ in
   };
 
   # ── Service registration (hosts/rpi5/lib/service-registration.nix) ──────────────
-  # Beszel's public face lived in services-registry.nix while its state never
-  # answered the backup question at all — this closes both.
   nic.services.beszel = {
     backup = [ "none" ];
     backupNote =
@@ -348,11 +344,7 @@ in
         icon = "beszel.svg";
         group = "Home & system";
         description = "System monitoring";
-        # Was the native `beszel` widget, which needed a Beszel superuser password
-        # in plaintext in the registry (and could only render two stats without
-        # pinning the tile to one systemId). The aggregator reads Beszel's
-        # PocketBase SQLite read-only instead — the homepage@nic-os.local
-        # superuser created above is no longer used by this tile.
+        # Read from PocketBase's SQLite; the native `beszel` widget needs a superuser password.
         # Up reads 1 while beast is suspended (normal). Peak 24h: the Pi throttles on heat.
         stats = {
           key = "beszel";

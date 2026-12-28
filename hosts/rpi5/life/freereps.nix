@@ -112,11 +112,8 @@ in
       # assignment. Two encryptions of one secret, exactly as airtrail does it.
       EnvironmentFile = "/run/agenix/freereps-env";
 
-      # RunMigrations(dsn, "migrations") resolves a RELATIVE path, so cwd has to
-      # be the directory holding them — which is why the package installs a
-      # copy under share/freereps instead of relying on $src. Read-only store
-      # path: fine only because tsnet is disabled, since its state dir
-      # ("tsnet-state") is the one thing this app would write to cwd.
+      # RunMigrations resolves "migrations" relative to cwd. The read-only store path is fine only
+      # while tsnet is off (it would write its state here).
       WorkingDirectory = "${pkgs.freereps}/share/freereps";
       ExecStart = "${pkgs.freereps}/bin/freereps -config ${configFile}";
 

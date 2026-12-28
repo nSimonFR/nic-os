@@ -63,13 +63,8 @@ in
     "main.Version=${version}"
   ];
 
-  # pgx defaults its pool to numCPU, but db.go hardcodes `cfg.MaxConns = 16`.
-  # The rpi5 runs ONE shared Postgres with max_connections = 60 (databases.nix)
-  # that Immich alone holds ~19 idle connections against, and each backend cost
-  # 17–23 MB RSS when measured on this box. 16 more is a quarter of the
-  # cluster's connection budget and ~240 MB for a single-user health dashboard.
-  # MinConns is 0, so this only ever bites under concurrent load — which is
-  # exactly when the box can least afford it.
+  # db.go hardcodes MaxConns = 16. The shared Postgres has max_connections = 60, Immich holds ~19
+  # of them, and each backend costs 17–23 MB RSS.
   postPatch = ''
     substituteInPlace server/internal/storage/db.go \
       --replace-fail 'cfg.MaxConns = 16' 'cfg.MaxConns = 4'

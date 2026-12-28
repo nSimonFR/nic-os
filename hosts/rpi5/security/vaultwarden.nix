@@ -79,13 +79,8 @@ in
     environmentFile = "/run/agenix/vaultwarden-admin-token";
   };
 
-  # ── Socket-activated idle sleep (hosts/rpi5/lib/socket-activate.nix) ────────
-  # Bitwarden clients are local-first; the first sync after sleep will time
-  # out and retry, which is acceptable — the user can still unlock offline.
-  #
-  # readyProbe is required: vaultwarden is Type=simple and Rocket takes
-  # ~1s after fork to bind, which is enough for systemd-socket-proxyd to
-  # race the listen() and return ECONNREFUSED to the client.
+  # Bitwarden clients are local-first: the first sync after a sleep times out and retries.
+  # readyProbe is needed because Rocket binds ~1 s after the unit counts as started.
   services.socketActivate.vaultwarden = {
     enable = true;
     realUnit = "vaultwarden.service";

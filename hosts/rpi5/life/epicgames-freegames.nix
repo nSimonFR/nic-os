@@ -45,11 +45,8 @@ in
   };
   users.groups.epicgames-freegames = { };
 
-  # ── Render config.json ───────────────────────────────────────────────────
-  # Runs as root because the Telegram bot token is group-restricted (0440,
-  # group for-sure) and the service user isn't in that group. Writes config.json
-  # into the state dir, owned by the service user, 0400. Same shape as
-  # reactive-resume-env. Re-runs when the token rotates.
+  # Writes config.json for the service user (0400). Runs as root because the Telegram token is
+  # only readable by group for-sure. Re-runs when the token rotates.
   systemd.services.epicgames-freegames-config = {
     description = "Render epicgames-freegames config.json (inject Telegram token)";
     before = [ "epicgames-freegames.service" ];
@@ -118,13 +115,8 @@ in
     description = "Daily Epic free-games claim (12:30)";
     wantedBy = [ "timers.target" ];
     timerConfig = {
-      # MUST run at least every 2 days, and not (as it used to) twice a week:
-      # Epic's device-auth refresh token carries refresh_expires = 172800s (48h)
-      # and is only extended by a run that actually uses it. A Thu+Sun schedule
-      # leaves a 3-4 day gap, so the session was always dead by the next run —
-      # every run then blocked on an interactive re-login until TimeoutStartSec
-      # killed it. Daily keeps the session alive unattended indefinitely, and
-      # still covers both the new weekly game and the Thursday last-chance grab.
+      # At least every 2 days: Epic's refresh token lasts 48 h and only a run extends it. Longer
+      # gaps need an interactive login each time.
       OnCalendar = "*-*-* 12:30:00";
       Persistent = true; # catch up a missed run if the Pi was off
       RandomizedDelaySec = "45m"; # be polite to Epic; don't hit exactly on the hour

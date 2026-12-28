@@ -190,9 +190,7 @@ in
       "AF_UNIX"
     ];
 
-    # No MemoryHigh/MemoryMax: until platform/memory.nix the memory cgroup was
-    # off and none was ever measured for this unit. earlyoom and psi-oom are
-    # the backstop.
+    # No MemoryHigh/MemoryMax: never measured for this unit. earlyoom and psi-oom are the backstop.
   };
 
   nic.services.searxng = {

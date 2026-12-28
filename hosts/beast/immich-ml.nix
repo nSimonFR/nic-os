@@ -69,11 +69,7 @@ in
       CacheDirectory = "immich-ml"; # → /var/cache/immich-ml
       Restart = "on-failure";
       RestartSec = 5;
-      # NB: deliberately NOT hardened with PrivateDevices — the worker needs the
-      # /dev/nvidia* nodes (world-readable under the proprietary driver) to reach
-      # the GPU. hardware.graphics + hardware.nvidia expose libcuda via the
-      # global driver runpath; onnxruntime's CUDA libs are RPATH-baked (no
-      # LD_LIBRARY_PATH needed).
+      # No PrivateDevices: the worker needs /dev/nvidia*.
     };
   };
 }
