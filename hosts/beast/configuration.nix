@@ -47,7 +47,6 @@ in
     ../../shared/findmy-advertise.nix # Find My broadcaster (key in /var/lib/findmy-advertise)
     ./hardware-configuration.nix
     ./overlays.nix # this repo's own packages (pkgs/overlay.nix)
-    ./rgb/openrgb-lg.nix # OpenRGB with LG monitor support
     ./rgb/hyperion-openrgb.nix # Hyperion with OpenRGB support
     ./rgb/hyperion-openrgb-bridge.nix # Bridge between Hyperion and OpenRGB
     ./rgb/lg-sphere-ambient.nix # LG 38GN950 sphere lighting video-sync (wlr-screencopy → HID)
@@ -698,7 +697,7 @@ in
 
   services.hardware.openrgb = {
     enable = true;
-    package = pkgs.openrgb-lg; # Use custom build with LG monitor support
+    package = pkgs.openrgb-with-all-plugins;
     server.port = 6742; # Enable SDK server for screen-reactive effects
   };
 

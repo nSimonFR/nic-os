@@ -10,11 +10,11 @@
 }:
 stdenvNoCC.mkDerivation rec {
   pname = "kdeconnect-mac";
-  version = "26.08.2";
+  version = "26.12.0";
 
   src = fetchurl {
     url = "https://download.kde.org/stable/release-service/${version}/macos/kdeconnect-kde-macos-clang-arm64.dmg";
-    hash = "sha256-HGMo/KNjryKbSLI4cXqxdnR7BrV3FOK7looEHDjO0VM=";
+    hash = "sha256-9guGyjD2ZxB9pF+obhtHGSFscnsUk5yxe7WV6Ibp2G4=";
   };
 
   nativeBuildInputs = [ undmg ];

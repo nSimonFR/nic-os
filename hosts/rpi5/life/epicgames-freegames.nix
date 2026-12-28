@@ -1,4 +1,4 @@
-# Epic Games weekly free games. `node dist/src/index.js` does one pass and exits (the cron is
+# Epic Games weekly free games. `node src/index.ts` does one pass and exits (the cron is
 # only in upstream's Docker entrypoint), so a timer runs it as a oneshot.
 #
 # Auth: approve a device code once (link sent to Telegram); the session is then kept in the
@@ -91,7 +91,7 @@ in
     onFailure = [ "epicgames-freegames-failure.service" ];
     environment = {
       CONFIG_DIR = stateDir;
-      PUPPETEER_EXECUTABLE_PATH = lib.getExe pkgs.chromium;
+      CHROMIUM_PATH = lib.getExe pkgs.chromium;
       TZ = "Europe/Paris";
       NODE_ENV = "production";
       # Cap the Node heap here; the Chromium spike is bounded by this heap cap
