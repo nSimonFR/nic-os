@@ -140,7 +140,7 @@ in
 
   systemd.services.sure-drain-keepalive = {
     # Sidekiq lives in sure-web, which stops after idleSec without a connection, whatever is
-    # queued: ~950 jobs once took over a week (2026-09). While a queue is non-empty, this sends
+    # queued: ~950 jobs sat stuck for 8 days (2026-09). While a queue is non-empty, this sends
     # one request per idle window, which restarts the proxy's idle timer.
     description = "Hold Sure awake while Sidekiq has queued work";
     serviceConfig = {
