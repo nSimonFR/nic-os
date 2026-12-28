@@ -1,6 +1,10 @@
 # Build nBookPro's system on a macOS runner, push it to nsimon-nicos, and queue it
 # for the Cachix Deploy agent on the Mac (hosts/nbookpro/cachix-agent.nix).
 #
+# Only `build` needs macOS: hosted macOS runners run short ("not acquired by
+# Runner": 87 of 600 runs, 2026-11-27 to 12-28), and most pushes leave the Mac's
+# system unchanged. The store path evaluates the same on Linux.
+#
 # `--async`: a sleeping laptop leaves the deployment Pending, and a waiting
 # `activate` would poll until the job timeout. The marker therefore means
 # "queued", not "activated" — check /var/log/cachix-agent.log on the Mac.
@@ -27,18 +31,18 @@ permissions:
   contents: read
 
 jobs:
-  deploy:
-    name: deploy nBookPro
-    runs-on: macos-26
-    timeout-minutes: 180
+  plan:
+    name: plan nBookPro
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      out: ${{ steps.eval.outputs.out }}
+      hash: ${{ steps.eval.outputs.hash }}
+      build: ${{ steps.plan.outputs.build }}
+      activate: ${{ steps.plan.outputs.activate }}
     steps:
       - uses: actions/checkout@v7
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
-      - uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
-        with:
-          name: nsimon-nicos
-          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
-          skipPush: true
 
       - name: Evaluate
         id: eval
@@ -81,24 +85,49 @@ jobs:
             echo "build=true" >> "$GITHUB_OUTPUT"
           fi
 
+  build:
+    name: build nBookPro
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    runs-on: macos-26
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+      - uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
+        with:
+          name: nsimon-nicos
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          skipPush: true
+
       - name: Build
-        if: steps.plan.outputs.build == 'true'
+        env:
+          OUT: ${{ needs.plan.outputs.out }}
         run: |
-          nix build --accept-flake-config --no-link --print-build-logs \
-            .#darwinConfigurations.nBookPro.config.system.build.toplevel
+          set -euo pipefail
+          built=$(nix build --accept-flake-config --no-link --print-build-logs --print-out-paths \
+            .#darwinConfigurations.nBookPro.config.system.build.toplevel)
           df -h /
+          [ "$built" = "$OUT" ] ||
+            { echo "::error::Built $built, but plan evaluated $OUT on Linux"; exit 1; }
 
       - name: Push to Cachix
-        if: steps.plan.outputs.build == 'true'
         env:
-          OUT: ${{ steps.eval.outputs.out }}
+          OUT: ${{ needs.plan.outputs.out }}
         run: cachix push nsimon-nicos "$OUT"
 
+  activate:
+    name: activate nBookPro
+    needs: [plan, build]
+    # `build` is skipped when Cachix already holds the system.
+    if: ${{ !cancelled() && needs.plan.outputs.activate == 'true' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
       - name: Activate
-        if: steps.plan.outputs.activate == 'true'
         env:
           CACHIX_ACTIVATE_TOKEN: ${{ secrets.CACHIX_ACTIVATE_TOKEN }}
-          OUT: ${{ steps.eval.outputs.out }}
+          OUT: ${{ needs.plan.outputs.out }}
         # The v2 API, not `cachix deploy activate`: only its response carries the
         # deployment UUID, which status and log lookups need.
         run: |
@@ -113,11 +142,10 @@ jobs:
           echo "$OUT" > .deployed
 
       - name: Save the queued marker
-        if: steps.plan.outputs.activate == 'true'
         uses: actions/cache/save@v6
         with:
           path: .deployed
-          key: nbookpro-deployed-${{ steps.eval.outputs.hash }}
+          key: nbookpro-deployed-${{ needs.plan.outputs.hash }}
 
       # No Cachix pin for nBookPro (NSI-121): pins share the free plan's 5 GB, and
       # the rpi5 closure (~3.4 GiB) needs the headroom. The Mac's own paths are

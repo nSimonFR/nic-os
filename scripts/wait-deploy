@@ -83,8 +83,8 @@ wait_run() {
       [ "$(jq -r .conclusion <<<"$run")" = success ] && break
       id=$(jq -r .databaseId <<<"$run")
       if [ "$rerun" = 0 ] && [ "$(gh run view "$id" -R "$repo" --json jobs \
-        --jq '[.jobs[].steps | length] | add // 0')" = 0 ]; then
-        say "$label never started (no runner): re-running $(jq -r .url <<<"$run")" >&2
+        --jq '(.jobs | length) == 0 or any(.jobs[]; .conclusion != "skipped" and (.steps | length) == 0)')" = true ]; then
+        say "$label: a job never started (no runner): re-running $(jq -r .url <<<"$run")" >&2
         gh run rerun "$id" -R "$repo" >&2
         rerun=1
         sleep 30
