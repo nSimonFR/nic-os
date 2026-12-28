@@ -45,6 +45,7 @@ in
   imports = [
     ../../common/nixos.nix # baseline shared with the rpi5
     ../../shared/findmy-advertise.nix # Find My broadcaster (key in /var/lib/findmy-advertise)
+    ../../shared/t3-settle-retro.nix # /retro on each settled T3 thread, into ~/retros
     ./hardware-configuration.nix
     ./overlays.nix # this repo's own packages (pkgs/overlay.nix)
     ./rgb/hyperion-openrgb.nix # Hyperion with OpenRGB support

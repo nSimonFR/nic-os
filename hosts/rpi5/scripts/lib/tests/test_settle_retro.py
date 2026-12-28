@@ -19,7 +19,7 @@ def make_db(path, threads):
             title TEXT, deleted_at TEXT, payload_json TEXT);
         CREATE TABLE orchestration_v2_projection_provider_threads (provider_thread_id TEXT,
             thread_id TEXT, provider TEXT, provider_session_id TEXT, updated_at TEXT,
-            payload_json TEXT);
+            payload_json TEXT, driver TEXT, provider_instance_id TEXT);
         CREATE TABLE orchestration_v2_projection_provider_sessions (provider_session_id TEXT,
             payload_json TEXT);
         CREATE TABLE orchestration_v2_projection_runs (run_id TEXT, thread_id TEXT);
@@ -47,7 +47,7 @@ def make_db(path, threads):
             t.get("sessions", [("claudeAgent", "sess-" + tid)])
         ):
             con.execute(
-                "INSERT INTO orchestration_v2_projection_provider_threads VALUES (?,?,?,?,?,?)",
+                "INSERT INTO orchestration_v2_projection_provider_threads VALUES (?,?,?,?,?,?,?,?)",
                 (
                     f"pt-{tid}-{n}",
                     tid,
@@ -55,6 +55,8 @@ def make_db(path, threads):
                     f"ps-{tid}-{n}",
                     f"2026-10-05T0{n}:00:00Z",
                     json.dumps({"nativeThreadRef": {"nativeId": session}}),
+                    provider.split("_")[0],  # T3: every instance of a driver shares it
+                    provider,
                 ),
             )
             if "cwd" in t:
@@ -145,6 +147,48 @@ def test_the_latest_claude_session_is_forked_where_it_lives(tmp_path):
     )
     [t] = sr.settled_threads(tmp_path / "t3.sqlite")
     assert (t.session_id, t.cwd) == ("new", "/other-wt")
+
+
+def test_every_claude_instance_is_reviewed_with_its_own_account(tmp_path):
+    make_db(
+        tmp_path / "t3.sqlite",
+        [
+            {"id": "a", "settled": "2026-10-05T10:00:00Z"},
+            {
+                "id": "b",
+                "settled": "2026-10-05T11:00:00Z",
+                "sessions": [("claudeAgent_trusk", "sess-b")],
+            },
+        ],
+    )
+    a, b = sr.settled_threads(tmp_path / "t3.sqlite")
+    assert (a.instance, b.instance) == ("claudeAgent", "claudeAgent_trusk")
+    cfg = sr.Config.from_env(env_for(tmp_path))
+    installed = lambda name: f"/bin/{name}" if name == "claude-trusk" else None  # noqa: E731
+    assert sr.argv(cfg, a, installed)[0] == "claude"
+    assert sr.argv(cfg, b, installed)[0] == "/bin/claude-trusk"
+    assert sr.argv(cfg, b, lambda name: None)[0] == "claude"
+
+
+def test_what_a_thread_left_open_goes_to_one_list(tmp_path):
+    make_db(
+        tmp_path / "t3.sqlite",
+        [
+            {"id": "a", "title": "Open PR", "settled": "2026-10-05T10:00:00Z"},
+            {"id": "b", "title": "All done", "settled": "2026-10-05T11:00:00Z"},
+        ],
+    )
+    seed(tmp_path, {})
+    env = env_for(tmp_path, RETRO_DRY_RUN="0", RETRO_MAX_PER_RUN="1")
+    for result in (
+        "1. **Docs** — x.\n\n## Leftovers\n- PR https://example.test/pull/1 not merged",
+        "1. **Docs** — y.\n\n## Leftovers\nnone",
+    ):
+        sr.main(env, run=FakeClaude(result), isdir=lambda p: True, log=lambda m: None)
+    assert (tmp_path / "retros/LEFTOVERS.md").read_text() == (
+        "## 2026-10-05 · nic-os · Open PR (`a`)\n\n"
+        "- PR https://example.test/pull/1 not merged\n\n"
+    )
 
 
 def test_due_skips_short_threads_and_reviews_a_resettle_only_after_more_turns():

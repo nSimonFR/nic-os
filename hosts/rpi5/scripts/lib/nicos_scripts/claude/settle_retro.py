@@ -8,13 +8,15 @@ land in RETRO_DIR as markdown and are never pushed: nic-os is public, and a retr
 quotes the session it reviews.
 
 A thread is reviewed again only when it is re-settled with more turns. The first
-run records what is already settled without reviewing it.
+run records what is already settled without reviewing it. What a thread left open
+is also appended to RETRO_DIR/LEFTOVERS.md, one list per host.
 
 Config via environment:
   RETRO_T3_DB        T3 state DB              (default ~/.t3/userdata/statev2.sqlite)
   RETRO_DIR          output dir               (default ~/retros)
   RETRO_STATE        reviewed-thread ledger   (default $RETRO_DIR/.state.json)
-  RETRO_CLAUDE       claude binary            (default claude)
+  RETRO_CLAUDE       claude binary            (default claude; a thread of instance
+                     claudeAgent_<account> runs `<binary>-<account>` when it exists)
   RETRO_MODEL        model                    (default sonnet)
   RETRO_MIN_TURNS    skip shorter threads     (default 3)
   RETRO_MAX_PER_RUN  reviews per run          (default 2)
@@ -25,6 +27,7 @@ Config via environment:
 import json
 import os
 import re
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -37,20 +40,25 @@ from ..state import ensure_dir, load_json, save_json
 
 log = logger("t3-settle-retro")
 
+LEFTOVERS = "## Leftovers"
+
 PROMPT = (
     "/mattpocock-skills:retro this session, up to the message before this one. "
     "Your reply is saved verbatim to a markdown file: start straight at the first "
-    "candidate, no preamble. This run is read-only — suggest, never apply."
+    "candidate, no preamble. This run is read-only — suggest, never apply. "
+    f"End with a `{LEFTOVERS}` section: one bullet per thing this thread left open "
+    "when it was settled (a PR not merged or not deployed, with its URL; a promised "
+    "follow-up; a step only the user can do), or the single word none."
 )
 
 QUERY = """
 SELECT t.thread_id, t.title, t.payload_json, pr.title,
-       pt.payload_json, ps.payload_json,
+       pt.payload_json, ps.payload_json, pt.provider_instance_id,
        (SELECT count(*) FROM orchestration_v2_projection_runs r WHERE r.thread_id = t.thread_id)
 FROM orchestration_v2_projection_threads t
 JOIN orchestration_v2_projection_provider_threads pt ON pt.provider_thread_id = (
   SELECT provider_thread_id FROM orchestration_v2_projection_provider_threads
-  WHERE thread_id = t.thread_id AND provider = 'claudeAgent'
+  WHERE thread_id = t.thread_id AND driver = 'claudeAgent'
   ORDER BY updated_at DESC LIMIT 1)
 LEFT JOIN orchestration_v2_projection_provider_sessions ps ON ps.provider_session_id = pt.provider_session_id
 LEFT JOIN projection_projects pr ON pr.project_id = t.project_id
@@ -100,6 +108,7 @@ class Thread:
     project: str
     session_id: str
     turns: int
+    instance: str = ""
 
 
 def settled_threads(db, connect=sqlite3.connect):
@@ -110,7 +119,7 @@ def settled_threads(db, connect=sqlite3.connect):
     finally:
         con.close()
     out = []
-    for tid, title, thread_json, project, pt_json, ps_json, runs in rows:
+    for tid, title, thread_json, project, pt_json, ps_json, instance, runs in rows:
         try:
             thread, pt, ps = (
                 json.loads(j or "{}") for j in (thread_json, pt_json, ps_json)
@@ -131,6 +140,7 @@ def settled_threads(db, connect=sqlite3.connect):
                 project=project or "",
                 session_id=session,
                 turns=int(runs or 0),
+                instance=instance or "",
             )
         )
     return out
@@ -158,9 +168,15 @@ def out_path(cfg, t):
     )
 
 
-def argv(cfg, t):
+def binary(cfg, t, which=shutil.which):
+    """The thread's own account: each Claude instance has its config dir and login."""
+    account = t.instance.partition("_")[2]
+    return (account and which(f"{cfg.claude}-{account}")) or cfg.claude
+
+
+def argv(cfg, t, which=shutil.which):
     return [
-        cfg.claude,
+        binary(cfg, t, which),
         "-p",
         "--resume",
         t.session_id,
@@ -189,6 +205,14 @@ def render(t, cfg, result):
         "",
     ]
     return "\n".join(head) + "\n" + (result.get("result") or "").strip() + "\n"
+
+
+def leftovers(t, md):
+    """-> the entry for LEFTOVERS.md, or "" when the thread left nothing open."""
+    body = md.rpartition(LEFTOVERS)[2].strip() if LEFTOVERS in md else ""
+    if not body or body.lower().strip(" .*_`") == "none":
+        return ""
+    return f"## {t.settled_at[:10]} · {t.project} · {t.title} (`{t.thread_id}`)\n\n{body}\n\n"
 
 
 def review(cfg, t, run=None, isdir=os.path.isdir, log=log):
@@ -256,6 +280,8 @@ def main(env=None, connect=sqlite3.connect, run=None, isdir=os.path.isdir, log=l
         else:
             ensure_dir(str(cfg.out_dir))
             path.write_text(md)
+            with open(cfg.out_dir / "LEFTOVERS.md", "a") as f:
+                f.write(leftovers(t, md))
             log(f"{t.title!r} -> {path}")
         save_json(str(cfg.state_file), ledger, indent=2, sort_keys=True)
     return 1 if failed else 0

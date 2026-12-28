@@ -18,6 +18,6 @@
     ./claude/claude-notify-aggregator.nix
     ./claude/claude-context-baseline.nix
     ./claude/claude-window-anchor.nix
-    ./claude/t3-settle-retro.nix
+    ../../../shared/t3-settle-retro.nix
   ];
 }
