@@ -7,7 +7,8 @@ the original thread is untouched — in plan mode with read-only tools. Findings
 land in RETRO_DIR as markdown and are never pushed: nic-os is public, and a retro
 quotes the session it reviews.
 
-A thread is reviewed again only when it is re-settled with more turns. The first
+A thread is reviewed again only when it is re-settled with more turns. A review
+that failed at no cost stays due for a day; a paid failure is final. The first
 run records what is already settled without reviewing it. What a thread left open
 is also appended to RETRO_DIR/LEFTOVERS.md, one list per host.
 
@@ -31,6 +32,7 @@ import shutil
 import sqlite3
 import subprocess
 import sys
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -41,6 +43,8 @@ from ..state import ensure_dir, load_json, save_json
 log = logger("t3-settle-retro")
 
 LEFTOVERS = "## Leftovers"
+# How long a review that failed at no cost (offline, usage limit, no claude) stays due.
+RETRY_S = 24 * 3600
 
 PROMPT = (
     "/mattpocock-skills:retro this session, up to the message before this one. "
@@ -210,16 +214,16 @@ def render(t, cfg, result):
 def leftovers(t, md):
     """-> the entry for LEFTOVERS.md, or "" when the thread left nothing open."""
     body = md.rpartition(LEFTOVERS)[2].strip() if LEFTOVERS in md else ""
-    if not body or body.lower().strip(" .*_`") == "none":
+    if not body or body.lower().strip(" .*_`-") == "none":
         return ""
     return f"## {t.settled_at[:10]} · {t.project} · {t.title} (`{t.thread_id}`)\n\n{body}\n\n"
 
 
 def review(cfg, t, run=None, isdir=os.path.isdir, log=log):
-    """-> the markdown, or None on failure."""
+    """-> (the markdown or None on failure, whether that failure cost nothing)."""
     if not isdir(t.cwd):
         log(f"{t.thread_id}: cwd {t.cwd!r} is gone, cannot resume")
-        return None
+        return None, False
     try:
         res = (run or subprocess.run)(
             argv(cfg, t),
@@ -231,7 +235,7 @@ def review(cfg, t, run=None, isdir=os.path.isdir, log=log):
         )
     except Exception as e:  # noqa: BLE001
         log(f"{t.thread_id}: claude failed: {e}")
-        return None
+        return None, not isinstance(e, subprocess.TimeoutExpired)
     try:
         result = json.loads(res.stdout)
     except ValueError:
@@ -240,11 +244,18 @@ def review(cfg, t, run=None, isdir=os.path.isdir, log=log):
         log(
             f"{t.thread_id}: claude exited {res.returncode}: {(res.stdout + res.stderr).strip()[:300]}"
         )
-        return None
-    return render(t, cfg, result)
+        return None, not result.get("total_cost_usd")
+    return render(t, cfg, result), False
 
 
-def main(env=None, connect=sqlite3.connect, run=None, isdir=os.path.isdir, log=log):
+def main(
+    env=None,
+    connect=sqlite3.connect,
+    run=None,
+    isdir=os.path.isdir,
+    log=log,
+    now=time.time,
+):
     cfg = Config.from_env(env)
     threads = settled_threads(cfg.db, connect=connect)
 
@@ -272,12 +283,17 @@ def main(env=None, connect=sqlite3.connect, run=None, isdir=os.path.isdir, log=l
                 f"DRY RUN — would review {t.title!r} into {path}: {' '.join(argv(cfg, t))}"
             )
             continue
-        md = review(cfg, t, run=run, isdir=isdir, log=log)
-        # Recorded either way: a failed review must not be retried, and paid for, every tick.
-        ledger[t.thread_id] = {"turns": t.turns, "ok": md is not None}
-        if md is None:
-            failed += 1
+        md, free = review(cfg, t, run=run, isdir=isdir, log=log)
+        entry = ledger.get(t.thread_id, {})
+        since = entry.get("failing_since", now())
+        if md is None and free and now() - since < RETRY_S:
+            # Still due next run: an outage must not cost every thread settled during it.
+            ledger[t.thread_id] = {**entry, "failing_since": since}
         else:
+            # Recorded: a paid failure must not be retried, and paid for, every tick.
+            ledger[t.thread_id] = {"turns": t.turns, "ok": md is not None}
+            failed += md is None
+        if md is not None:
             ensure_dir(str(cfg.out_dir))
             path.write_text(md)
             with open(cfg.out_dir / "LEFTOVERS.md", "a") as f:
