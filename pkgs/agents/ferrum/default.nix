@@ -20,6 +20,9 @@ rustPlatform.buildRustPackage {
     rev = "84f56d26bfb41ed895713991c2f6dd60a49b1d5a";
     hash = "sha256-BfheRezHleQHrs61kxJ82cSCrbM0AVewCOc6BPB6eRg=";
   };
+  # The app announces every T3 Connect device newer than the last one it saw. Ferrum
+  # dated a known device anew at each hourly token renewal; T3 keeps the first date.
+  patches = [ ./keep-device-first-date.patch ];
   cargoHash = "sha256-sDtFQMvHFdcAsD0RkDi7jQ8ykEkjpTaUsQk7bmlYl7o=";
 
   nativeBuildInputs = [

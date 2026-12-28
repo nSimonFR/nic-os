@@ -1,0 +1,109 @@
+diff --git a/src/auth_service.rs b/src/auth_service.rs
+index a28f3aa..cc04bd8 100644
+--- a/src/auth_service.rs
++++ b/src/auth_service.rs
+@@ -185,6 +185,19 @@ struct Credentials {
+     #[serde(default)]
+     signing_key: Option<[u8; 32]>,
+ }
++impl Credentials {
++    /// Adds a T3 Connect device key, or refreshes how a known key describes itself. Clients
++    /// announce every key newer than the last one they saw, so a known key keeps its first date.
++    fn remember_device(&mut self, binding: &str, at: i64, client: Option<Value>) {
++        let row = self
++            .device_rows
++            .entry(binding.to_owned())
++            .or_insert((at, None));
++        if client.is_some() {
++            row.1 = client;
++        }
++    }
++}
+ #[derive(Clone)]
+ struct Ticket {
+     session: String,
+@@ -478,9 +491,10 @@ impl AuthService {
+                 if let Some(binding) = &grant.binding {
+                     if !grant.session_key_bound {
+                         records.devices.insert(binding.clone());
+-                        records.device_rows.insert(
+-                            binding.clone(),
+-                            (at, Some(crate::access_http::client_metadata())),
++                        records.remember_device(
++                            binding,
++                            at,
++                            Some(crate::access_http::client_metadata()),
+                         );
+                         connect = true;
+                     }
+diff --git a/src/auth_service/connect.rs b/src/auth_service/connect.rs
+index cabaafc..003bf4f 100644
+--- a/src/auth_service/connect.rs
++++ b/src/auth_service/connect.rs
+@@ -136,25 +136,16 @@ impl AuthService {
+     }
+     pub(crate) fn approve_device(&self, id: &str) -> Result<bool, &'static str> {
+         self.update(|r| {
+-            let Some(bound) = r
++            let Some((bound, client)) = r
+                 .links
+                 .values()
+                 .find(|g| g.id == id && g.expires > now() && g.pending_code.is_some())
+-                .and_then(|g| g.binding.as_ref())
++                .and_then(|g| Some((g.binding.clone()?, g.requested_client.clone())))
+             else {
+                 return Ok(false);
+             };
+-            r.device_rows.insert(
+-                bound.clone(),
+-                (
+-                    now(),
+-                    r.links
+-                        .values()
+-                        .find(|g| g.id == id)
+-                        .and_then(|g| g.requested_client.clone()),
+-                ),
+-            );
+-            r.devices.insert(bound.clone());
++            r.remember_device(&bound, now(), client);
++            r.devices.insert(bound);
+             Ok(true)
+         })
+     }
+@@ -222,6 +213,36 @@ mod tests {
+         );
+     }
+ 
++    #[test]
++    fn a_known_device_keeps_its_first_date_when_it_signs_in_again() {
++        let dir = tempfile::tempdir().unwrap();
++        let auth = AuthService::new().open(dir.path()).unwrap();
++        let sign_in = |jti: &str| {
++            let proof = CheckedProof {
++                thumbprint: "device".into(),
++                jti: jti.into(),
++                expires: now() / 1000 + 60,
++            };
++            let (code, _) = auth.issue_connect("device", false).unwrap();
++            auth.exchange_bound(&code, None, &proof, false).unwrap();
++        };
++        sign_in("first");
++        auth.update(|r| {
++            r.device_rows.insert("device".into(), (1_000, None));
++            Ok(())
++        })
++        .unwrap();
++        sign_in("second");
++        let (at, client) = auth.records.read(|r| r.device_rows["device"].clone());
++        assert_eq!(at, 1_000);
++        assert!(client.is_some());
++
++        // A revoked device is new again.
++        assert!(auth.revoke_device("device").unwrap());
++        sign_in("third");
++        assert!(auth.records.read(|r| r.device_rows["device"].0) > 1_000);
++    }
++
+     #[test]
+     fn renewable_pairing_consumes_dpop_proof_and_renewal_reports_revoked_and_expired() {
+         let dir = tempfile::tempdir().unwrap();
