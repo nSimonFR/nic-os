@@ -67,8 +67,8 @@
         "flake.nix"
       ],
       "matchStrings": [
-        "\"github:nixos/nixpkgs/release-(?<currentValue>\\d+\\.\\d+)\"",
-        "\"github:lnl7/nix-darwin/nix-darwin-(?<currentValue>\\d+\\.\\d+)\"",
+        "\"github:nixos/nixpkgs/nixos-(?<currentValue>\\d+\\.\\d+)\"",
+        "\"github:(?:lnl7|nix-darwin)/nix-darwin/nix-darwin-(?<currentValue>\\d+\\.\\d+)\"",
         "\"github:nix-community/home-manager/release-(?<currentValue>\\d+\\.\\d+)\""
       ],
       "depNameTemplate": "nixos-release",
@@ -205,14 +205,23 @@
       "groupName": null
     },
     {
-      "description": "OneCLI's two images and its source tag (SQL migrations) are one release: one PR, read before merging, since every agent's keys go through it.",
+      "description": "OneCLI's two images and its source tag (SQL migrations) are one release: one PR, read before merging, since every agent's keys go through it. ghcr.io gives no release date, and by default an update without one never passes minimumReleaseAge: the images stayed behind the tag.",
       "matchDepNames": [
         "ghcr.io/onecli/onecli-gateway",
         "ghcr.io/onecli/onecli-api",
         "onecli/onecli"
       ],
       "automerge": false,
-      "groupName": "onecli"
+      "groupName": "onecli",
+      "minimumReleaseAgeBehaviour": "timestamp-optional"
+    },
+    {
+      "description": "FreeReps gets its own PR: it needs new Go patch releases before stable nixpkgs has them, and its failed build blocked every other weekly bump (2.4.6 wants Go 1.27.5). Renovate rebuilds the PR once nixpkgs catches up.",
+      "matchPackageNames": [
+        "meltforce/FreeReps"
+      ],
+      "groupName": null,
+      "rebaseWhen": "behind-base-branch"
     },
     {
       "description": "cachix (the rpi5's Cachix Deploy agent, flake.nix) gets its own PR and never merges itself: a bad agent stops every later deploy, and 1.11/1.12 re-ran deployments for hours (see the input's comment).",

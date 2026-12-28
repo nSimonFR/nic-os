@@ -770,13 +770,13 @@
       "locked": {
         "lastModified": 1797969374,
         "narHash": "sha256-Haj2ZGQ7IbHm5gcvf+BWTGkyiRNwf00GXofIs1AZzyU=",
-        "owner": "steipete",
+        "owner": "openclaw",
         "repo": "goplaces",
         "rev": "82ede07f76b4abd371543daa0b42339c2aef8c97",
         "type": "github"
       },
       "original": {
-        "owner": "steipete",
+        "owner": "openclaw",
         "ref": "v0.5.4",
         "repo": "goplaces",
         "type": "github"

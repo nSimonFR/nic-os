@@ -207,9 +207,9 @@
       flake = false;
     };
 
-    # steipete's goplaces CLI (pkgs/cli/goplaces.nix).
+    # goplaces CLI (pkgs/cli/goplaces.nix).
     goplaces-src = {
-      url = "github:steipete/goplaces/v0.5.4";
+      url = "github:openclaw/goplaces/v0.5.4";
       flake = false;
     };
 
