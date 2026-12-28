@@ -1,12 +1,8 @@
-# Hourly export of the Shortcuts library (iCloud-synced from the iPhone) to the
-# private repo nSimonFR/shortcuts: one XML plist per shortcut, name and actions only
-# (no icon, input types or widget/share-sheet settings); `shortcuts sign -i <file>
-# -o x.shortcut` imports it again. iPhone personal automations
-# never reach the Mac, so they stay one-step wrappers around a named shortcut.
-#
-# Needs, by hand and once: Full Disk Access for ~/.local/libexec/shortcuts-backup/
-# shortcuts-copy (⌘⇧G in the file picker). Only that copy reads the database;
-# desktop.nix signs it so the grant survives rebuilds. Check with `mac-doctor`.
+# Hourly export of the Shortcuts library to the private repo nSimonFR/shortcuts: one XML
+# plist per shortcut, name and actions only (`shortcuts sign -i <file> -o x.shortcut` imports
+# it again). iPhone personal automations never reach the Mac.
+# By hand, once: Full Disk Access for ~/.local/libexec/shortcuts-backup/shortcuts-copy, the
+# only reader of the database; desktop.nix signs it so the grant survives. Check: `mac-doctor`.
 {
   config,
   lib,

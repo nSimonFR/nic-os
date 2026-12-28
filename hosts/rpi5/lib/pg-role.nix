@@ -1,33 +1,4 @@
-# hosts/rpi5/lib/pg-role.nix
-#
-# One Postgres role for one service: the database, the role, the pg_hba line
-# that lets it connect over TCP, its password, and ownership of its own DB.
-#
-# Six services had grown a near-identical `<svc>-pg-setup` oneshot for this,
-# and the copies cited each other as the source ("same fix as sure-pg-setup",
-# "pattern shared with airtrail-pg-setup", "same caveat as sure/airtrail").
-# Four of them re-explained the same two psql caveats. This module is the seam
-# those comments were describing.
-#
-# Why a oneshot at all: `services.postgresql.ensureUsers` in NixOS 25.11 has no
-# `ensurePasswordFile` — it can create a role but not give it a password. And
-# `ensureDBOwnership` only works when the DB name equals the role name, which is
-# false for sure_user/sure_production, nextcloud_user/nextcloud_production, …
-# So the password and the ownership grant both have to be applied by hand.
-#
-# Two caveats that cost real debugging time, recorded here once instead of six
-# times:
-#
-#   1. ORDERING. The oneshot must order after `postgresql-setup.service`, not
-#      just `postgresql.service`. postgresql-setup is the unit that runs
-#      ensureUsers/ensureDatabases; ordering only after postgresql.service races
-#      it and the ALTER USER fails with "role does not exist" on first boot.
-#
-#   2. psql's `:'pw'` INTERPOLATION ONLY WORKS VIA stdin/-f, NEVER -c. With -c
-#      the variable is silently not substituted and psql reports
-#      "syntax error at or near :". Hence the `<<<` heredoc-string below.
-#
-# Usage:
+# One Postgres role for one service: database, role, pg_hba line, password, ownership.
 #
 #   nic.pgRole.airtrail = {
 #     db           = "airtrail";
@@ -36,14 +7,11 @@
 #     extensions   = [ "unaccent" ];
 #   };
 #
-# emits services.postgresql.{ensureDatabases,ensureUsers,authentication} plus
-# an `airtrail-pg-setup.service` oneshot. Downstream units then order on
-# `<name>-pg-setup.service` exactly as before.
+# Units that need it order on `<name>-pg-setup.service`. A oneshot, because `ensureUsers`
+# can't set a password and `ensureDBOwnership` needs the database named after the role.
 #
-# Lives under `nic.*` alongside `nic.services` (lib/service-registration.nix),
-# the namespace this repo uses for options it invents; `services.*` stays for
-# upstream NixOS ones. `services.socketActivate` predates that split and is the
-# remaining outlier.
+# - Order after `postgresql-setup.service`, which creates the role, not `postgresql.service`.
+# - psql substitutes `:'pw'` only from stdin or -f, never with -c.
 {
   config,
   lib,

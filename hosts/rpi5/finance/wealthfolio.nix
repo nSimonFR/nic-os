@@ -1,111 +1,28 @@
-# hosts/rpi5/finance/wealthfolio.nix
+# Wealthfolio, investment tracker, web edition: a static Axum binary + SPA from the upstream
+# image (pkgs/services/wealthfolio.nix). SQLite at /var/lib/wealthfolio/wealthfolio.db,
+# dumped by backups.nix. Always on: ~12 MB idle, less than a socket-activate proxy would save.
 #
-# Wealthfolio — private investment/portfolio tracker, web (server) edition.
-# Single static Axum binary + prebuilt SPA, extracted from the upstream image by
-# pkgs/services/wealthfolio.nix (which explains why it is not built from source).
-#
-# Storage is SQLite at /var/lib/wealthfolio/wealthfolio.db — no Postgres, so it
-# reaches Storj via the dedicated dump unit in backups.nix, not
-# `services.postgresqlBackup`. `/var/lib` is on the SSD, outside /mnt/data,
-# which restic is the only thing covering: without that unit this DB would be
-# unbacked from the day it landed (the Karakeep failure mode).
-#
-# Memory-constrained RPi5: measured RSS is ~12 MB idle and ~31 MB after a market
-# data fetch — an order of magnitude below airtrail/beaverhabits — so it is NOT
-# put behind socket-activate idle sleep. A proxy would cost more (a resident
-# systemd-socket-proxyd, a wake latency on every first request, a readiness
-# probe to get wrong) than the ~12 MB it would reclaim, and the 4-hourly broker
-# sync scheduler wants to actually run.
-#
-# THE AI ASSISTANT IS DB STATE, NOT CONFIG. There is no WF_AI_* env knob: the
-# whole provider config lives in one `app_settings` row (`ai_provider_settings`)
-# written through PUT /api/v1/ai/providers/settings. Ours points the built-in
-# "openai" provider at tiny-llm-gate (customUrl http://127.0.0.1:4001/v1) with
-# selectedModel gpt-5.6. That row also carries a `modelCapabilityOverrides`
-# entry that is load-bearing and NOT reproducible by a rebuild:
-#
-#   {"gpt-5.6": {"tools": true}, "gpt-6": {"tools": true}}
-#
-# ⚠ Because this is DB state, a fleet-wide model switch does NOT reach
-# Wealthfolio via a rebuild — selectedModel AND a capability override for the
-# new id have to be written at runtime. History: switched to gpt-6 2026-09-07,
-# ROLLED BACK to gpt-5.6 2026-09-09 (Astra burned the ChatGPT plan quota too
-# fast — same rollback as the rest of the fleet). The gpt-6 override is left in
-# place so a switch back is a one-field edit.
-#
-# BOTH PUTs BELOW NEED A LOGGED-IN SESSION, and there is no way to get one from
-# this host unattended: WF_AUTH_REQUIRED=true, /api/v1/ai/providers/settings
-# 401s unauth'd, and the only credential on the box is the argon2id
-# WF_AUTH_PASSWORD_HASH in wealthfolio-env.age — a hash cannot log in. So both
-# switches were applied straight to SQLite instead, which is the recovery path
-# when nobody can type the password:
-#
-#   sudo systemctl stop wealthfolio      # it caches this row in memory
-#   # back up first — this DB is NOT in restic (that covers /mnt/data only):
-#   sudo sqlite3 -readonly /var/lib/wealthfolio/wealthfolio.db \
-#     'select setting_value from app_settings where setting_key="ai_provider_settings";' \
-#     > /var/lib/wealthfolio/ai_provider_settings.<label>.json
-#   # edit selectedModel + modelCapabilityOverrides in that JSON, then
-#   #   update app_settings set setting_value='<json>'
-#   #     where setting_key='ai_provider_settings';
-#   sudo systemctl start wealthfolio
-#
-# Snapshots kept alongside the DB: ai_provider_settings.pre-gpt6.json (the
-# 2026-09-07 state) and .gpt6.json (the 2026-09-09 pre-rollback state).
-#
-# What that CANNOT prove is the last hop: whether the server actually emits
-# tool definitions for the new modelId only shows up in a real assistant
-# reply, and the chat route needs the same login. Ask it a net-worth question
-# in the UI once — a tools answer means the override took, the "switch to a
-# tool-enabled model using the gear icon" line means it did not.
-#
-# Wealthfolio decides tool support from a model catalog baked into the server
-# binary (gpt-5.4 / -mini / -nano only). Any model it does not recognise —
-# which is every model this gate actually serves — resolves to tools=false, so
-# the server sends NO tool definitions and the assistant answers portfolio
-# questions with "I don't have access to your asset allocation with the current
-# model. Please switch to a tool-enabled model using the gear icon". The gear
-# icon is that override; it is per (provider, modelId), so it must be re-set
-# after a DB restore and again for any new selectedModel:
+# The AI assistant is DB state, not config: one `app_settings` row (`ai_provider_settings`)
+# points the "openai" provider at tiny-llm-gate (http://127.0.0.1:4001/v1). A rebuild changes
+# neither the selected model nor its override. The server only sends tools to models in its
+# built-in catalog, so every gate model needs a `tools` override, again after a DB restore:
 #
 #   curl -sb <cookiejar> -X PUT http://127.0.0.1:13345/api/v1/ai/providers/settings \
 #     -H 'Content-Type: application/json' \
 #     -d '{"providerId":"openai","modelCapabilityOverride":
-#          {"modelId":"gpt-5.6","overrides":{"tools":true}}}'
-#   curl -sb <cookiejar> -X PUT http://127.0.0.1:13345/api/v1/ai/providers/settings \
-#     -H 'Content-Type: application/json' \
-#     -d '{"providerId":"openai","selectedModel":"gpt-5.6"}'
+#          {"modelId":"<model>","overrides":{"tools":true}}}'
+#   curl … -d '{"providerId":"openai","selectedModel":"<model>"}'
 #
-# KNOWN-BROKEN, ACCEPTED 2026-08-20 — and it was NOT fixed by GPT-6 either: a
-# bare-curl probe on 2026-09-06 showed gpt-6 (Astra) filling an optional string
-# arg just like gpt-5.6 does, so switching model generation is not a way out.
-# Through the gate's codex surface, gpt-5.6 fills every OPTIONAL string
-# parameter with "" instead of omitting it — reproducible outside Wealthfolio
-# with a bare curl to :4001, and NOT the gate's doing (it forwards the tool
-# schema verbatim and does not set `strict`). Claude, gemma4:e4b and
-# qwen3.6:35b-a3b all omit them correctly.
+# That needs a logged-in session. Without one: stop wealthfolio (it caches the row), back up
+# and edit the row's JSON with sqlite3, start it again.
 #
-# Every other tool tolerates that: get_performance with accountId "" still
-# returns the aggregate, get_net_worth ignores a blank startDate. But
-# `get_asset_allocation` reads a present-but-empty categoryId/taxonomyId as a
-# DRILL-DOWN request, looks up category "", and returns
-# `{holdings: [], totalValue: 0.0, taxonomyName: "Unknown"}` with
-# success: true — so the assistant reports "€0 in holdings" rather than an
-# error. Deterministic, twice out of two runs.
+# Known and accepted: codex models fill optional string arguments with "", and
+# get_asset_allocation reads an empty categoryId as a drill-down, so the assistant reports
+# "€0 in holdings". Use the Allocation page. Claude is no way out: it rejects the
+# `temperature` Wealthfolio always sends.
 #
-# The fix belongs in tiny-llm-gate (drop "" args not in the schema's `required`
-# on the codex response path) and is deliberately NOT taken: routing the
-# assistant at Claude instead is a dead end (claude-opus-5 rejects the
-# `temperature` Wealthfolio always sends, and third-party OAuth draws on
-# unfunded Extra Usage), and a local model gets the groupBy enum wrong. Use the
-# Allocation page for allocation; the assistant is trustworthy on net worth,
-# performance, activities and health.
-#
-# AUTH IS NOT OPTIONAL HERE. Wealthfolio serves the whole portfolio unauth'd
-# unless WF_AUTH_PASSWORD_HASH is set; the tailnet is not a trust boundary worth
-# betting real holdings on. The hash (argon2id PHC string) and WF_SECRET_KEY —
-# which encrypts stored broker/API credentials — both come from the agenix env
-# file so neither lands in the world-readable Nix store.
+# Without WF_AUTH_PASSWORD_HASH the whole portfolio is served without a login. The hash and
+# WF_SECRET_KEY (encrypts stored credentials) come from agenix.
 {
   config,
   pkgs,

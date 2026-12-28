@@ -1,9 +1,5 @@
-# tiny-llm-gate — single Go binary replacing LiteLLM and affine-embed-proxy.
-#
-# Listens on :4001 (formerly LiteLLM), serves both OpenAI and Gemini
-# protocols, and speaks the ChatGPT/Codex Responses API natively (native
-# `type: codex` provider, v0.9.1) for proper token counts and tool_calls —
-# no external codex-proxy. Target RSS: < 15 MiB.
+# tiny-llm-gate: single Go binary on :4001 serving the OpenAI and Gemini protocols, with a
+# native ChatGPT/Codex Responses provider (`type: codex`). Target RSS: < 15 MiB.
 {
   config,
   pkgs,
@@ -81,16 +77,10 @@ in
           discover = true;
         };
 
-        # Codex: native ChatGPT/Codex Responses API. The gate POSTs directly
-        # to chatgpt.com/backend-api/codex/responses, translating OpenAI chat
-        # ↔ Codex Responses in-process (tool calls, streaming, token counts,
-        # reasoning effort). /v1/responses on a codex hop skips translation and
-        # forwards the body as-is: Codex CLI's code-mode tools (additional_tools,
-        # custom `exec`) only survive that path. Authenticated by a
-        # self-refreshing ChatGPT OAuth credential — the gate refreshes against auth.openai.com and persists
-        # the rotated token BACK to `file`, so it must live on writable state
-        # (StateDirectory below), not a read-only secret path. Seeded once from
-        # a valid ChatGPT refresh token.
+        # ChatGPT/Codex Responses API, translated from OpenAI chat in-process. /v1/responses is
+        # forwarded as-is: Codex CLI's code-mode tools only survive that way. The gate refreshes the
+        # OAuth credential and writes it back to `file`, so it must be on writable state
+        # (StateDirectory below), seeded once from a valid ChatGPT refresh token.
         codex = {
           type = "codex";
           base_url = "https://chatgpt.com/backend-api/codex";
@@ -212,21 +202,9 @@ in
   systemd.services.tiny-llm-gate = {
     after = [ "network.target" ];
 
-    # Writable state for the codex provider's OAuth credentials. The native
-    # oauth_chatgpt loader refreshes the ChatGPT access token and persists the
-    # rotated refresh token back to codex-credentials.json, so — unlike a read-only
-    # agenix secret — the file must live on a path the
-    # DynamicUser can write. systemd owns the StateDirectory itself as the
-    # runtime DynamicUser, but does NOT reliably re-chown a credentials file
-    # seeded out-of-band: a root-owned seed stays root-owned and the gate gets
-    # EACCES at startup. The ExecStartPre chown forces the seed file to match
-    # the StateDirectory's runtime owner on each start.
-    #   "+" runs it as root (the DynamicUser can't chown);
-    #   "-" tolerates a missing file — on a fresh box codex simply stays
-    #       disabled (non-fatal provider init) until the file is seeded, while
-    #       the rest of the gate keeps serving.
-    # Seed once with a valid ChatGPT refresh token; the gate owns rotation
-    # writes thereafter (as the same DynamicUser, so ownership stays correct).
+    # Holds the codex OAuth credentials, which the gate rotates. systemd doesn't reliably
+    # re-chown a file seeded as root and the gate then gets EACCES, so ExecStartPre does it:
+    # "+" runs it as root, "-" tolerates a missing file (codex stays disabled, the rest serves).
     serviceConfig = {
       StateDirectory = "tiny-llm-gate";
       StateDirectoryMode = "0700";

@@ -16,7 +16,7 @@ let
   ];
 
   # Every service that declared a public face, in `public.order`
-  # (hosts/rpi5/lib/service-registration.nix). Was services-registry.nix.
+  # (hosts/rpi5/lib/service-registration.nix).
   #
   # A service with no `tile` is routed but renders nothing — the front proxy, the
   # MCP gateway, the notify aggregator, the Epic captcha portal, and homepage

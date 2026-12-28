@@ -1,42 +1,20 @@
-# hosts/rpi5/life/showmycards.nix
+# ShowMyCards, Magic collection manager (pkgs/services/showmycards.nix). The Go backend
+# (127.0.0.1:<backendPort>) owns the SQLite DB; the SvelteKit frontend serves the UI and
+# proxies /api/* to it server-side.
 #
-# ShowMyCards — self-hosted Magic: The Gathering collection manager
-# (showmycards/showmycards), built from source via pkgs/services/showmycards.nix (the
-# upstream image is amd64-only). Go/Fiber backend + SvelteKit (adapter-node)
-# frontend, SQLite. No containers.
+# ⚠ DISK: keeps only en + fr of Scryfall's `all_cards` (~0.9 GB, filter in the package). The
+#   DB stays on /mnt/data: a full import once filled the root fs.
 #
-# Two processes:
-#   * showmycards-backend  — Go API on 127.0.0.1:<backendPort>. Owns the SQLite
-#     DB + a cache dir under DATA_DIR. Localhost-only; never Tailscale-served.
-#   * showmycards-frontend — adapter-node HTTP server. Serves the UI and proxies
-#     /api/* to the backend SERVER-SIDE (frontend/src/routes/api/[...path]),
-#     so the browser only ever talks to the frontend — no browser CORS.
-#
-# ⚠ DISK: imports the full Scryfall `all_cards` feed but keeps only en + fr
-#   (filter in pkgs/services/showmycards.nix) — 171158 of 535598 objects, ~0.9 GB. The DB
-#   lives on /mnt/data, NEVER on / (~96% full — importing all_cards to / is what
-#   filled the root fs on 2026-07-26). Widening the languages means editing that
-#   filter and re-importing from a deleted DB (see below).
-#
-# ⚠ FIRST BOOT / bulk import: the backend AUTO-triggers the all_cards import
-#   when the DB is empty (main.go: bulkDataService.TriggerInitialImport). That
-#   import runs as a background job with no HTTP traffic, so the socket-activation
-#   idle timer (below) would stop the service and kill it mid-stream. For the
-#   one-time initial import: stop the proxy socket and run the backend directly
-#   until it finishes, watching `df -h /mnt/data`:
+# ⚠ FIRST BOOT: an empty DB triggers the import, a background job the idle timer would kill.
+#   Run the backend directly until it finishes:
 #       sudo systemctl stop showmycards-proxy.socket showmycards-frontend
-#       sudo systemctl start showmycards-backend      # import begins; watch logs + df
-#   Re-enable normal idle-sleep once the DB is populated. The Scryfall refresh
-#   scheduler runs in-process, so scheduled refreshes only fire while the service
-#   is awake — acceptable for a personal collection tool.
+#       sudo systemctl start showmycards-backend
 #
-# ⚠ A PARTIAL IMPORT IS STICKY. TriggerInitialImport is gated on HasBulkData()
-#   — "any card rows at all", not "import complete" — so a half-finished import
-#   makes every later start log "bulk data already exists, skipping initial
-#   import" and strand you on a partial catalogue. There is no resume; retrying
-#   means wiping the DB first:
-#       sudo systemctl stop showmycards-proxy.socket showmycards-frontend showmycards-backend
+# ⚠ A PARTIAL IMPORT IS STICKY: any card row makes later starts skip it. To retry, or to
+#   change the languages, stop all three units and delete the DB:
 #       sudo rm -f /mnt/data/showmycards/database.db{,-wal,-shm}
+#
+# Scryfall refreshes run in-process, so only while the service is awake.
 {
   config,
   pkgs,
@@ -129,17 +107,9 @@ in
     };
   };
 
-  # ── Read-only guard for the tailnet (nginx) ────────────────────────────────
-  # ShowMyCards has NO authentication of any kind — no token, no session, every
-  # write unguarded — and since moxfield-sync.nix made Moxfield the single writer,
-  # anything edited in this UI is silently reverted on the next daily sync. Better
-  # to refuse the edit than to accept it and throw it away overnight.
-  #
-  # The filter sits in FRONT of the socket-activate proxy rather than on it, because
-  # :8330 is also how moxfield-sync writes. Tailscale Serve points at this vhost
-  # (nic.services.showmycards.public.backend), so browsers get read-only while the sync — which
-  # talks to 127.0.0.1:8330 directly, and is not reachable from the tailnet — keeps
-  # full access. Read-only is therefore a property of the ROUTE, not the service.
+  # Read-only guard for browsers: ShowMyCards has no authentication, and moxfield-sync reverts
+  # any edit made in its UI. Tailscale Serve points here; the sync writes to 127.0.0.1:8330
+  # directly.
   services.nginx.virtualHosts."showmycards-ro" = {
     listen = [
       {

@@ -227,15 +227,9 @@ in
         "backups"
       ];
 
-  # ── Socket-activated idle sleep (hosts/rpi5/lib/socket-activate.nix) ──────────
-  # Immich is the first Funnel-exposed service in the socket-activate set:
-  # idleSec=1800 (not 600) dampens wake noise from public bot probes hitting
-  # the :10000 funnel URL. There is no local ML worker to sleep with anymore
-  # (ML runs on beast) — the API tier sleeps on its own. BullMQ jobs queue in
-  # Redis and resume on wake. @nestjs/schedule cron ticks that fall in the
-  # asleep window are simply missed — no catch-up on wake: no memory was
-  # generated after 2026-10-14. immich-nightly-wake below keeps the 03:00
-  # NightlyJobs tick (memories, cleanups, DB dump) inside a waking window.
+  # idleSec=1800, not 600: bots probing the public :10000 funnel would wake it too often. Queued
+  # BullMQ jobs resume on wake, but cron ticks missed while asleep are lost; immich-nightly-wake
+  # below keeps the 03:00 one (memories, cleanups, DB dump).
   services.socketActivate.immich = {
     enable = true;
     realUnit = "immich-server.service";
@@ -267,23 +261,10 @@ in
     };
   };
 
-  # ── Service registration (hosts/rpi5/lib/service-registration.nix) ──────────────
-  # library + upload live on the HDD under /mnt/data/immich, so restic covers
-  # the photos directly.
-  #
-  # The database is a different story, and it took a 34-day outage to notice.
-  # Immich's own nightly dump goes to /mnt/data/immich/backups, which is a bind
-  # mount of the SSD — restic's --one-file-system (storj-backup.nix) does not
-  # cross it, so those dumps never leave the machine. That job had ALSO been
-  # failing every night since 2026-07-09 (pg_dump denied on postgres-owned tables
-  # left behind by a face re-merge), and Immich's own job-queue counter reported
-  # `backupDatabase: failed 0` throughout.
-  #
-  # So the photos were covered and the database that indexes them was not, by two
-  # independent failures at once. `postgres` here puts it in
-  # services.postgresqlBackup, whose dumps land on the HDD and DO reach Storj —
-  # a path that does not depend on Immich's own job working, or on anyone
-  # noticing that it has stopped.
+  # Library and uploads are on /mnt/data/immich, which restic covers. The database needs
+  # `postgres`: Immich's own dumps go to a bind mount of the SSD, which restic's
+  # --one-file-system skips, and its job counter showed no failure through 34 days of failed
+  # dumps.
   nic.services.immich = {
     backup = [
       "mnt-data"

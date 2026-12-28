@@ -1,16 +1,7 @@
-# Central debounced Telegram notifier for agent notifications.
-#
-# All agent notification hooks across every machine (Claude Code `Notification`
-# hook + Pi `agent_end` extension, on rpi5/BeAsT/nBookPro) POST to this service
-# over the tailnet. It pools them into one shared stream and sends a single
-# Telegram digest only after a quiet period (or at most every MAX seconds),
-# replacing the old per-machine /tmp coalescing that fired immediately and
-# spammed thousands of messages a day. See the `claude-notify-aggregator`
-# entry point of the nicos-scripts package (hosts/rpi5/scripts/lib/).
-#
-# Bound to 127.0.0.1:8088; exposed tailnet-wide via Tailscale Serve
-# (nic.services.claude-notify below — no tile, so nothing renders on the
-# dashboard).
+# Debounced Telegram notifier: agent hooks on every machine POST here over the tailnet, and
+# it sends one digest after a quiet period (or at most every MAX seconds). Listens on
+# 127.0.0.1:8088, exposed by Tailscale Serve. Code: `claude-notify-aggregator` in
+# nicos-scripts.
 {
   pkgs,
   telegramChatId,

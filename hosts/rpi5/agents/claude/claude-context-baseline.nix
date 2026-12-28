@@ -1,22 +1,8 @@
-# Alert when new Claude Code sessions start with too much baseline context.
-#
-# A session's baseline is what its FIRST request costs before any work happens
-# (system prompt + CLAUDE.md + tool/MCP schemas + skills). On 2026-08-17 MCP
-# schemas stopped being deferred behind ToolSearch — server-side, on an unchanged
-# client — and bridge sessions went from ~50k to ~134k against a 200k window.
-# Nothing failed, no unit went red, and the only symptom was sessions compacting
-# every few tool calls; it took a transcript-archaeology session to find. This
-# hourly oneshot turns that class of regression into a page.
-#
-# It complements rather than duplicates the `deniedMcpServers` entries in
-# .claude/settings.json: those pin the four connectors already known to be
-# expensive. A new connector, a new plugin, a fatter CLAUDE.md, or the next
-# upstream deferral change all move the baseline without touching that file.
-#
-# On-demand check: sudo systemctl start claude-context-baseline
-#                  (then journalctl -u claude-context-baseline -n 5)
-# See the `claude-context-baseline` entry point of the nicos-scripts package
-# (hosts/rpi5/scripts/lib/nicos_scripts/claude/context_baseline.py).
+# Hourly alert when new Claude Code sessions start with too much context: the cost of their
+# first request (system prompt, CLAUDE.md, MCP schemas, skills). On 2026-08-17 a server-side
+# change took it from ~50k to ~134k tokens with no error, only constant compaction.
+# On demand: `sudo systemctl start claude-context-baseline`, then its journal.
+# Code: hosts/rpi5/scripts/lib/nicos_scripts/claude/context_baseline.py.
 {
   config,
   pkgs,

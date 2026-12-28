@@ -1,32 +1,10 @@
-# storj-backup.nix — the off-site half: restic pushes /mnt/data to Storj.
+# Off-site backup: restic pushes /mnt/data to Storj, and nothing else. A service's state gets
+# there by living on the HDD (`mnt-data`) or through a nightly dump under /mnt/data/backups
+# (`postgres` / `unit`), see lib/service-registration.nix.
 #
-# Everything that reaches Storj reaches it through this one unit, because
-# /mnt/data is the only path it backs up. A service's state gets there either by
-# living on the HDD already (`backup = [ "mnt-data" ]`) or by a nightly dump unit
-# writing under /mnt/data/backups (`postgres` / `unit`) — see
-# lib/service-registration.nix.
-#
-# ── Ordering ────────────────────────────────────────────────────────────────
-# Which means restic must not run *while* those dumps are being written. It used
-# to: the timer was 03:00 with `RandomizedDelaySec = 1h`, so it started somewhere
-# in 03:00–04:00, and the dumps ran 03:00 (postgres), 03:15 (vaultwarden,
-# forgejo), 03:45 (gramps-web, wakapi), 04:00 (beaverhabits), 04:15
-# (karakeep). Two consequences, both silent:
-#
-#   * restic could read a `.gz` mid-`gzip` and upload a truncated dump;
-#   * karakeep and beaverhabits, whose timers usually fired after restic had
-#     finished, were shipped a day stale every single night.
-#
-# So the timer now sits at 04:30 — after the last dump — and the unit is ordered
-# `After=` every dump unit as a backstop for the pathological case (a large
-# `pg_dump` still running at 04:30 holds restic until it finishes; ordering
-# applies to queued jobs, so an already-completed dump costs nothing).
-#
-# `After=` only, deliberately not `Wants=`: a dump that fails must not stop the
-# upload of the twenty that succeeded. A failed dump leaves restic uploading
-# yesterday's file; `backup-freshness` below is what notices — including a unit
-# that exits 0 having written nothing, which is how Immich's `pg_dump` went 34
-# days unseen.
+# It must not run while dumps are being written (truncated or day-old files): the timer is at
+# 04:30, after the last one, and the unit is `After=` every dump unit. Not `Wants=`: a failed
+# dump must not stop the upload of the others; `backup-freshness` below reports it.
 {
   config,
   lib,

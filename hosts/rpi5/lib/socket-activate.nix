@@ -1,21 +1,12 @@
-# hosts/rpi5/lib/socket-activate.nix
+# Put HTTP services behind `systemd-socket-proxyd --exit-idle-time=`, so they only use RAM
+# while traffic flows.
 #
-# Put HTTP services behind `systemd-socket-proxyd --exit-idle-time=` so they
-# only run while traffic is flowing. Saves RSS on memory-pressured hosts.
+#   1. The first connection to <name>-proxy.socket starts <name>-proxy.service, which starts
+#      realUnit, waits for the optional ready probe, then proxies to cfg.backend.
+#   2. After cfg.idleSec without a connection the proxy exits, realUnit stops
+#      (StopWhenUnneeded) and the socket re-arms.
 #
-# Lifecycle per service:
-#   1. <name>-proxy.socket listens on cfg.listen (e.g. 127.0.0.1:3100).
-#   2. First connection activates <name>-proxy.service.
-#   3. <name>-proxy.service BindsTo/After realUnit (and an optional ready
-#      probe), then exec systemd-socket-proxyd → cfg.backend.
-#   4. After cfg.idleSec without an active connection, the proxy exits.
-#   5. realUnit becomes unneeded (unitConfig.StopWhenUnneeded = true) and stops.
-#   6. The socket re-arms; next connection repeats from step 2.
-#
-# v1 is intentionally constrained:
-#   - exactly one `listen` entry per service (option type lifts later)
-#   - no TLS, no pre-warm schedule
-#   - workers may only specify policy = sleepWith
+# One `listen` per service, no TLS; workers only support policy = sleepWith.
 {
   config,
   lib,

@@ -118,15 +118,9 @@ in
     fi
   '';
 
-  # Homebrew 6 refuses to load formulae/casks from non-official taps unless they
-  # are trusted (HOMEBREW_REQUIRE_TAP_TRUST). We deliberately use several third-party
-  # taps (dbt-labs, jorgelbg, jundot, rhettbull, auth0, sikarugir, …), so the
-  # `darwin-rebuild` `brew bundle` step fails on them. Disable the requirement
-  # system-wide via Homebrew's env file — read from /etc (which is set up before the
-  # bundle runs) on every brew invocation, independent of HOME/XDG.
-  # Also skips Mac App Store apps in `brew bundle`: its `mas upgrade` hangs the
-  # deploy; macOS updates them itself. Same for pkg casks (skippedCasks): their
-  # installer needs sudo, which activation cannot answer (deploy #158).
+  # Read from /etc by every brew call, whatever HOME is. Homebrew 6 refuses untrusted
+  # third-party taps, which we use on purpose. Mac App Store apps and `skippedCasks` are left
+  # out of `brew bundle`: `mas upgrade` hangs the deploy and pkg installers need sudo.
   # `brew-install-skipped` installs both; they self-update.
   environment.etc."homebrew/brew.env".text = ''
     HOMEBREW_NO_REQUIRE_TAP_TRUST=1

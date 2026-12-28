@@ -4,30 +4,16 @@
   lib,
   ...
 }:
-# immich-adopt — keep other people's shared photos as photos *I* own.
+# immich-adopt re-uploads photos other people share so that I own them: a shared asset stays
+# on the sharer's account and disappears when they delete it.
 #
-# An Immich asset has exactly one owner and album sharing does not change that:
-# adding an asset to any album needs `Permission.AssetShare`, which resolves to
-# owner-OR-partner and nothing else. Partner sharing fixes the permission but not
-# the ownership — the assets stay on the sharer's quota, and the day they delete a
-# photo (or their account) it leaves my albums with it. `immich-adopt` takes the
-# durable half: re-upload the original under my ownership.
+# One entry per person, landing in `target`:
+#   owner  = <user id>    every asset they own (needs partner sharing)
+#   source = <album id>   only that album
 #
-# One entry per person below. Each is either:
-#   owner  = <user id>    every asset they own (needs partner sharing to read it)
-#   source = <album id>   only what is in that album (no partner sharing needed)
-# and both land in `target`. Adding a third person is an entry here, nothing else.
-#
-# Deliberately no `--replace` anywhere: the sharer keeps their own album entries,
-# so they keep their contributor credit and any comments on them. The cost is that
-# an album ends up holding both copies of anything adopted; that is the price of
-# not rewriting someone else's history.
-#
-# Per-person state files (never one shared file — two units writing the same path
-# would race) are what keep a nightly run cheap: an already-adopted asset is not
-# re-downloaded. Losing one is survivable, not fatal — the server rejects a
-# duplicate checksum per owner and hands back the existing id, so a rebuilt cursor
-# re-links instead of re-copying.
+# No `--replace`: the sharer keeps their own album entries, so an album holds both copies.
+# One state file per person (units must not share one); if lost, duplicates are re-linked by
+# checksum, not copied again.
 let
   stateDir = "/var/lib/immich-adopt";
 

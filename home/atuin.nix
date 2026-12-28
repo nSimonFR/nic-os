@@ -12,15 +12,9 @@ let
   atuinBin = "${unstablePkgs.atuin}/bin/atuin";
   dataDir = "${config.home.homeDirectory}/.local/share/atuin";
 
-  # launchd's KeepAlive can only relaunch a daemon it started — it cannot adopt
-  # one it didn't. If an orphaned atuin daemon (e.g. one left over from before
-  # this agent existed, or surviving an atuin version bump) already holds the
-  # pidfile lock + socket, `atuin daemon start` exits on the busy lock (18.16.1
-  # takes the `force = false` path and never probes/stops the holder), so launchd
-  # just crash-loops while clients keep talking to the stale daemon. Adopt first:
-  # stop whatever currently holds the pidfile, clear the stale socket, then exec
-  # the daemon so launchd tracks the new process. On a normal (re)start the
-  # recorded pid is already dead, so nothing is killed.
+  # launchd cannot adopt a daemon it didn't start: if an orphan holds the pidfile lock,
+  # `atuin daemon start` exits (18.16.1) and launchd crash-loops while clients talk to the
+  # old one. So stop whatever holds the pidfile, clear the socket, then exec the daemon.
   atuinDaemonStart = pkgs.writeShellScript "atuin-daemon-start" ''
     set -u
     export PATH="${pkgs.coreutils}/bin:$PATH"

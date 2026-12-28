@@ -1,23 +1,15 @@
-# mautrix-imessage on the Mac: the only bridge that cannot live on rpi5, since it
-# reads Messages' chat.db and sends through AppleScript. rpi5's Tuwunel pushes
-# events to this appservice over the tailnet (registration: hosts/rpi5/messaging/
-# bridges.nix, same tokens through agenix), so no wsproxy is involved. The bridge
-# listens on loopback; tailmux's `serve` entry for the port (configuration.nix)
-# is what the tailnet address reaches.
+# mautrix-imessage has to run on the Mac: it reads Messages' chat.db and sends through
+# AppleScript. rpi5's Tuwunel pushes events over the tailnet (registration in
+# hosts/rpi5/messaging/bridges.nix); tailmux's `serve` entry exposes the loopback port.
 #
-# launchd runs a copy of the binary at a fixed path,
-# ~/.local/libexec/mautrix-imessage/mautrix-imessage, with no wrapper script: TCC
-# blamed a wrapper's nix bash, so a grant on the binary stayed denied (09/12).
-# desktop.nix signs the copy with the local certificate, so the grant survives bumps.
+# launchd runs a copy of the binary at a fixed path with no wrapper script (TCC blames a
+# wrapper's bash, so the grant is denied); desktop.nix signs it so grants survive bumps.
 #
-# Needs, by hand and once (`mautrix-imessage -p` only tests the terminal you run
-# it from; check the agent with `lsof -c mautrix-imessage` showing chat.db open,
-# or `mac-doctor`):
-#   - signed in to Messages.app
-#   - Full Disk Access for the copy above (⌘⇧G in the file picker)
-#   - Contacts, and Automation → Messages, on first prompt
-# Normal Mac mode, SIP stays on: Matrix → iMessage carries text and attachments
-# only (no replies, reactions, edits, read receipts).
+# By hand, once: sign in to Messages.app; Full Disk Access for
+# ~/.local/libexec/mautrix-imessage/mautrix-imessage (⌘⇧G in the file picker); Contacts and
+# Automation → Messages on first prompt. Check with `mac-doctor`; `mautrix-imessage -p` only
+# tests the terminal it runs in. SIP stays on, so Matrix → iMessage carries text and
+# attachments only.
 {
   config,
   lib,

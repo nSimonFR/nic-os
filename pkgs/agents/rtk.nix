@@ -1,19 +1,8 @@
-# RTK — Rust Token Killer (rtk-ai/rtk). A CLI proxy that rewrites verbose dev
-# commands (`git status` → `rtk git status`, …) so an LLM sees 60–90% fewer
-# tokens of command output.
-#
-# Built from source via the `rtk-src` flake input (flake.nix, `flake = false`,
-# version from its tag through pkgs/pins.nix), NOT a prebuilt release binary — keeps the build in-tree and reproducible like
-# the repo's other source inputs (picoclaw-src, cyrus-src, goplaces-src).
-#
-# Build notes (verified against v0.51.0):
-#   - Pure-Rust crates.io deps; Cargo.lock has no git sources, so
-#     `cargoLock.lockFile` alone suffices (no outputHashes/vendorHash).
-#   - `rusqlite { features = ["bundled"] }`, but nixpkgs' cargo setup hook sets
-#     LIBSQLITE3_SYS_USE_PKG_CONFIG=1 (26.11), so it links the system sqlite.
-#   - `ureq` uses rustls → no OpenSSL.
-#   - rtk's release profile is `lto = true, codegen-units = 1` → a heavy compile.
-#     On the rpi5 build with `--max-jobs 1 -j1` (won't hit a binary cache).
+# RTK rewrites verbose dev commands so an LLM sees far fewer tokens of output. Built from the
+# `rtk-src` flake input (pkgs/pins.nix).
+# nixpkgs' cargo hook sets LIBSQLITE3_SYS_USE_PKG_CONFIG=1, so it links the system sqlite
+# despite rusqlite's `bundled` feature. lto + codegen-units=1 make it a heavy compile: on the
+# rpi5, use `--max-jobs 1 -j1`.
 {
   lib,
   rustPlatform,

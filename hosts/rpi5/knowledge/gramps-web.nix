@@ -1,22 +1,9 @@
-# gramps-web.nix — host wiring for Gramps Web (genealogy).
-#
-# The package + base service live in the gramps-web-nix flake
-# (github:nSimonFR/gramps-web-nix, imported in flake.nix) — same pattern as
-# sure-nix / reactive-resume-nix. This file only does the nic-os-specific bits:
-# enable the module, point it at shared Redis + the agenix secret, and wrap it
-# with socket-activation. Frontend + gunicorn/celery come from the module.
-#
-# Not behind the 443 front-proxy path-mux (front-proxy.nix): Gramps Web's SPA
-# hardcodes absolute API paths and its service worker needs root scope, so it
-# can't be reliably served from a subpath (gramps-web#531). It keeps
-# its own origin — a dedicated Tailscale Serve port (5050, see nic.services below).
-#
-# Socket-activated lazy-start (hosts/rpi5/lib/socket-activate.nix): gunicorn binds
-# 127.0.0.1:15051 and a proxy on 127.0.0.1:15050 (the Tailscale Serve backend for
-# 5050) starts gramps-web.service — plus the Celery worker (sleepWith) — on the
-# first connection; both stop after 30 idle minutes (~400 MB, mostly swapped).
-# readyProbe gates the first request on /ready (unauthenticated 200) so a cold
-# gunicorn (slow Gramps GI import) isn't dropped.
+# Gramps Web (genealogy): the package and base service come from the gramps-web-nix flake;
+# this adds shared Redis, the agenix secret and idle sleep.
+# Its own Tailscale Serve port (5050), not the 443 path-mux: the SPA hardcodes absolute API
+# paths and its service worker needs root scope (gramps-web#531).
+# Socket-activated: gunicorn and the Celery worker (~400 MB) stop after 30 idle minutes.
+# readyProbe on /ready covers the slow Gramps GI import.
 {
   config,
   redisHost,

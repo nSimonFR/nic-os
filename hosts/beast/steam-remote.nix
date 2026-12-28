@@ -33,21 +33,14 @@ let
   '';
 in
 {
-  # Headless Steam Big Picture session (gamescope) for Steam Remote Play through the Steam
-  # Link app when nobody is at the screen. Started at boot; while it runs beast never
-  # auto-powers off (non-greeter login).
-  #   start: ssh beast sudo systemctl start steam-remote
-  #   stop:  ssh beast sudo systemctl stop steam-remote   (stays off until the next boot)
-  # Headless at the Steam Deck's 1280x800: the stream matches the Deck, and the physical
-  # screen and greeter are left alone.
-  # Agents can see it with: XDG_RUNTIME_DIR=/run/user/1000 gamescopectl screenshot /tmp/x.png
-  # Off while Hyprland runs: its Steam opens every pad on beast through Steam Input, so a
-  # desk game (vodka, a desktop Steam) loses them. steam-remote-yield below stops it when
-  # hyprland-session.target starts and starts it again when the target stops; the
-  # ExecCondition below refuses any other start while Hyprland runs.
-  # 2026-12-15: two auto-upgrades (11:17, 11:47) started it under a logged-in Hyprland; its
-  # gamescope then segfaulted in the NVIDIA driver (createScratchResources) at every start,
-  # every 11 s for 2.5 h (721 core dumps) beside a running GTA VI, until a GPU hang and reset.
+  # Headless Steam Big Picture session for the Steam Link app, at the Deck's 1280x800. Started
+  # at boot; while it runs beast never auto-powers off (non-greeter login).
+  #   ssh beast sudo systemctl start|stop steam-remote   (a stop lasts until the next boot)
+  #   XDG_RUNTIME_DIR=/run/user/1000 gamescopectl screenshot /tmp/x.png
+  # Never beside Hyprland: its Steam takes every pad through Steam Input, and gamescope
+  # segfaults in the NVIDIA driver at each start (2026-12-15, ended in a GPU hang).
+  # steam-remote-yield below stops and restarts it around the session; the ExecCondition
+  # refuses any other start.
   systemd.services.steam-remote = {
     description = "Headless Steam Big Picture session for remote play";
     # A crash loop gives up (5 starts in 2 min); it can start again 2 min later, or at once

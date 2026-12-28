@@ -1,30 +1,11 @@
-# FreeReps — self-hosted Apple Health server (github.com/meltforce/FreeReps, MIT).
+# FreeReps, an Apple Health server. Upstream ships only a docker-compose stack; this is one Go
+# binary with the React dashboard embedded, run by hosts/rpi5/life/freereps.nix.
 #
-# Upstream ships only a docker-compose stack (a `timescale/timescaledb` image +
-# `meltforce/freereps`). This builds the same thing natively: one Go binary with
-# the React dashboard baked in, against the rpi5's existing Postgres cluster.
+# `server/web.go` embeds `web/dist`, which is not in the repo: `preBuild` copies `frontend`
+# there before the compile.
 #
-# The iPhone side is NOT built here — it is the free App Store app
-# (apps.apple.com/app/id6760661354), which takes an arbitrary host+port, so it
-# talks to whatever origin hosts/rpi5/life/freereps.nix declares.
-#
-# ── Two-stage build ──────────────────────────────────────────────────────────
-# `server/web.go` is `//go:embed all:web/dist`, and `.gitignore` excludes
-# `server/web/dist` — so the checkout has no `dist` and the Go compile fails
-# outright without one. `frontend` below produces it and `preBuild` drops it in
-# place before the embed is resolved. That ordering is load-bearing, not tidiness.
-#
-# Source and version: the `freereps-src` flake input (pkgs/pins.nix). TWO
-#   HASHES move with a tag bump: `frontend.npmDepsHash` and `vendorHash`.
-#   Renovate's postUpgradeTask (scripts/nix-fix-hashes.py --write) recomputes
-#   both in the same commit; `frontend` is in passthru so the script can build
-#   its npmDeps. By hand: run that script on this file, or lib.fakeHash + build.
-#
-#   Unlike showmycards.nix's per-arch npm FODs, `npmDepsHash` here is ONE value
-#   across aarch64 and x86_64: buildNpmPackage walks package-lock.json with
-#   prefetch-npm-deps, which downloads every entry regardless of its os/cpu
-#   field. The lockfile does carry the linux-arm64-gnu binaries for oxide,
-#   rollup and lightningcss, which is what makes the aarch64 build work at all.
+# A tag bump moves `frontend.npmDepsHash` and `vendorHash`: scripts/nix-fix-hashes.py --write
+# (`frontend` is in passthru for it). npmDepsHash is the same on both architectures.
 {
   lib,
   buildGoModule,
@@ -116,17 +97,9 @@ in
     cp -R ${frontend}/dist/. web/dist/
   '';
 
-  # The vendor FOD is built from the SAME attrs as the main derivation (that is
-  # what overrideModAttrs exists for), so it inherits `preBuild` above and would
-  # take a dependency on the entire Vite build just to run `go mod download`.
-  # Worse, it makes a frontend failure surface as "go-modules: 1 dependency
-  # failed", which is where the vendorHash bring-up actually got stuck. Drop it.
-  #
-  # `postPatch` goes too, for a different reason: it only edits .go files, never
-  # go.mod or go.sum, so it cannot change what `go mod download` fetches — but
-  # leaving it in makes every source patch invalidate the vendor derivation and
-  # re-download the whole tailscale/gvisor module set to produce a byte-identical
-  # output. Nulling it here keeps vendorHash stable across future patches.
+  # The vendor derivation inherits these attributes. Drop preBuild, or `go mod download` depends
+  # on the whole Vite build; drop postPatch (only .go files), or every source patch re-downloads
+  # all the modules.
   overrideModAttrs = _: {
     preBuild = null;
     postPatch = null;

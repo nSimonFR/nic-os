@@ -8,7 +8,7 @@ let
   ts = "${pkgs.tailscale}/bin/tailscale";
 
   # Every service that declared a public face, in `public.order`
-  # (hosts/rpi5/lib/service-registration.nix). Was services-registry.nix.
+  # (hosts/rpi5/lib/service-registration.nix).
   entries = config.nic.publicEntries;
 
   # `proxied` entries are fronted by the nginx path-mux (front-proxy.nix) behind the

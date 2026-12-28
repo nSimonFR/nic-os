@@ -122,15 +122,9 @@ in
       "hydroxide.service"
       "pocket-id-clients.service"
     ];
-    # SSO through Pocket ID (hosts/rpi5/security/pocket-id.nix). Wakapi runs
-    # OIDC discovery at startup and exits fatally if it fails, so the provider
-    # is only handed over when the issuer answers: the root pre-start writes
-    # the WAKAPI_OIDC_PROVIDERS_0_* env, otherwise an empty file and Wakapi
-    # starts password-only. If discovery still fails (Pocket ID dropped after
-    # the probe), the failed exit sets ssoOff and the restart is password-only;
-    # without it the socket re-triggers until trigger-limit-hit and :3030 stays
-    # down. The next clean stop (idle sleep) clears it, so SSO is back on the
-    # following wake. Wakapi matches on provider + sub only: an existing
+    # Pocket ID SSO. Wakapi exits if OIDC discovery fails at startup, so the root pre-start only
+    # hands over the provider when the issuer answers. If discovery still fails, the failed exit
+    # sets ssoOff and the restart is password-only; the next clean stop clears it. An existing
     # account is linked once by hand (users.auth_type/sub).
     serviceConfig = {
       ExecStartPre = [ "+${wakapiSsoEnv}" ];

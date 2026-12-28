@@ -1,12 +1,7 @@
-# OneCLI (hosts/rpi5/security/onecli.nix) for Claude sessions off the Pi
-# (the Mac, beast): opt-in, never a global proxy.
-#
-# The Pi's proxy reaches less than the Mac does
-# (not the work tailnet), so a session-wide HTTPS_PROXY broke every host the Pi
-# can't see, with a misleading x509 (2026-11-03). A session only gets
-# AGENT_VAULT_ENV; a skill that needs a brokered key sources it in the same
-# command as its call, exactly like on the Pi (shared/skills/ryot).
-# (beast's T3 server is the exception: hosts/beast/t3code.nix proxies it whole.)
+# OneCLI (hosts/rpi5/security/onecli.nix) for Claude sessions on the Mac and beast: opt-in,
+# never a global proxy, because the Pi can't reach every host they can (work tailnet).
+# A session only gets AGENT_VAULT_ENV; a skill that needs a brokered key sources it in the
+# same command as its call. Exception: beast's T3 server (hosts/beast/t3code.nix).
 {
   config,
   pkgs,

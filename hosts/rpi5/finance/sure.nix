@@ -46,34 +46,11 @@ let
   # overwriting the route when the admin page is saved.
   sureLlmEnv = {
     OPENAI_URI_BASE = "${apertureUrl}/v1/";
-    # GPT-6 Luna, served by the plan's codex surface since ~2026-09 (4/4 strict
-    # categorisations, same as gpt-6-sol, 2026-09-24). Notes below are the
-    # 5.6-era evaluation that picked the Luna tier for this workload.
-    #
-    # Luna — GPT-5.6's high-volume/extraction tier, which is exactly the shape
-    # of this workload: 20-transaction batches under a strict json_schema, no
-    # reasoning required. "auto" (gemma4:e4b) had 55-80% JSON validation
-    # failure rate, so a codex tier it has to be; gpt-6 works too (verified
-    # 2026-09-06) but ate the plan quota too fast — see the note on the gate.
-    #
-    # Was Sol (`gpt-5.6`), the flagship tier, and that is what makes Sure by
-    # far the heaviest consumer of the ChatGPT plan: Aperture 2026-09-08→21
-    # attributes 3202 of the 3225 gpt-5.6 requests on the whole tailnet to
-    # Sure's `Ruby` client. Sol buys nothing here. Replaying the real
-    # auto_categorize request (37 live categories, 40 labelled transactions,
-    # two batches, gate :4001, 2026-09-21) scored Sol and Luna IDENTICALLY —
-    # 63/80 agreement with the categories Sure already holds, 100% valid
-    # strict JSON, zero out-of-enum category names on both. Luna is ~2x the
-    # wall-clock (≈32s vs ≈17s per batch), which is free: these run in
-    # Sidekiq's medium_priority queue, nothing waits on them.
-    #
-    # NB the tier suffix is load-bearing on the codex surface — see the gate's
-    # `models` block. `gpt-5.5-mini` is NOT a fallback to reach for: the
-    # upstream rejects it outright with "not supported when using Codex with a
-    # ChatGPT account" (probed 2026-09-21); it is no longer declared in the gate.
-    # `openai/` prefix is load-bearing too: Aperture resolves a bare
-    # `gpt-6-luna` to the gate's `asale/gpt-6-luna` alias, which 402'd every
-    # call from 2026-10-18 (1638 failures, nothing categorized).
+    # Luna is the codex tier for bulk extraction. On real auto_categorize batches it matched the
+    # flagship tier (63/80, 100% valid JSON, 2026-09-21), which burnt the ChatGPT plan's quota;
+    # local gemma4 failed JSON validation 55-80% of the time.
+    # The tier suffix matters (upstream rejects `gpt-5.5-mini` on a ChatGPT account), and so does
+    # `openai/`: Aperture resolves a bare `gpt-6-luna` to `asale/gpt-6-luna`, which answers 402.
     OPENAI_MODEL = "openai/gpt-6-luna";
     OPENAI_ACCESS_TOKEN = "unused"; # real auth lives in the gate's codex OAuth
     # The 2048 default leaves only 1280 input tokens, but the auto_categorize
@@ -119,21 +96,12 @@ in
     environmentFile = "/run/agenix/sure-app-env";
     databaseUrl = "postgresql://sure_user@${pgHost}/sure_production";
     redisUrl = "redis://${redisHost}:${toString redisPort}/2";
-    # Stop the AI auto-categorizer from labeling internal transfers
-    # (kind=funds_movement) — it mislabeled Livret A moves as "Investment
-    # Contributions". Optional source patch, enabled here per-deployment.
-    #
-    # coinstats-balance-holdings-fallback: keep CoinStats-synced crypto wallets
-    # from collapsing to $0 when the CoinStats free-tier credit limit is reached
-    # (every wallet endpoint 406s → zero-balance snapshot → reverse materializer
-    # sets cash = -holdings). Anchors the account to its preserved holdings value
-    # instead. See nSimonFR/sure-nix#17.
-    #
-    # editable-linked-transaction-date: re-enable editing the date of
-    # connector-imported (linked?) transactions. Upstream disables the date
-    # field on any entry with an external_id, which is all of them here; the
-    # lock is UI-only (server permits :date and marks the entry user_modified
-    # so sync won't overwrite it). See nSimonFR/sure-nix#18.
+    # Optional source patches from sure-nix, enabled here:
+    # - auto-categorize-skip-transfers: the AI labelled Livret A moves "Investment Contributions".
+    # - coinstats-balance-holdings-fallback: keep wallets at their last holdings instead of $0
+    #   when CoinStats' free credits run out (nSimonFR/sure-nix#17).
+    # - editable-linked-transaction-date: upstream locks the date of imported entries, in the UI
+    #   only (nSimonFR/sure-nix#18).
     patchFlags = {
       auto-categorize-skip-transfers = true;
       coinstats-balance-holdings-fallback = true;
@@ -162,27 +130,8 @@ in
     };
   };
 
-  # ── Keep Sure awake while Sidekiq still has work ─────────────────────────────
-  # Sidekiq lives inside sure-web: the proxy exits after idleSec without an HTTP
-  # connection and StopWhenUnneeded stops sure-web — with Sidekiq's queue depth
-  # invisible to all of it. So the worker gets killed mid-backlog and only
-  # revives when a human next opens the UI.
-  #
-  # That is what broke auto-categorization for 8 days from 2026-09-02: a rule
-  # run left ~950 jobs queued (~7.6h of continuous LLM work at ~40s/job) while
-  # the worker was awake 2-11 minutes per wake, once or twice a day — about
-  # 7 min/day. Categories simply stopped; nothing was wrong with the LLM, the
-  # model, the context budget or the rule.
-  #
-  # No new systemd machinery is needed to fix it: --exit-idle-time restarts on
-  # every connection, so one request inside each idle window holds the whole
-  # tier up. This makes that request ONLY while a queue is non-empty, so idle
-  # sleep is untouched whenever there is genuinely nothing to do. Reordering
-  # Sidekiq's queues was the other candidate and would not have worked —
-  # weights are a per-fetch shuffle, not priorities, and the constraint was
-  # uptime, not order.
-  # The API spec, for Hermes' sure skill to query with jq. Sure serves it at
-  # /api-docs only in development; this one tracks the deployed version.
+  # The API spec, for Hermes' sure skill to query with jq. Sure serves it at /api-docs only in
+  # development; this one tracks the deployed version.
   environment.etc."sure/openapi.json".source =
     pkgs.runCommand "sure-openapi.json" { nativeBuildInputs = [ pkgs.yq-go ]; }
       ''
@@ -190,6 +139,9 @@ in
       '';
 
   systemd.services.sure-drain-keepalive = {
+    # Sidekiq lives in sure-web, which stops after idleSec without a connection, whatever is
+    # queued: ~950 jobs once took over a week (2026-09). While a queue is non-empty, this sends
+    # one request per idle window, which restarts the proxy's idle timer.
     description = "Hold Sure awake while Sidekiq has queued work";
     serviceConfig = {
       Type = "oneshot";
@@ -272,26 +224,9 @@ in
     requires = [ "sure-pg-setup.service" ];
   };
 
-  # ── A second door: Sure at an origin root, for clients that assume they own it ──
-  # The 443 path-mux serves Sure under /sure, which every client that builds its
-  # URLs from the *origin* rather than from the configured base gets wrong:
-  #
-  #   desktop app  — `normalize_server_url` (upstream desktop/src-tauri/src/servers.rs)
-  #                  rebuilds what you type as scheme://host[:port] and THROWS THE
-  #                  PATH AWAY, then health-checks {origin}/up demanding a literal
-  #                  200 and afterwards navigates to {origin}/. Under the mux both
-  #                  are Nextcloud, so it answers "Couldn't reach a Sure server at
-  #                  that address".
-  #   ActionCable  — the JS client connects to a root-absolute /cable regardless of
-  #                  relative_url_root, so live updates 404 under the mux.
-  #   mobile app   — concatenates (baseUrl + "/api/v1/…") and so DOES work under
-  #                  the mux, but only if the sub-path is part of the saved
-  #                  backend_url; drop it and every call lands at the root.
-  #
-  # So Sure gets an origin whose root IS Sure: /up answers, / lands in the app,
-  # and anything else is forwarded with the /sure prefix prepended. Tailnet-only:
-  # the 443 /sure mux is untouched and remains the URL to use from outside the
-  # tailnet.
+  # Sure at an origin root, tailnet-only, for clients that ignore the /sure sub-path of the 443
+  # mux: the desktop app drops the path from the URL you type, and ActionCable connects to a
+  # root-absolute /cable. Everything is forwarded with /sure prepended, except /up.
   services.nginx.virtualHosts."sure-root" = {
     listen = [
       {
@@ -387,21 +322,10 @@ in
       BUNDLE_FORCE_RUBY_PLATFORM = "1";
       HOME = config.services.sure.dataDir;
     };
-    # This oneshot must outlive the sync it triggers: it holds sure-web up (and
-    # sure-worker with it, via sleepWith), so when it exits the worker is torn
-    # down — killing any Sidekiq job still in flight.
-    #
-    # It used to sleep a flat 30s, which was enough only while the Lunchflow
-    # import was small. Once the connector started paging the full history
-    # (~4100 transactions) the import ran past 30s, so every token-rotation sync
-    # was SIGTERMed mid-import — and Sidekiq still marked the Sync `completed`,
-    # so nothing retried and the missing rows were invisible. Observed: 243
-    # transactions silently dropped, no error logged.
-    #
-    # So wait on the real signal instead of a magic number. `Sync.incomplete` is
-    # pending+syncing and covers the child Account syncs the parent spawns, not
-    # just the LunchflowItem sync. Bounded by a deadline so a stuck sync cannot
-    # pin the heavy services up indefinitely.
+    # This oneshot holds sure-web and its Sidekiq worker up, so it must outlive the sync: exiting
+    # early killed the import mid-way, with the Sync still marked `completed` and rows missing.
+    # `Sync.incomplete` also covers the child Account syncs. Bounded so a stuck sync can't pin the
+    # services up.
     script = ''
       echo "[sumeria-sync] Sumeria tokens changed, triggering Sure sync..."
       ${config.services.sure.package}/bin/sure-rails runner '

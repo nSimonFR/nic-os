@@ -6,10 +6,8 @@
   ...
 }:
 {
-  # unstable ships wakatime-cli 2.x (2.26.0 as of 2026-09); stable (25.11) still pins 1.130.1 which
-  # predates the [api_urls] config section. We need >=2.x so ~/.wakatime.cfg's
-  # [api_urls] fan-out (tee heartbeats to self-hosted wakapi alongside
-  # wakatime.com) is honoured. Editor-embedded wakatime clients already run 2.x.
+  # Needs wakatime-cli 2.x: 1.x predates the [api_urls] section of ~/.wakatime.cfg, which also
+  # sends heartbeats to the self-hosted wakapi.
   home.packages = [ unstablePkgs.wakatime-cli ];
 
   # AI transcript sync (Claude, Codex, Hermes…) — off the Claude Code hook,

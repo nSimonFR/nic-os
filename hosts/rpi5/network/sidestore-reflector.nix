@@ -1,33 +1,13 @@
-# SideStore LAN-free refresh reflector.
+# Lets SideStore refresh apps without its on-device VPN: it talks to a fake "computer" at
+# 10.7.0.1. rpi5 advertises that address (configuration.nix) and swaps source and destination
+# to send the packets back to the phone, on Wi-Fi or cellular.
+# https://lantian.pub/en/article/modify-computer/sidestore-without-stosvpn-across-lan.lantian/
 #
-# SideStore re-signs sideloaded apps every 7 days without a computer: it runs the
-# "computer" side (minimuxer) on the device itself and uses an on-device VPN
-# (LocalDevVPN / StosVPN) to loop traffic destined for the fixed address 10.7.0.1
-# back to the phone, so iOS believes a real iTunes host is present.
-#
-# This module moves that loopback OFF the device. rpi5 advertises 10.7.0.1/32 as a
-# Tailscale subnet route (see configuration.nix), so the phone's 10.7.0.1 packets
-# arrive here on tailscale0, and a stateless nftables rule swaps source/destination
-# (ports preserved) to hairpin them straight back to the phone — exactly what
-# StosVPN does, but on the tailnet instead of a per-device VPN. The phone then
-# refreshes over Wi-Fi or cellular with only Tailscale running, no SideStore VPN.
-#
-# Reference (Method 1b, whole-network, by @KusakabeShi):
-#   https://lantian.pub/en/article/modify-computer/sidestore-without-stosvpn-across-lan.lantian/
-#
-# Design notes:
-#   - Implemented as an INDEPENDENT nftables table loaded by a oneshot, NOT via
-#     networking.nftables.*: enabling the nftables firewall backend would break the
-#     iptables-string rules in tailnet-mitm.nix. An independent table coexists fine
-#     with the default iptables-nft firewall and Tailscale's own netfilter tables.
-#   - Scoped to iifname "tailscale0" so ordinary LAN traffic to 10.7.0.1 is left
-#     alone (on the LAN it currently routes out the default gateway, unchanged).
-#   - A `filter`-type prerouting chain at priority -350 runs before raw (-300) and
-#     conntrack (-200), and before Tailscale's subnet-router forwarding, so the
-#     packet is reflected before any route lookup could send it out the LAN default
-#     gateway. `notrack` (set pre-conntrack) keeps conntrack from mangling the
-#     stateless swap. (A `nat`-type chain can't be used here: the kernel requires
-#     nat chains to have priority > -200, and this is a raw payload swap, not NAT.)
+#   - Its own nftables table, loaded by a oneshot: networking.nftables would break the iptables
+#     rules in tailnet-mitm.nix.
+#   - Only on tailscale0; LAN traffic to 10.7.0.1 is left alone.
+#   - A `filter` chain at priority -350, before conntrack (-200) and Tailscale's forwarding,
+#     with `notrack`. A `nat` chain can't run that early.
 
 {
   config,

@@ -1,16 +1,6 @@
-# hosts/rpi5/knowledge/searxng.nix
-#
-# SearXNG — metasearch (https://docs.searxng.org/). Holds no index: it fans a
-# query out to upstream engines from this box and merges the results, so the
-# engines see the Pi and never a browser cookie. Module and package both come
-# from nixpkgs; this file is only the rpi5-specific half.
-#
-# Flask's built-in server, not uWSGI: upstream reserves uWSGI for public or
-# large instances, and the module's uwsgi instance is a host-wide singleton a
-# second consumer would have to negotiate with. Upstream's "the built-in server
-# logs all queries" warning does not apply — searx/__init__.py pins the werkzeug
-# logger to WARNING unless `general.debug` is set (verified: searched a marker
-# string, grepped the journal, zero hits).
+# SearXNG, metasearch with no index of its own: engines see the Pi, never a browser cookie.
+# Flask's built-in server, not uWSGI, whose instance would be a host-wide singleton. It does
+# not log queries: searx pins werkzeug to WARNING unless `general.debug` is set.
 { config, tailnetFqdn, ... }:
 let
   internalPort = 13349; # Flask bind, loopback only
@@ -99,40 +89,16 @@ in
         "searx.plugins.tracker_url_remover.SXNGPlugin".active = true;
       };
 
-      # Upstream's default general set — google, duckduckgo, startpage, brave —
-      # all four refuse this instance, measured 2026-09-01 from the box's own
-      # residential IP: access denied, CAPTCHA, CAPTCHA, 429. Nothing else in
-      # that set searches the open web, so as shipped the first query returns
-      # zero results and four error toasts.
-      #
-      # The replacements are a measurement, not a taste: each was queried alone
-      # through /search?format=json and kept only if it answered. Rejected:
-      # mojeek, presearch, qwant (CAPTCHA/denied); yahoo, stract, right dao,
-      # yep, ask (HTTP errors); yacy, mwmbl (timeouts); crowdview (forum-only);
-      # encyclosearch (dilutes a general query).
-      #
-      # Blocks come and go — re-testing one is flipping `disabled` here, or
-      # ticking it under Preferences → Engines for one browser, no rebuild.
+      # Upstream's default engines (google, duckduckgo, startpage, brave) all refuse this IP. These
+      # answered when queried alone (2026-09-01). Rejected: mojeek, presearch, qwant (CAPTCHA or
+      # denied); yahoo, stract, right dao, yep, ask (HTTP errors); yacy, mwmbl (timeouts); crowdview
+      # (forums only); encyclosearch (dilutes). To retest one, flip `disabled` here or tick it in
+      # Preferences → Engines.
       engines = [
-        # Google, via the only engine upstream still ships working. The plain
-        # `google` web engine is marked `inactive: true` in this snapshot —
-        # retired, not merely off, so `disabled = false` cannot bring it back.
-        # Forcing `inactive = false` does register it and it fetches without
-        # error, but every query returns zero results: Google's markup no longer
-        # matches its XPaths, which is what retirement means here. `google cse`
-        # goes through cse.google.com's element API, needs no key, and returns
-        # Google's own index (20/page, EN and FR both fine).
-        #
-        # This is also why the package is pinned forward in overlays.nix: 25.11's
-        # snapshot predates google_cse and its plain `google` 403s outright.
-        # weight 3 — it multiplies into the score rather than adding
-        # (results.py:calculate_score: one factor per contributing engine, then
-        # ×len(positions), then summed as weight/position). So a page only
-        # Google found scores 3× one only Bing found at the same rank, and a
-        # Google+Bing agreement scores 6×. It tilts the merge toward Google
-        # without overriding consensus: agreement across engines still scales
-        # the score too, so a broad multi-engine hit can outrank a solo Google
-        # one.
+        # The only Google engine that works: plain `google` is retired (`inactive`) and returns zero
+        # results even when forced. No key needed.
+        # weight 3 multiplies the score, so it favours Google without overriding a consensus of
+        # several engines.
         {
           name = "google cse";
           disabled = false;
@@ -182,15 +148,8 @@ in
     };
   };
 
-  # Lazy-start, no idle sleep (hosts/rpi5/lib/socket-activate.nix): the first
-  # request after a boot starts it, and then it stays up. Measured 2026-09-02:
-  # 138 MB RSS cold, ~147 MB after one search, settling ~175-185 MB once the
-  # engine caches are warm. That is the standing cost of `idleSec = null`, and
-  # it is deliberate — as a browser's default search engine the ~10 s cold start
-  # landed on a keystroke, which is the one place it is not affordable.
-  #
-  # searx-init is RemainAfterExit with RuntimeDirectoryPreserve, so /run/searx
-  # would survive a sleep if one is ever restored here.
+  # Lazy start, no idle sleep: as the browser's default search engine, the ~10 s cold start was
+  # too much. Costs ~175-185 MB warm.
   services.socketActivate.searxng = {
     enable = true;
     realUnit = "searx.service";

@@ -1,16 +1,9 @@
-# Paperless-ngx: the document archive (bills, payslips, tax, IDs). Replaced Papra
-# on 2026-12.
-#
-# Run as a back end: documents come in through the Nextcloud inbox folder, Gmail
-# and Proton (hydroxide) mail rules, the Proton label poller and travel-cal-sync's mail filing; they go
-# out through the read-only Nextcloud archive, the API and MCP. The web UI is
-# for the occasional fix.
-#
-# The package and its module both come from nixpkgs-unstable, so they always match.
-#
-# Storage: Postgres DB on the SSD (dumped nightly); originals, archive PDFs and
-# thumbnails on the HDD under /mnt/data/paperless (restic). dataDir on the SSD
-# holds only rebuildable state: classifier, search index, beat schedule.
+# Paperless-ngx: the document archive (bills, payslips, tax, IDs), run as a back end.
+# In: the Nextcloud inbox folder, Gmail and Proton mail rules, the Proton label poller,
+# travel-cal-sync. Out: the read-only Nextcloud archive, the API and MCP.
+# Package and module both come from nixpkgs-unstable, so they match.
+# Postgres on the SSD (dumped nightly); originals, archive PDFs and thumbnails in
+# /mnt/data/paperless (restic). dataDir on the SSD is rebuildable.
 {
   config,
   lib,

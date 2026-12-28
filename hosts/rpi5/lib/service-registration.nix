@@ -1,61 +1,21 @@
-# hosts/rpi5/lib/service-registration.nix
-#
-# `nic.services.<name>` — the one place a service declares the facts that used
-# to live in central lists elsewhere in the tree.
-#
-# Before this module, adding a service meant remembering to also edit
-# `backups.nix` (its Postgres database) and `lib/heavy-services.nix` (its units).
-# Nothing checked either list for completeness, so the gaps stayed invisible
-# until they bit: Karakeep ran unbacked from the day it landed, and
-# `backups.nix` dumped a `ghostfolio` database that no module in the repo creates.
-#
-# Both lists are now *derived* from the per-service declarations. Registering a
-# service is one block in that service's own module:
+# `nic.services.<name>`: each service declares its facts in its own module, and the central
+# lists (backups, heavy units, serve commands, dashboard tiles) are derived from them.
 #
 #   nic.services.airtrail = {
 #     backup            = [ "postgres" ];
 #     postgresDatabases = [ "airtrail" ];
 #     appUnits          = [ "airtrail.service" ];
+#     public = {
+#       order   = 120;
+#       port    = 3600;
+#       backend = "http://127.0.0.1:8310";
+#       tile    = { name = "AirTrail"; icon = "…"; group = "Life"; … };
+#     };
 #   };
 #
-# This extends the pattern the repo already uses for `services.socketActivate`
-# and `databases.nix`'s `_module.args`: declare per service, derive centrally.
-#
-# `backup` has no default on purpose. A service cannot be registered without
-# stating how its persistent state reaches Storj — that is the whole point, and
-# the assertions below turn a wrong or absent answer into an eval error instead
-# of a silent gap.
-#
-# ── The public face ──────────────────────────────────────────────────────────
-# `public` carries the same idea one step further. It used to live in
-# services-registry.nix: one central, hand-maintained list of 26 entries, keyed
-# by DISPLAY name ("Gramps Web") while every other seam here keys on the attr
-# name (gramps-web), and read by three consumers (tailscale-serve.nix,
-# homepage.nix, front-proxy.nix). Because a service's port lived there and
-# nowhere else, five modules kept a private `servePort` copy to build their own
-# public origin — and one of them drifted: ryot.nix declared `servePort = 3700`
-# long after Ryot moved behind the 443 path-mux, a port that no longer existed,
-# read by nothing.
-#
-# So the port, the route and the tile now sit in the module that owns the
-# service, and `nic.publicEntries` is derived from them. `publicUrl` is derived
-# too, which is what lets a module say "where am I reachable?" without
-# re-deriving the answer:
-#
-#   nic.services.airtrail.public = {
-#     order   = 120;
-#     port    = 3600;
-#     backend = "http://127.0.0.1:8310";
-#     tile    = { name = "AirTrail"; icon = "…"; group = "Life"; … };
-#   };
-#   services.airtrail.origin = config.nic.services.airtrail.publicUrl;
-#
-# `public` is optional: a service can register for backup without being
-# reachable. `public.tile` is optional too — omit it and the service is routed
-# but renders no dashboard tile. That replaced a pseudo-category: entries were
-# hidden by `category = "Infrastructure"`, enforced in three overlapping places
-# (a name test for "Homepage", a category test, and omission from
-# `categoryOrder`) none of which said "hidden".
+# `backup` has no default: a service must say how its state reaches Storj, and the assertions
+# below reject a wrong answer. `public` is optional, and so is `public.tile` (routed, but no
+# dashboard tile). A module reads its own address from the derived `public.publicUrl`.
 {
   config,
   lib,
@@ -209,22 +169,9 @@ let
     };
   };
 
-  # A dashboard tile for something that is NOT a service on this host.
-  #
-  # Aperture is the only one and the reason this exists: it is a Tailscale-managed
-  # service on the tailnet (ai.gate-mintaka.ts.net), so it has no unit here, no
-  # port to bind, nothing for `tailscale serve` to forward to and no database on
-  # this box. Registering it under `nic.services.*.public` would mean inventing a
-  # `port` and a `backend` — both mandatory there, and both read by
-  # tailscale-serve.nix to emit a serve command for a service that does not exist.
-  # It lived in homepage's `bookmarks` for that reason, and bookmarks cannot carry
-  # a widget.
-  #
-  # So: same `tile` submodule as a registered service, but the href is given
-  # outright rather than derived from a `publicUrl` this host does not own. The
-  # `order` shares one number line with `public.order` — the uniqueness assertion
-  # below covers services only, so a collision between the two lists is broken by
-  # name rather than caught. Deterministic, just not asserted.
+  # A tile for something that is not a service on this host (Aperture): no port or backend, and
+  # the href is given outright. `order` shares the number line of `public.order`, but a
+  # collision between the two lists is not asserted.
   externalTileModule = lib.types.submodule {
     options = {
       order = lib.mkOption {

@@ -1,17 +1,12 @@
-# Tuwunel — the Matrix homeserver every bridge, client and the messaging MCP
-# talk to (replaces Beeper's hosted one). Tailnet-only, no federation, one human
-# account: @nico. Rooms the bridges create stay unencrypted, so the MCP reads
-# them with plain HTTP.
+# Tuwunel, the Matrix homeserver for the bridges, clients and messaging MCP. Tailnet-only, no
+# federation, one human account (@nico). Bridge rooms stay unencrypted so the MCP can read them.
 #
-# First boot creates @nico with a random password printed once in the journal
-# (`journalctl -u tuwunel | grep -i password`); change it from the client.
-#
-# SSO through Pocket ID, untrusted and without registration, so it only logs
-# into accounts linked by hand. Linking @nico once: find his Pocket ID user id
-# (the `sub` claim) in the admin UI, then in the admin room run
-#   !admin query oauth associate tuwunel @nico:<serverName> --claim sub=<uuid>
-# and log in with SSO before the next restart (pending links live in memory).
+# First boot prints @nico's random password in the journal (`journalctl -u tuwunel`).
 # Password login stays on as the fallback.
+#
+# SSO only logs into accounts linked by hand: get the Pocket ID user id, run this in the admin
+# room, then log in with SSO before the next restart (pending links live in memory):
+#   !admin query oauth associate tuwunel @nico:<serverName> --claim sub=<uuid>
 {
   config,
   lib,

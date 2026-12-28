@@ -1,20 +1,6 @@
-# The repo's own packages, exposed as `pkgs.<name>`.
-#
-# WHAT BELONGS HERE: a package with MORE THAN ONE consumer. An overlay is how a
-# derivation gets a single evaluation shared across hosts, NixOS modules and
-# standalone home-manager configs — `pkgs.rtk` resolves to the same store path
-# everywhere, and `nix build .#rtk` builds exactly what the system runs.
-#
-# WHAT DOESN'T: a package used in exactly one place. Those stay
-# `pkgs.callPackage ./<name>.nix { }` at their single use site — an
-# overlay entry would add a name to every host's `pkgs` for no gain. Move one
-# here the moment a second consumer appears.
-#
-# Entries are lazy, so listing a package here costs nothing on a host that
-# never references it (openrgb-lg is x86-only, showmycards is built on aarch64).
-#
-# Applied by hosts/rpi5/overlays.nix, hosts/beast/overlays.nix, and the homeConfigurations
-# in flake.nix — all via `outputs.overlays.nic-os`.
+# The repo's packages with more than one consumer, as `pkgs.<name>`. One used in a single place
+# stays a `pkgs.callPackage` there. Applied by both NixOS hosts' overlays.nix and the
+# homeConfigurations in flake.nix.
 inputs: final: _prev: {
   # RTK (Rust Token Killer) — built from the rtk-src flake input.
   # Consumers: hosts/rpi5/agents/cyrus.nix, home/, and `nix build .#rtk`.

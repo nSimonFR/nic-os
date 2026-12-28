@@ -440,15 +440,9 @@
       # overlay (DRY).
       overlays.nic-os = nicOsOverlay;
 
-      # Run by .github/workflows/nix.yml on every PR. Building nicos-scripts runs
-      # its pytest suite (checkPhase), so a broken connector payload fails here
-      # instead of at 04:50 on a timer:
-      #
-      #   nix build .#checks.aarch64-linux.nicos-scripts
-      #
-      # Prefer that explicit form over bare `nix flake check`, which also forces
-      # every other output (the heavy ryot/showmycards/hermes derivations) —
-      # expensive on a 3.9 GB Pi.
+      # CI (.github/workflows/nix.yml) builds these on every PR; nicos-scripts runs its pytest
+      # suite in checkPhase. Locally, build one check (`nix build
+      # .#checks.aarch64-linux.nicos-scripts`): `nix flake check` also builds the heavy packages.
       checks = nixpkgs.lib.genAttrs checkSystems (
         system:
         let

@@ -1,32 +1,12 @@
-# Immich machine-learning (CLIP + face recognition) — NATIVE, GPU-accelerated
-# on beast's RTX 3080 Ti. No container, no virtualisation: the ML worker runs
-# as a plain systemd service built from nixpkgs with a CUDA onnxruntime,
-# mirroring the ollama-cuda pattern (see services.ollama in configuration.nix).
+# Immich machine learning (CLIP + faces) on the RTX 3080 Ti; the rpi5 runs the server and
+# points IMMICH_MACHINE_LEARNING_URL here (hosts/rpi5/media/immich.nix).
 #
-# The rpi5 runs the Immich *server* but no local ML (see hosts/rpi5/media/immich.nix); it
-# points IMMICH_MACHINE_LEARNING_URL at this host over the tailnet. Running the
-# heavy ViT-H-14-378 CLIP model here on the 3080 Ti gives far better search
-# (French, text-in-image, rare subjects) than the rpi5's tiny default model.
+# Not services.immich.machine-learning: that module brings the whole server and sets
+# PrivateDevices=true, which hides /dev/nvidia*. CUDA comes from config.cudaSupport through
+# onnxruntime, a long from-source build (not in cache.nixos.org).
 #
-# Why a standalone unit and NOT services.immich.machine-learning: the NixOS
-# immich module couples ML to the full server (postgres + redis + server unit)
-# behind a single `mkIf cfg.enable`, and hardens the ML unit with
-# PrivateDevices=true — which hides /dev/nvidia* and kills GPU access. We only
-# want the ML worker with the GPU, so we run the package's `machine-learning`
-# binary (gunicorn → immich_ml.main:app) directly.
-#
-# Why native and not the official -cuda container: the previous iteration used
-# virtualisation.oci-containers + nvidia-container-toolkit; this replaces that
-# with a first-class Nix build. config.cudaSupport propagates transitively
-# through onnxruntime → CUDAExecutionProvider (immich-ml itself has no CUDA
-# flag), exactly like ollama-cuda. ⚠️ Building onnxruntime-cuda is a heavy,
-# mostly-from-source compile (not in cache.nixos.org) — expect a long first
-# build on beast; subsequent rebuilds are cached in the nix store.
-#
-# ⚠️ VERSION LOCK-STEP — Immich requires ML version == server version. Both are
-# driven by the shared `immichVersion` from flake.nix (derived from the rpi5's
-# nixpkgs-unstable immich), so they cannot silently drift. The assertion below
-# fails the build loudly if the resolved package ever disagrees.
+# The ML version must equal the server's: both follow `immichVersion` from flake.nix, and the
+# assertion below fails the build if they differ.
 {
   inputs,
   lib,

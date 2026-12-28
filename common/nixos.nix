@@ -1,22 +1,6 @@
-# The baseline both NixOS hosts share.
-#
-# BeAsT and rpi5 are a gaming desktop and a headless server and have almost
-# nothing in common — but "almost nothing" was still fifteen blocks stated twice,
-# and stating a thing twice is how it drifts. This module holds only the parts
-# that are genuinely host-agnostic; anything a host legitimately tunes is left at
-# the host, either because it isn't declared here at all or because it's declared
-# with `lib.mkDefault` for the host to override.
-#
-# The rule for adding something here: it must be true of *any* NixOS host we'd
-# ever run, not just true of both hosts today. `nix.gc.options` (30d on BeAsT, 7d
-# on the Pi) and the journald caps are deliberate consequences of disk size, so
-# they stay host-local. `time.timeZone` is not.
-#
-# macOS (hosts/nbookpro/configuration.nix) deliberately does NOT import this: nix-darwin's
-# option set only partially overlaps NixOS's, so the shared-looking options
-# (`services.openssh`, `zramSwap`, `i18n`, `users.users.*.isNormalUser`) either
-# don't exist or mean something different there. Follow shared/tailscale.nix's
-# precedent — shared by the hosts that can actually share it, not by all three.
+# Baseline shared by the two NixOS hosts, BeAsT and rpi5. Add only what would be true of
+# any NixOS host; what a host tunes (GC window, journald caps) stays in that host or is a
+# `lib.mkDefault` here. macOS does not import it: nix-darwin's options differ.
 {
   lib,
   pkgs,

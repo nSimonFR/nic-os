@@ -1,18 +1,14 @@
-# hosts/rpi5/knowledge/open-knowledge.nix
+# OpenKnowledge: web editor, live collaboration and MCP (/mcp) over the markdown notes in
+# /mnt/data/cloud/NOTES.
 #
-# OpenKnowledge serving the markdown notes in the Nextcloud folder (/mnt/data/cloud/NOTES):
-# web editor, live collaboration and an MCP endpoint at /mcp. Replaces AFFiNE.
+# ⚠ NO AUTHENTICATION, on the MCP either: whoever reaches the port can edit every note. Never
+#   funnel it; shared users are limited to this port by shared/tailscale-acl.json5.
 #
-# ⚠ NO AUTHENTICATION: anyone who reaches the port can read and edit every note, and the
-#   MCP is unauthenticated too. Tailnet-only (never funnel); shared users are limited to
-#   this port by shared/tailscale-acl.json5.
+# Runs as nsimon because Claude and Hermes edit the same files. HOME is the state dir: it
+# installs skill bundles into $HOME, which must not be ~/.claude.
 #
-# Runs as nsimon because Claude and Hermes edit the same files directly. HOME is the state dir: `open-knowledge start` installs skill bundles into
-# $HOME, which must not be ~/.claude.
-#
-# The editor's agent panel runs Claude through ACP (`npx -y @agentclientprotocol/claude-agent-acp`,
-# inheriting this unit's env): it talks to Aperture like Cyrus, the gate injects the OAuth
-# token, and CLAUDE_CODE_EXECUTABLE swaps the SDK's downloaded binary for the Nix one.
+# The agent panel runs Claude through ACP with this unit's env: Aperture as the gateway, and
+# CLAUDE_CODE_EXECUTABLE to use the Nix binary instead of the SDK's download.
 {
   config,
   pkgs,

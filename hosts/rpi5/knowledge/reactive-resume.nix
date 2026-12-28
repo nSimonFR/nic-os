@@ -1,30 +1,11 @@
-# Reactive Resume — self-hosted resume builder, native (no container).
+# Reactive Resume: package and service come from the reactive-resume-nix flake; this file adds
+# the database, the runtime env (DATABASE_URL, AUTH_SECRET) and idle sleep (~367 MB RSS): the
+# 443 path-mux's /rxresume/ → 127.0.0.1:13336 (proxy) → 13337. An open AI chat (SSE) keeps it
+# awake; logins survive a wake (stable AUTH_SECRET).
 #
-# Packaging + the app service itself now live in the reactive-resume-nix flake
-# (github:nSimonFR/reactive-resume-nix, `services.reactive-resume`), same model
-# as sure-nix / airtrail-nix. This file is the nic-os-side GLUE only:
-#   * PostgreSQL database + role (reuses the shared cluster; no Redis, no S3).
-#   * reactive-resume-pg-setup — sets the role password + DB ownership from agenix.
-#   * reactive-resume-env — writes the runtime env file (DATABASE_URL + AUTH_SECRET).
-#   * services.reactive-resume — the flake module, wired to the above.
-#   * socket-activated idle-sleep (hosts/rpi5/lib/socket-activate.nix): the backend
-#     binds 127.0.0.1:13337 and a proxy on 127.0.0.1:13336 (what the 443 nginx
-#     path-mux front-proxy /rxresume/ → here) wakes it on first request and stops
-#     it after 10 min idle — reclaiming its ~367 MB RSS on this 4 GB Pi. The AI
-#     assistant IS enabled (REDIS_URL → shared Redis DB 7 + ENCRYPTION_SECRET),
-#     which adds long-lived SSE while a chat is open; socket-activation stays
-#     safe because that activity resets the idle timer and idle-stop only fires once
-#     the chat closes. JWT auth (stable AUTH_SECRET) survives a cold wake.
-#     Public exposure means internet scanners can wake it more often than tailnet.
-#
-# v6 (6.1.x): migrations still self-apply on boot, so there is no migrate oneshot.
-# The v6 migrations drop columns v5 reads: a v5 binary cannot run against a migrated
-# DB, so rolling back means restoring the pre-upgrade dump (PR runbook).
-# MCP: v6 serves a stateless streamable-HTTP MCP at /mcp (x-api-key or OAuth), so it
-# is https://<tailnet>/rxresume/mcp publicly and http://rxresume-<account>.home.arpa:13336/mcp
-# through OneCLI (onecli.nix injects x-api-key for that host).
-# OAuth sign-in for MCP clients is NOT supported under the /rxresume sub-path (its
-# well-known metadata lives at the domain root): use an API key.
+# Migrations run at boot. v6 dropped columns v5 reads, so going back means restoring a dump.
+# MCP is at <publicUrl>/mcp, and http://rxresume-<account>.home.arpa:13336/mcp through OneCLI,
+# which injects x-api-key. Use an API key: OAuth for MCP clients can't work on a sub-path.
 {
   config,
   lib,
@@ -134,15 +115,8 @@ in
       # Upstream's gateway hides the api_* schemas behind search + execute;
       # curated tools stay listed without exceeding Hermes' 1 MiB SSE limit.
       MCP_API_TOOLS = "search";
-      # AI providers (Settings → AI): allow a provider baseURL on the Aperture
-      # gate (http://ai.gate-mintaka.ts.net/v1 → tiny-llm-gate, so RxResume's AI
-      # traffic shows up in Aperture's observability). The base URL is a per-user
-      # runtime setting stored in the `ai_providers` DB table (base_url column),
-      # NOT a nix env — update it there, not here. Without this flag the AI
-      # url-policy rejects the non-https / private-host base URL. RxResume's AI is
-      # chat/messages-only (Anthropic claude-haiku-4-5), so it routes cleanly
-      # through Aperture (no embeddings → no /v1/embeddings 404). ENCRYPTION_SECRET
-      # (from the env file) enables the AI-providers feature.
+      # Lets an AI provider use the Aperture gate, which the URL policy rejects otherwise (plain
+      # http, private host). The base URL itself is in the `ai_providers` table, set in Settings → AI.
       FLAG_ALLOW_UNSAFE_AI_BASE_URL = "true";
       # AI assistant: ENCRYPTION_SECRET is required; Redis is optional in v6 but
       # lets a reply stream resume after a reload and shares rate limits. Shared

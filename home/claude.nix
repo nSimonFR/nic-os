@@ -209,19 +209,9 @@ let
     }
   ) claudeAccounts;
 
-  # NOTE on ANTHROPIC_BASE_URL (below): the Aperture gate URL is injected here as
-  # a wrapper DEFAULT rather than in claude-settings.json's `env` block, where it
-  # used to live. A settings-file `env` entry is applied by Claude Code over the
-  # process environment, so it could not be overridden by a caller — not by a
-  # shell prefix and not even by `--settings`. That silently disabled Remote
-  # Control everywhere (it refuses to run unless the session talks to
-  # api.anthropic.com) and made claude-local/claude-beast/claude-direct's env
-  # prefixes no-ops. `--set-default` keeps identical coverage — every invocation,
-  # including the rpi5's headless services and the second config dir, still gets
-  # the gate — while letting an explicit `ANTHROPIC_BASE_URL=…` in front of the
-  # command win. See home/dotfiles/zsh/aliases.zsh.
-  # Built as a list rather than one backslash-continued heredoc so a host-gated
-  # flag can be dropped without leaving a dangling continuation behind.
+  # ANTHROPIC_BASE_URL is a wrapper default, not an `env` entry in claude-settings.json: a
+  # settings entry overrides the caller's environment, which breaks Remote Control and the
+  # claude-local/-beast/-direct aliases (home/dotfiles/zsh/aliases.zsh).
   claudeWrapperFlags =
     # nix execs `.claude-wrapped_`; this keeps `ps` readable.
     [
@@ -368,32 +358,17 @@ in
       ".claude/keybindings.json".source =
         config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nic-os/home/dotfiles/claude-keybindings.json";
 
-      # Custom theme, selected by claude-settings.json's `"theme": "custom:nic-dim"`
-      # (the `custom:` prefix is literal, and the slug is this FILENAME, not the
-      # file's `name` field — so renaming the link breaks the setting).
-      #
-      # It exists to drag the `inactive` colour down, which is the only lever on the
-      # permission-mode row under the input box: that row cannot be hidden, and
-      # `default` is the one mode coloured `inactive` rather than yellow/red.
-      #
-      # Both config dirs get it: settings.json is shared between ~/.claude and
-      # ~/.claude-secondary, so the theme setting resolves in both, and a
-      # `custom:` slug with no matching file silently falls back to the base theme.
-      # Out-of-store symlink so the colour can be retuned with a restart, no rebuild.
+      # Selected by `"theme": "custom:nic-dim"` in claude-settings.json; the slug is this
+      # filename. It darkens `inactive`, the only colour control on the permission-mode row.
+      # Both config dirs need it: a missing `custom:` theme silently falls back to the base one.
       ".claude/themes/nic-dim.json".source =
         config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nic-os/home/dotfiles/claude-theme.json";
       ".claude-secondary/themes/nic-dim.json".source =
         config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nic-os/home/dotfiles/claude-theme.json";
 
-      # Unified agent notify gate (see home/scripts/claude-notify.sh). Wired
-      # under three hook events in claude-settings.json: UserPromptSubmit
-      # (`activity`), Notification (`notification`, idle-gated), and
-      # PostToolUse/PushNotification (`push`, always through).
-      #
-      # The script owns the idle gating only; the payload + POST to the :8088
-      # aggregator is the shared seam (shared/notify.nix `agent`), handed over as
-      # $AGENT_NOTIFY. This wrapper is the sole entry point, so that variable is
-      # always set.
+      # Agent notify gate, wired to three hook events in claude-settings.json: UserPromptSubmit
+      # (`activity`), Notification (`notification`, idle-gated) and PostToolUse/PushNotification
+      # (`push`, always sent). The script gates; $AGENT_NOTIFY (shared/notify.nix) does the POST.
       ".claude/hooks/claude-notify" = {
         source = pkgs.writeShellScript "claude-notify" ''
           export AGENT_NOTIFY=${agentNotify}
@@ -427,16 +402,8 @@ in
         executable = true;
       };
 
-      # settings.json `statusLine` — the prompt line under the input box. Styled
-      # after the spaceship-prompt zsh theme (home/zsh.nix) so the terminal reads
-      # the same whichever side of it you are on; see home/scripts/claude-statusline.sh.
-      #
-      # Wrapped rather than linked bare (like claude-notify above): Claude Code
-      # re-runs this on a 300ms debounce, and a status line that silently degrades
-      # because `jq` happened to be missing from the invoking PATH is worse than
-      # one that never ships. Pinning jq+git here makes the render hermetic — the
-      # script needs nothing else, which is why `rev`/`cut`/`seq` were factored
-      # out of it in favour of bash builtins.
+      # settings.json `statusLine`, styled after the zsh prompt (home/zsh.nix). Wrapped to pin
+      # jq and git: without them on the caller's PATH the line degrades silently.
       ".claude/hooks/statusline" = {
         executable = true;
         source = pkgs.writeShellScript "claude-statusline" ''

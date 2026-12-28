@@ -1,17 +1,11 @@
-# The three notification seams. Pick by lifecycle, not by convenience:
+# Three ways to notify, by lifecycle:
 #
-#   alert  a condition that fires and later CLEARS — one self-updating message
-#          per incident (send-once, edit-in-place, occurrence count, `since`,
-#          auto-resolve).            → hosts/rpi5/scripts/telegram-alert.sh
-#   send   a one-shot event with no resolved state.
+#   alert  a condition that fires, then clears: one self-updating message per incident.
+#                                    → hosts/rpi5/scripts/telegram-alert.sh
+#   send   a one-shot event; through `alert` it would stay "⚠ ongoing" forever.
 #                                    → shared/scripts/telegram-send.sh
-#   agent  agent chatter that should batch — POSTs to rpi5's :8088 aggregator,
-#          which owns the token and the debouncing.
+#   agent  agent chatter, batched by rpi5's :8088 aggregator for up to 15 min.
 #                                    → shared/scripts/agent-notify.sh
-#
-# Routing a one-shot through `alert` leaves a message stuck at "⚠ ongoing"
-# forever (nothing ever calls back with an empty body); routing a pre-reboot
-# ping through `agent` debounces it for up to 15 min. Hence three, not one.
 #
 # Usage:  notify = import ./notify.nix { inherit pkgs; };
 #         printf '%s' "$body" | ${notify.alert { inherit tokenFile chatId; }} <key> "<title>"

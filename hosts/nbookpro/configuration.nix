@@ -169,18 +169,14 @@ in
     StandardOutPath = "/var/log/start-programs.log";
   };
 
-  # Both tailnets (personal, work) via tailmux in TUN mode; no Tailscale app.
-  # It writes /etc/resolver files for the tailnet's names and split-DNS domains
-  # and routes its peers and subnets into its own utun, so apps need no proxy.
-  # Status: `tailmux status`; re-apply routes and DNS: `tailmux repair`.
-  # Never stop or restart it from an agent session here: agent API traffic goes
-  # through it, so the session cuts itself off (09/12).
-  # On a new Mac, log in to each tailnet fresh; a copied node state asks for a new
-  # login anyway, and its tailnet IP changes unless re-pinned in the admin console.
+  # Both tailnets (personal, work) via tailmux in TUN mode; no Tailscale app. It writes
+  # /etc/resolver files and routes its peers and subnets into its own utun.
+  # `tailmux status`; re-apply routes and DNS with `tailmux repair`. Never stop or restart it
+  # from an agent session here: the agent's API traffic goes through it.
+  # On a new Mac, log in to each tailnet fresh: a copied node state asks for it anyway.
   # State (node key): /opt/homebrew/var/lib/tailmux/<state>.
-  # The daemon reads its config from the store, not /etc: a restart during
-  # activation once found /etc/tailmux/config.json missing and left DNS down.
-  # Menu-bar settings can't be saved there (read-only): edit tailmuxConfig above.
+  # Config comes from the store, not /etc: a restart during activation can find /etc empty and
+  # leave DNS down. So menu-bar settings can't be saved: edit tailmuxConfig above.
   launchd.daemons."tailmux" = {
     serviceConfig = {
       # A new config is a new path, so the plist changes and activation
