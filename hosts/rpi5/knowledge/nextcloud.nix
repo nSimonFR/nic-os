@@ -248,10 +248,12 @@ in
     };
 
     # Workers fork on demand and exit when idle: ~120 MiB saved, ~50 ms on the next request.
+    # Keep the timeout well under the Mac client's 30 s poll: at 60s its ~10 req/min
+    # kept all 8 workers alive.
     poolSettings = {
       "pm" = "ondemand";
       "pm.max_children" = "8";
-      "pm.process_idle_timeout" = "60s";
+      "pm.process_idle_timeout" = "10s";
       "pm.max_requests" = "500";
     };
 
