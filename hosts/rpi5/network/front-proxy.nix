@@ -204,6 +204,12 @@ in
         extraConfig = fwdHeaders;
       };
 
+      # GitHub webhooks (agents/pr-approval-relay.nix). Prefix KEPT: it is webhook's default.
+      "/hooks/" = {
+        proxyPass = "http://127.0.0.1:8350";
+        extraConfig = fwdHeaders;
+      };
+
       # CalDAV/CardDAV auto-discovery at the domain root → Nextcloud's DAV endpoint.
       "= /.well-known/caldav" = {
         return = "301 /nextcloud/remote.php/dav/";

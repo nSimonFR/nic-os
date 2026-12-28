@@ -93,5 +93,6 @@ builtins.listToAttrs (
     "mautrix-telegram-env.age"
     "searxng-env.age"
     "rpi5-healthcheck.age"
+    "github-review-webhook-secret.age"
   ]
 )
