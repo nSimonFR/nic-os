@@ -37,6 +37,9 @@
       unitConfig.ConditionPathExists = "/proc/pressure/memory";
       environment.PSI_OOM_DRY_RUN = "0";
       environment.PSI_OOM_LAST_RESORT = "hermes.service";
+      # Every tailnet device resolves DNS through these two: the 2026-12-28 kill of
+      # tailscaled took 58 s to recover. No OOMScoreAdjust: SSH sessions inherit it.
+      environment.PSI_OOM_PROTECT = "tailscaled.service blocky.service";
       environment.PSI_OOM_SHED = lib.concatStringsSep " " (lib.unique config.nic.psiOom.shed);
       # Shed units behind a socket (lib/socket-activate.nix) are not started
       # again after a stall: a request wakes them, an idle one stays asleep.

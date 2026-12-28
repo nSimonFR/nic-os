@@ -127,6 +127,35 @@ def test_last_resort_taken_before_respawns():
     ) == (HERMES, False)
 
 
+TAILSCALED = Proc(70, ".tailscaled-wra", 0, 70 * MIB, "tailscaled.service", 10.0)
+SSH_CHILD = Proc(71, "nix", 0, 200 * MIB, "tailscaled.service", 90.0)
+
+
+def test_config_protect():
+    cfg = Config.from_env({"PSI_OOM_PROTECT": "tailscaled.service blocky.service"})
+    assert cfg.protect == ("tailscaled.service", "blocky.service")
+    assert Config.from_env({}).protect == ()
+
+
+def test_stall_never_kills_a_protected_main_process(logged):
+    _, log = logged
+    unprotected, kills, _ = guard(log, procs=[TAILSCALED])
+    unprotected.on_stall(100.0)
+    assert kills == [70]
+    g, kills, _ = guard(log, procs=[TAILSCALED], protect=("tailscaled.service",))
+    g.on_stall(100.0)
+    assert kills == []
+
+
+def test_ssh_session_of_a_protected_unit_is_still_a_victim(logged):
+    _, log = logged
+    g, kills, _ = guard(
+        log, procs=[SSH_CHILD, TAILSCALED], protect=("tailscaled.service",)
+    )
+    g.on_stall(100.0)
+    assert kills == [71]
+
+
 def test_scan_procs(tmp_path):
     stat = "7 (bun) S " + " ".join(["1"] * 18) + " 500 0\n"
     for pid, status, adj in [
