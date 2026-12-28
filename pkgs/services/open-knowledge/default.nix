@@ -46,8 +46,18 @@ buildNpmPackage {
       echo "git env patch did not apply" >&2; exit 1
     fi
     grep -q 'PATH:process.env.PATH,HOME:process.env.HOME,GIT_DIR' $dist/*.mjs
+
+    # After a server restart the tab fetches the new instance id once (5 s timeout). When that
+    # fails, its settings documents retry with the old id every ~20 s until a reload, which
+    # keeps the server awake: retry the fetch instead, 12 times 5 s apart.
+    perl -pi -e 's/(\{let (\w+);)try\{(\2=await fetch\(`\$\{\w+\}\/api\/server-info`,\{signal:AbortSignal\.timeout\(5e3\)\}\))\}catch\{return\}if\(!\2\.ok\)return;/$1for(let i=0;;i++){$2=void 0;try{$3}catch{}if($2&&$2.ok)break;if(i>=12)return;await new Promise(e=>setTimeout(e,5e3))}/' \
+      $dist/public/assets/DocumentContext-*.js
+    grep -q 'if(i>=12)return;await new Promise' $dist/public/assets/DocumentContext-*.js
+
+    # Node's default heap limit here is 2.2 GiB: ~115 MiB of live data, 604 MiB peak
+    # (2026-12-28). A flag, not NODE_OPTIONS, which the agents it spawns would inherit.
     makeWrapper ${lib.getExe nodejs_24} $out/bin/open-knowledge \
-      --add-flags "$dist/cli.mjs" \
+      --add-flags "--max-old-space-size=256 $dist/cli.mjs" \
       --prefix PATH : ${lib.makeBinPath [ git ]}
     runHook postInstall
   '';
