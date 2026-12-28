@@ -14,6 +14,8 @@
   lib,
   # Linux T3 servers put a bare claude-code first on PATH; use the account wrapper.
   claudeBinary ? null,
+  # Absolute on Linux: Ferrum starts Claude with `homePath` as written, `~` included.
+  home ? "~",
   # The Linux T3 servers (rpi5, beast) also run the Labs MCP gateway and simlock hosts.
   server ? false,
   # The host's `aperture-codemode` (home/mcp.nix): Aperture's MCP behind Code Mode, for
@@ -93,7 +95,7 @@ let
       }
     ];
     config = {
-      homePath = "~/.claude-${account}";
+      homePath = "${home}/.claude-${account}";
       customModels = claudeModels;
       launchArgs = "";
       autoCompactWindow = "";
