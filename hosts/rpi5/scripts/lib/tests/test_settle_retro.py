@@ -82,14 +82,16 @@ def env_for(tmp_path, **extra):
 
 
 class FakeClaude:
-    def __init__(self, result="1. **Navigation** — add a pointer.", returncode=0):
+    def __init__(
+        self, result="1. **Navigation** — add a pointer.", returncode=0, cost=0.31
+    ):
         self.calls = []
-        self.result, self.returncode = result, returncode
+        self.result, self.returncode, self.cost = result, returncode, cost
 
     def __call__(self, argv, **kw):
         self.calls.append((argv, kw))
         out = json.dumps(
-            {"result": self.result, "is_error": False, "total_cost_usd": 0.31}
+            {"result": self.result, "is_error": False, "total_cost_usd": self.cost}
         )
         return subprocess.CompletedProcess(argv, self.returncode, out, "")
 
@@ -176,6 +178,7 @@ def test_what_a_thread_left_open_goes_to_one_list(tmp_path):
         [
             {"id": "a", "title": "Open PR", "settled": "2026-10-05T10:00:00Z"},
             {"id": "b", "title": "All done", "settled": "2026-10-05T11:00:00Z"},
+            {"id": "c", "title": "Done too", "settled": "2026-10-05T12:00:00Z"},
         ],
     )
     seed(tmp_path, {})
@@ -183,6 +186,7 @@ def test_what_a_thread_left_open_goes_to_one_list(tmp_path):
     for result in (
         "1. **Docs** — x.\n\n## Leftovers\n- PR https://example.test/pull/1 not merged",
         "1. **Docs** — y.\n\n## Leftovers\nnone",
+        "1. **Docs** — z.\n\n## Leftovers\n- None.",
     ):
         sr.main(env, run=FakeClaude(result), isdir=lambda p: True, log=lambda m: None)
     assert (tmp_path / "retros/LEFTOVERS.md").read_text() == (
@@ -262,6 +266,34 @@ def test_a_failed_review_is_recorded_so_it_is_not_retried_every_tick(tmp_path):
     assert sr.main(env, run=claude, isdir=lambda p: True, log=lambda m: None) == 0
     assert len(claude.calls) == 1
     assert json.loads((tmp_path / "retros/.state.json").read_text())["a"]["ok"] is False
+
+
+def tick(tmp_path, claude, at):
+    env = env_for(tmp_path, RETRO_DRY_RUN="0")
+    return sr.main(
+        env, run=claude, isdir=lambda p: True, log=lambda m: None, now=lambda: at
+    )
+
+
+def test_a_review_that_failed_at_no_cost_is_due_again_next_run(tmp_path):
+    make_db(tmp_path / "t3.sqlite", [{"id": "a", "settled": "2026-10-05T10:00:00Z"}])
+    seed(tmp_path, {})
+    offline = FakeClaude(returncode=1, cost=0)
+    assert tick(tmp_path, offline, 0) == 0
+    assert tick(tmp_path, offline, 3600) == 0
+    assert len(offline.calls) == 2
+    assert tick(tmp_path, FakeClaude(), 7200) == 0
+    assert json.loads((tmp_path / "retros/.state.json").read_text())["a"]["ok"] is True
+
+
+def test_a_free_failure_is_final_after_a_day(tmp_path):
+    make_db(tmp_path / "t3.sqlite", [{"id": "a", "settled": "2026-10-05T10:00:00Z"}])
+    seed(tmp_path, {})
+    broken = FakeClaude(returncode=1, cost=0)
+    assert tick(tmp_path, broken, 0) == 0
+    assert tick(tmp_path, broken, sr.RETRY_S) == 1
+    assert tick(tmp_path, broken, sr.RETRY_S + 1) == 0
+    assert len(broken.calls) == 2
 
 
 def test_a_vanished_worktree_is_skipped_without_calling_claude(tmp_path):
