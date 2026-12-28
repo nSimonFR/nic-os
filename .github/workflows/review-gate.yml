@@ -7,16 +7,16 @@
 # no workflow a PR triggers may hold `statuses` or `checks` write, no job may be
 # named `review-gate`, and nSimonFR-ai's token must never get the `workflow` scope.
 #
-# pull_request_target (a new head starts pending), workflow_run of
-# review-signal.yml (a review changed) and the schedule (sweep) run
-# this file from main. A dispatch runs it from the ref it names (dispatch with
-# `--ref main`); every trigger checks the script out from main.
+# workflow_run of review-signal.yml (a review changed, or a new head, which starts
+# pending) and the schedule (sweep) run this file from main. A dispatch runs it
+# from the ref it names (dispatch with `--ref main`); every trigger checks the
+# script out from main.
+# No pull_request_target: GitHub blocks it on public repositories by default
+# (since 2026-12-02, startup failure). A head GitHub starts no signal for (a
+# conflict with main, `[skip ci]`) has no status, which blocks too, until the sweep.
 name: Review gate
 
 on:
-  pull_request_target:
-    branches: [main]
-    types: [opened, reopened, ready_for_review, synchronize]
   workflow_run:
     workflows: [Review signal]
     types: [completed]
@@ -32,14 +32,9 @@ permissions:
 jobs:
   gate:
     runs-on: ubuntu-latest
-    # A review signal counts only when its job ran.
-    # Renovate's own new heads are skipped: this run's check lands on the head,
-    # and a queued run another replaces ends `cancelled`, which Renovate counts
-    # as red and so never automerges. Skipped counts as green. Renovate gets no
-    # status until Nico approves anyway, and the other triggers still sweep it.
-    if: >-
-      (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success') &&
-      (github.event_name != 'pull_request_target' || github.event.pull_request.user.login != 'nic-os-renovate[bot]')
+    # A signal counts only when its job ran (review-signal.yml skips Renovate's
+    # new heads).
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     # Never cancel a running gate. A queued run that a newer one replaces loses
     # nothing: every run sweeps all open PRs.
     concurrency:
@@ -55,12 +50,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          EVENT_PR: ${{ github.event.pull_request.number }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          list=$(gh api --paginate "repos/$REPO/pulls?state=open&base=main&per_page=100" --jq '.[].number') ||
+          prs=$(gh api --paginate "repos/$REPO/pulls?state=open&base=main&per_page=100" --jq '.[].number') ||
             { echo "::error::Could not list the open PRs"; exit 1; }
-          prs=$( { printf '%s\n' "$list"; [ -n "$EVENT_PR" ] && echo "$EVENT_PR"; } | sort -un)
           set -o pipefail
           # Reviews count only on the head in pr.json.
           # Returns 1 when a read fails, 2 when review_gate.py crashed (d.json then
