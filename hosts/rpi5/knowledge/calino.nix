@@ -206,8 +206,7 @@ in
 
   # ── ICS mirror ──────────────────────────────────────────────────────────────
   # Fetches each feed in the agenix secret, windows it, writes <slug>.ics into
-  # mirrorOutDir for the `/feeds/` location above. See WHY THE ICS MIRROR in the
-  # header for what this replaces and why it is not a CalDAV write.
+  # mirrorOutDir for the `/feeds/` location above (why: see the header).
   systemd.services.ics-mirror = {
     description = "Mirror remote ICS feeds, windowed, for Calino to subscribe to";
     after = [ "network-online.target" ];
