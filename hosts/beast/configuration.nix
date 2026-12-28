@@ -233,6 +233,11 @@ in
     "e /root/.cache/nix - - - 14d"
     "e /home/${username}/.cache/nix - - - 14d"
     "e /home/alfie/.cache/nix - - - 14d"
+    # Except the tarball cache: it is a git repo, and without its HEAD and config every
+    # fetch fails, nixos-upgrade's included.
+    "x /root/.cache/nix/tarball-cache-v*"
+    "x /home/${username}/.cache/nix/tarball-cache-v*"
+    "x /home/alfie/.cache/nix/tarball-cache-v*"
     "L+ /home/alfie/.config/hypr/hyprland.lua - - - - ${./dotfiles/hypr/hyprland.lua}"
     "L+ /home/alfie/.config/rofi - - - - ${./dotfiles/rofi}"
     # Per-user Proton prefix root for alfie (see alfie-proton-prefixes service below).
