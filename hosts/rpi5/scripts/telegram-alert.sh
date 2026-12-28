@@ -1,17 +1,12 @@
 #!/usr/bin/env bash
-# Send-or-update a Telegram alert.
+# Send-or-update a Telegram alert: one self-updating message per incident.
 #
-# Called by an alert service on every timer tick with the *current* alert body
-# on stdin (an empty body means the condition has cleared). Instead of posting
-# a fresh message each tick, the first firing sends one message and remembers
-# its id; subsequent ticks edit that same message in place and bump an
-# occurrence counter; once the body goes empty the message is edited to
-# "resolved" and the stored state is cleared, so the next incident opens a new
-# message. Net effect: one self-updating message per incident, no spam.
+# Called on every timer tick with the *current* alert body on stdin. The first firing
+# sends a message and remembers its id; later ticks edit it and bump a counter; an empty
+# body edits it to "resolved" and clears the state.
 #
-# ALERT_PER_DAY=1: one message per calendar day instead. A resolve keeps the
-# message, and a new incident the same day edits it again (edits are silent),
-# so a flapping unit pings once a day, not once per flap.
+# ALERT_PER_DAY=1: one message per calendar day instead. A new incident the same day
+# edits it again (edits are silent), so a flapping unit pings once a day.
 #
 # Args:  $1 = state key (unique per alert)   $2 = title (HTML, static)
 # Stdin: alert body (HTML). Empty / whitespace-only means "cleared".

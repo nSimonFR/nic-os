@@ -1,29 +1,16 @@
 """Hold Sure awake while Sidekiq still has queued work.
 
-Sure's Sidekiq runs inside `sure-web`, so its lifetime is tied to the web tier:
-`systemd-socket-proxyd --exit-idle-time=600s` exits after 10 minutes with no HTTP
-connection and `StopWhenUnneeded` then stops `sure-web`. Sidekiq's queue depth is invisible to all
-of that — the worker is torn down mid-backlog and only revives when a human next
-opens the web UI.
+Sidekiq runs inside `sure-web`, which stops 10 minutes after the last HTTP connection
+(`systemd-socket-proxyd --exit-idle-time=600s`, `StopWhenUnneeded`), whatever its queue
+depth. Measured 2026-09-04..09-08: ~7 minutes awake a day against ~7.6 hours of queued
+LLM work.
 
-Measured on rpi5 over 2026-09-04..09-08: the worker was awake 2-11 minutes per
-wake, once or twice a day — about 7 minutes a day. A rule run had left ~950 jobs
-queued, roughly 7.6 hours of continuous LLM work at ~40s per merchant job. So
-categorization did not stall because the AI was broken or because of queue
-priority; it stalled because the worker gets killed while it still has hours of
-work and nothing wakes it back up. Reordering the queue only changes which jobs
-go first, not the ~7 min/day of capacity.
+The proxy's idle timer restarts on every connection, so this timer makes one HTTP
+request to the wake URL inside each idle window, ONLY while queues are non-empty.
 
-The fix needs no new systemd machinery: the proxy's idle timer restarts on every
-connection, so one HTTP request to the wake URL inside each idle window keeps the
-whole tier — and therefore the worker — alive. This runs on a timer and makes
-that request ONLY while queues are non-empty, so the sleep behaviour is intact
-whenever there is genuinely nothing to do.
-
-Deliberately only counts Sidekiq's *queues* (Redis lists). `retry`, `schedule`
-and `dead` are sorted sets of future-dated or abandoned jobs: `dead` in
-particular is permanently non-empty here (46 entries), so counting it would pin
-Sure awake forever and quietly undo socket activation.
+Counts Sidekiq's *queues* (Redis lists) only. `retry`, `schedule` and `dead` hold
+future-dated or abandoned jobs, and `dead` is never empty here: counting it would keep
+Sure awake forever.
 """
 
 from ..logs import logger

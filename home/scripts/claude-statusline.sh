@@ -1,24 +1,17 @@
 #!/usr/bin/env bash
-# Claude Code status line, styled after the spaceship-prompt zsh theme this
-# machine already uses (home/zsh.nix → zplug spaceship-prompt/spaceship-prompt).
-#
-# Spaceship traits reproduced deliberately:
-#   - dir      cyan bold, truncated to the *repo root* (SPACESHIP_DIR_TRUNC_REPO,
-#              on by default) so it reads `nic-os/home/scripts`, not `~/n/h/s`;
+# Claude Code status line, styled after the spaceship-prompt zsh theme (home/zsh.nix):
+#   - dir      cyan bold, truncated to the repo root (SPACESHIP_DIR_TRUNC_REPO);
 #              outside a repo, the last 3 components with `~` for $HOME.
 #   -   git    magenta branch, red status symbols (+staged !modified ?untracked
 #              »renamed ✘deleted $stashed) and ⇡⇣ divergence counts.
 #   - exec     yellow elapsed time.
-# The remaining segments are the Claude-specific half of the prompt: model,
-# context-window gauge, session cost, and the net diff this session has written.
+# then model, context gauge, session cost and the session's net diff.
 #
-# Wired as settings.json `statusLine` → ~/.claude/hooks/statusline (home/claude.nix,
-# which is also what puts jq/git/coreutils on PATH). Claude Code re-runs this on a
-# 300ms debounce after every state change, so it must stay cheap: exactly one
-# `jq` and one `git status` per render, no network, no subshell loops.
+# Wired in home/claude.nix, which also puts jq/git/coreutils on PATH. Claude Code re-runs
+# it on a 300ms debounce after every state change: one `jq` and one `git status` per
+# render, no network.
 #
-# Always exits 0 and always prints something — a failing status line command
-# leaves the user staring at a blank bar with no clue why.
+# Always exits 0 and prints something: a failing command leaves a blank bar.
 set +e
 
 esc=$'\033'

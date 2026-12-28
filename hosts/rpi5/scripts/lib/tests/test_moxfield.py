@@ -1,8 +1,7 @@
 """moxfield-sync: the guards and the reconciliation arithmetic.
 
-This is the riskiest file in the repo — it deletes rows from a 618-card collection
-and there is no soft-delete anywhere in ShowMyCards. Every test below stands for a
-way it could destroy data:
+It deletes rows and ShowMyCards has no soft-delete. Every test below stands for a way it
+could destroy data:
 
   * the prune ceiling (a renamed binder looks exactly like "sold everything")
   * the truncated / private / empty collection checks

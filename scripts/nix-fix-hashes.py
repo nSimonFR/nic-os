@@ -1,31 +1,19 @@
 #!/usr/bin/env python3
 """Recompute the Nix fixed-output hashes Renovate cannot.
 
-renovate.json's regex manager bumps `version` in pkgs/**, and Renovate has no
-way to recompute a fixed-output hash — so the `hash` / `npmDepsHash` beside that
-version keep pointing at the previous release. The repo knew this and documented
-it (renovate.json's prBodyNotes: "Does not build as-is"), but nothing enforced
-it: .github/workflows/nix.yml evaluates `system.build.toplevel.drvPath`, and
-evaluation never realises a fixed-output derivation. A stale hash is therefore
-invisible to eval, so those PRs went green, and on 2026-08-19 three of them
-merged in a row (affine-mcp-server 3.2.2, ha-intratone 0.9.3, ha-linky 1.8.0),
-each with two dead hashes, leaving main unbuildable: `nixos-rebuild` died on
-`hash mismatch in fixed-output derivation` before it could switch.
+renovate.json's regex manager bumps `version` in pkgs/** and leaves the `hash` /
+`npmDepsHash` beside it on the previous release. nix.yml only evaluates, which never
+realises a fixed-output derivation, so a stale hash passes it and breaks the next
+`nixos-rebuild`. Checking (the default) is the CI gate for that; `--write` fixes it.
 
-This script closes that hole from both ends: checking (the default) is the CI gate
-that turns such a PR red, and `--write` is the one command that finishes it.
+It works from the owner, repo and rev in the package file, not from a flake attribute:
+most files under pkgs/ are callPackage'd at their single use site (pkgs/overlay.nix) and
+have no `packages.<system>` output. A `hash` pin covers the unpacked tag tarball and an
+`npmDepsHash` pin the closure of a package-lock.json, so fetching those two is enough.
 
-It works from what the package file already states — owner, repo, rev — rather
-than from a flake attribute, because most files under pkgs/ are callPackage'd at
-their single use site (see pkgs/overlay.nix) and have no `packages.<system>`
-output to build. A `hash` pin covers exactly the unpacked tag tarball, and an
-`npmDepsHash` pin exactly the closure of a package-lock.json, so fetching those
-two is enough.
-
-The dependency stores (pnpmDeps, vendorHash, cargoHash) have no such shortcut:
-those alone are built, as the one fixed-output derivation, from
-`callPackage <file> { }` on the flake's locked nixpkgs. calino v0.40.0 merged
-with a stale pnpmDeps hash on 2026-10-22 while this gate only reported it.
+The dependency stores (pnpmDeps, vendorHash, cargoHash) have no such shortcut: those
+alone are built, as the one fixed-output derivation, from `callPackage <file> { }` on
+the flake's locked nixpkgs.
 
 A package whose source is a flake input (`import ../pins.nix "<input>"`, see
 pkgs/pins.nix) has no source hash in its file: flake.lock holds it. Only its
@@ -89,11 +77,8 @@ IMAGE_ENTRY = re.compile(
     r'arch\s*=\s*"(?P<arch>[^"]+)";\s*imageDigest\s*=\s*"(?P<digest>sha256:[0-9a-f]+)";\s*hash\s*=\s*"(?P<hash>sha256-[^"]+)";'
 )
 
-# Hashes this script cannot derive from a fetch: they are the output of a build
-# (Go module vendoring, a pnpm store, a Cargo vendor tree). Their presence does
-# NOT stop the file being checked — blogwatcher pins a `vendorHash` and still
-# shipped a wrong `src.hash` on 2026-08-19, so bailing on the whole file would
-# skip exactly the hash this can verify. They are reported alongside the result.
+# Hashes that are the output of a build (Go vendoring, a pnpm store, a Cargo vendor tree).
+# A file that holds one is still checked for the hashes that can be fetched.
 UNVERIFIABLE = ("vendorHash", "cargoHash", "pnpmDepsHash", "cargoDeps")
 
 # Of those, the ones derive() can build: pin name -> the derivation attribute
@@ -108,12 +93,9 @@ NPM_SUBBUILD = re.compile(r"(?P<attr>[a-zA-Z_][\w-]*)\s*=\s*buildNpmPackage\s*\{
 MISMATCH = re.compile(r"hash mismatch in fixed-output derivation '(?P<drv>[^']+)'")
 GOT = re.compile(r"got:\s+(?P<val>sha256-\S+)")
 
-# A second, unrelated pin shape: a package that hands nixpkgs an upstream
-# release manifest as a Nix attrset (pkgs/agents/claude-code.nix). There is no
-# fetcher in the file at all — nixpkgs owns the fetchurl — so the checksums are
-# copied from a published manifest rather than computed. Checking them is
-# therefore a JSON fetch and a string compare, with no Nix invocation and
-# nothing downloaded: cheaper than the tarball path below.
+# A second pin shape: a package that hands nixpkgs an upstream release manifest as a Nix
+# attrset (pkgs/agents/claude-code.nix). It has no fetcher; the checksums are copied from
+# the published manifest, so checking is a JSON fetch and a string compare.
 MANIFEST_URL = (
     "https://downloads.claude.ai/claude-code-releases/{version}/manifest.zst.json"
 )
@@ -145,12 +127,9 @@ class Source:
 class Package:
     path: Path
     tarball: str = ""
-    # Which hash the `hash` pin actually holds, which is a property of the
-    # fetcher rather than of the artifact:
+    # Which hash the `hash` pin holds, a property of the fetcher:
     #   fetchFromGitHub — NAR hash of the *unpacked* tree     (unpack=True)
     #   fetchurl        — flat hash of the downloaded *file*  (unpack=False)
-    # Hashing the wrong one produces a plausible-looking value that is simply
-    # never what the file pins, so this flag has to follow the fetcher.
     unpack: bool = False
     sources: list[Source] = field(default_factory=list)
     # Non-empty for the upstream-manifest shape above: the version whose
@@ -265,13 +244,8 @@ def parse(path: Path) -> Package:
         if match:
             derived_pins[key], derived_attrs[key] = match["val"], attr
 
-    # Attribute every `hash` to the fetcher that owns it. A flat scan of the
-    # file cannot: calino pins two hashes, both spelled `hash`, one under
-    # fetchFromGitHub and one under pnpm_10.fetchDeps. Collapsing them used to
-    # trip a "more than one fetcher" bail that skipped the whole file — which
-    # contradicted this script's own rule about vendorHash (see UNVERIFIABLE
-    # above) and let calino v0.30.0 merge with a dead src hash, taking main's
-    # nginx.conf, and therefore every host's rebuild, down with it.
+    # Attribute every `hash` to the fetcher that owns it: a file can pin several, all spelled
+    # `hash` (calino: one under fetchFromGitHub, one under pnpm_10.fetchDeps).
     blocks = fetcher_blocks(text)
     refetchable = [b for b in blocks if b[1].split(".")[-1] in REFETCHABLE]
     derived = [b for b in blocks if b[1].split(".")[-1] not in REFETCHABLE]
@@ -652,11 +626,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--json", action="store_true", help="machine-readable report on stdout"
     )
-    # A package this script cannot fetch (no fetchFromGitHub, or a hash that is a
-    # build output) is reported either way. It only *fails* under --strict, and CI
-    # does not pass it: a required check that such a package can never satisfy —
-    # not even after a human pins the right hash by hand — is a gate people learn
-    # to route around. --strict is for auditing the tree on purpose.
+    # A package this script cannot fetch is reported either way but only *fails* under
+    # --strict, which CI does not pass: a required check it can never satisfy would block it.
     parser.add_argument(
         "--strict",
         action="store_true",

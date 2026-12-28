@@ -1,21 +1,13 @@
 #!/usr/bin/env python3
 """Central debounced Telegram notifier for Claude Code / Pi agent notifications.
 
-Every agent notification hook across every machine — the Claude Code
-`Notification` hook and the Pi `agent_end` extension, on rpi5/BeAsT/nBookPro —
-POSTs `{host, project, message, source}` to /notify here over the tailnet.
+Every agent notification hook (Claude Code `Notification`, Pi `agent_end`; on
+rpi5/BeAsT/nBookPro) POSTs `{host, project, message, source}` to /notify here over
+the tailnet.
 
-Events are pooled into a single shared stream and a digest is sent to Telegram
-only after things go quiet (NOTIFY_QUIET_SECONDS), or, under continuous
-activity, at most once every NOTIFY_MAX_SECONDS (so a never-idle fleet still
-gets a periodic digest instead of being starved). Each new event *resets* the
-quiet timer, so a flurry of sessions refreshing/finishing collapses into one
-message.
-
-This replaces the old per-machine /tmp coalescing (shared/agent-notify.nix, then
-still named telegram-notify.nix),
-which fired immediately on the first event in a 60s window and could not pool
-across hosts — the source of the thousands-of-messages-a-day spam.
+Events are pooled into one stream. A digest goes out once things are quiet for
+NOTIFY_QUIET_SECONDS (each event resets the timer), or at most every
+NOTIFY_MAX_SECONDS under continuous activity.
 
 Config via environment:
   NOTIFY_PORT            listen port on 127.0.0.1          (default 8088)

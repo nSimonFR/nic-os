@@ -2,8 +2,7 @@
 
 A rule is applied silently on every future sync, so a wrong one is worse than
 no rule: it mislabels spend forever and the LLM never gets a chance to try.
-The real data that motivated this had `Fannie Jacquemin` spread over seven
-categories in eight transactions — hence the dominance test below.
+A person paid for a different reason each time must not get one.
 """
 
 import pytest
@@ -29,9 +28,9 @@ class TestSelectMappings:
         assert rejected == []
 
     def test_rejects_an_ambiguous_name(self):
-        # 2 of 8 — the Fannie Jacquemin shape.
+        # 2 of 8 — a person paid for several reasons.
         accepted, rejected = dr.select_mappings(
-            [row("Fannie Jacquemin", top=2, total=8)], set(), 0.8, 2
+            [row("Jane Doe", top=2, total=8)], set(), 0.8, 2
         )
         assert accepted == []
         assert "ambiguous" in rejected[0][1]

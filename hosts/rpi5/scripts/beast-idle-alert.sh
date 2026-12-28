@@ -1,12 +1,8 @@
 #!/usr/bin/env bash
-# Every 4h, page if beast is UP with nobody using it. Runs on the rpi5: the whole
-# point is to work when the watched box is off, and beast cannot page for itself.
-#
-# beast hibernates itself after an hour unused (hosts/beast/idle-hibernate.nix),
-# so normally this never fires; it covers that guard breaking and a
-# `beast-wake --no-poweroff` never followed up. The `alert` seam
-# (shared/notify.nix) makes it one self-updating message per incident that
-# auto-resolves when beast goes off or someone logs in — not a page every 4h.
+# Every 4h, page if beast is UP with nobody using it. beast hibernates itself after an
+# hour unused (hosts/beast/idle-hibernate.nix); this covers that guard breaking and a
+# forgotten `beast-wake --no-poweroff`. One self-updating message per incident
+# (shared/notify.nix `alert`).
 #
 # Env: TELEGRAM_ALERT (injected by the module), BEAST_HOST.
 : "${BEAST_HOST:=beast}"

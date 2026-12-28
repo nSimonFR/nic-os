@@ -2,25 +2,19 @@
 """
 spotify-to-ryot: Spotify listening history -> Ryot V2, one `complete` per listen.
 
-We poll the user's recently-played tracks and log each new listen as a complete
-event on the track's `music` entity through the media plugin's
-`media-activity-log` operation, stamped with Spotify's own `played_at`.
+Polls the recently-played tracks and logs each new listen on the track's `music`
+entity through the media plugin's `media-activity-log`, stamped with Spotify's own
+`played_at`.
 
-Why not V2's built-in Spotify integration: it polls with an `after` cursor. A play
-cached offline on the phone syncs hours later but keeps its *original* `played_at`,
-so it lands behind any cursor and is dropped for good. We ask for the full window
-Spotify exposes (the last 50 plays) every run instead, and dedupe per listen on
-(track id, played_at):
+Not V2's built-in Spotify integration: it polls with an `after` cursor, and a play
+cached offline on the phone syncs hours later with its *original* `played_at`, behind
+the cursor. So every run asks for the full window (the last 50 plays) and dedupes per
+listen on (track id, played_at):
 
-  * `pushed` in spotify-cursor.json — keys already logged (shared with the V1
-    connector's state file, so cutover does not re-log the window);
-  * a RyotQL read of the tracks' existing completes — a listen whose exact
-    timestamp is already there is recorded, not re-logged;
-  * the operation's idempotency key, derived from the same pair — a retried run
-    replays instead of writing twice.
-
-Retention: keys are pruned to RETAIN_DAYS behind the high-water mark; the 50-play
-window spans far less than that at any realistic listening rate.
+  * `pushed` in spotify-cursor.json: keys already logged, pruned to RETAIN_DAYS;
+  * a RyotQL read of the tracks' existing completes: a listen already there is
+    recorded, not re-logged;
+  * the operation's idempotency key, derived from the same pair.
 
 Track -> entity: found by external id (RyotQL) else imported through the
 `music.spotify` provider, then cached in spotify-entities.json.

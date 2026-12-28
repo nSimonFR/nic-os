@@ -1,19 +1,12 @@
 #!/usr/bin/env python3
 """Adopt someone else's photos into my own library, so they stop being theirs.
 
-An Immich asset has exactly one owner, and album sharing does not change that.
-Adding an asset to any album needs `Permission.AssetShare`, which resolves to
-**owner OR partner** and nothing else (server `utils/access.js`) — being an album
-`editor` is not enough. So a photo a friend put in a shared album cannot be put
-in a *different* album of mine, and does not show in my timeline.
-
-Two ways out, solving different problems:
-
-  * Partner sharing — the sharer grants their whole library, `AssetShare` then
-    passes, zero duplication. But the assets stay theirs: their quota, and they
-    vanish from my albums if they delete them or leave. Needs no script.
-  * This script — download the original and re-upload it as me. I own the copy,
-    so it survives all of that. Costs a second copy on disk.
+An Immich asset has exactly one owner. Adding one to an album needs
+`Permission.AssetShare`, i.e. owner OR partner (server `utils/access.js`): being an
+album `editor` is not enough, so a friend's photo in a shared album cannot go in
+another album of mine. Partner sharing passes that check, but the assets stay theirs
+and vanish with them. This downloads the original and re-uploads it as me, at the
+cost of a second copy on disk.
 
 Two source modes:
 
@@ -24,17 +17,13 @@ Two source modes:
                       point it at a partner and run it on a timer, and their
                       uploads keep landing in my library as *my* copies.
 
-Live Photos are the wrinkle: the motion video is a *separate* hidden asset, so it
-is uploaded first and the still is then linked to it via `livePhotoVideoId` —
-miss that and the copies are silently no longer alive. Enumeration therefore only
-ever walks `visibility=timeline`; motion halves arrive through their still, never
-on their own.
+A Live Photo's motion video is a *separate* hidden asset: it is uploaded first and the
+still is linked to it via `livePhotoVideoId`, or the copy is silently no longer alive.
+Enumeration only walks `visibility=timeline`; motion halves arrive through their still.
 
-Re-running is safe twice over. The server rejects a second upload of the same
-checksum for the same owner and hands back the existing id (`status: duplicate`),
-and the state file means an already-adopted asset is not even re-downloaded. Every
-run still re-asserts album membership for known copies, so a copy removed from the
-album by hand comes back rather than being silently forgotten.
+Re-running is safe: the server answers a known checksum with the existing id
+(`status: duplicate`), and the state file skips the download. Every run re-asserts album
+membership, so a copy removed from the album by hand comes back.
 
 Config via environment (each overridable by the matching flag):
   IMMICH_URL              base url            (default http://127.0.0.1:2283)
@@ -46,11 +35,9 @@ Config via environment (each overridable by the matching flag):
   IMMICH_ADOPT_DRY_RUN    "0" to actually write       (default dry run)
   IMMICH_ADOPT_REPLACE    "1" to drop the original's album entry afterwards
 
-`--replace` is the only destructive-to-the-sharer flag and is off by default: it
-removes *their* album entry (their photo stays in their library, but their
-comments on it and their contributor credit go with the entry). It also only works
-on albums I own — on someone else's album the server falls back to a per-asset
-`AssetShare` check and refuses, which is a permission error, not a bug.
+`--replace` is the only flag that touches the sharer and is off by default: it removes
+*their* album entry, with their comments and contributor credit. It only works on albums
+I own; elsewhere the server refuses with a permission error.
 """
 
 import argparse
@@ -170,12 +157,10 @@ def album_assets(cfg, album_id, opener=None):
 def owner_assets(cfg, owner_id, opener=None):
     """Every timeline asset a given user owns, via the month-bucket timeline.
 
-    Metadata search has no owner filter in v3, but the timeline does (`userId`),
-    and it is the only endpoint that will enumerate a *partner's* library. The
-    payload is columnar (parallel arrays, not a list of objects) and omits
-    `fileModifiedAt`/`originalFileName`, so what comes back here is a stub that
-    `_detailed` fills in — only for the assets actually being adopted, which is
-    what keeps a timer run cheap once the backlog is done.
+    Metadata search has no owner filter in v3; the timeline does (`userId`), and it is
+    the only endpoint that enumerates a *partner's* library. The payload is columnar
+    and omits `fileModifiedAt`/`originalFileName`: `_detailed` fills them in, only for
+    the assets being adopted.
     """
     out = []
     listed = get_json(

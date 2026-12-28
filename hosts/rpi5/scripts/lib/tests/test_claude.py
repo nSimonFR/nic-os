@@ -283,11 +283,8 @@ def test_send_returns_the_message_id(tmp_path):
 
 # ── context_baseline ──────────────────────────────────────────────────────────
 #
-# The regression this guards against was invisible: no unit failed, nothing in
-# the repo changed, and the only symptom was sessions compacting. So the tests
-# that matter are the ones pinning the *measurement* (which counters, which
-# message) and the alert contract (empty body = resolved, and never resolving on
-# no evidence).
+# Pins the measurement (which counters, which message) and the alert contract: an empty
+# body means resolved, and no evidence never resolves.
 
 
 def cb_cfg(tmp_path, **kw):

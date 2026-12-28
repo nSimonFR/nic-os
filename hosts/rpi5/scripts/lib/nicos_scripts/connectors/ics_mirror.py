@@ -1,43 +1,21 @@
 #!/usr/bin/env python3
 """ics-mirror — fetch remote ICS feeds, window them to a date range, serve them small.
 
-Calino subscribes to webcal feeds from the BROWSER and persists every parsed event
-into `calino-storage` in raw localStorage (~5 MB/origin). The TRUSK Google feed is
-6234 VEVENTs / 9.8 MB, so subscribing to it directly overflows the quota and Calino
-toasts "Storage is full. Your data may not be saved." — after which the store silently
-fails to persist. See known_issue_calino_webcal_import_oom.
+Calino subscribes to webcal feeds from the BROWSER and keeps every parsed event in
+localStorage (~5 MB/origin). The TRUSK Google feed is 6234 VEVENTs / 9.8 MB: it
+overflows the quota, and the store then silently stops persisting. So a timer fetches
+each feed here, keeps the components that can render inside a -3/+12-month window, and
+nginx serves the small .ics from Calino's own origin (tailnet-only :3800, not the
+public 443 funnel).
 
-This mirror is the fix: a timer fetches each feed server-side, keeps only the
-components that can render inside a -3/+12-month window, and writes a small .ics that
-nginx serves from Calino's OWN origin (tailnet-only :3800, NOT on the public 443
-funnel). Calino then subscribes same-origin — no CORS, and the `/gcal/` browser
-passthrough this replaces is gone.
-
-⚠ NO CONDITIONAL GET IS POSSIBLE. Google answers the private `basic.ics` with
-  `cache-control: no-cache, no-store, must-revalidate` and sends NEITHER an ETag NOR
-  a Last-Modified (measured 2026-09-15). So `If-None-Match` has nothing to send and
-  every poll is a full transfer. Two consequences this file lives with:
-    * `Accept-Encoding: gzip` is requested explicitly — urllib does not do it for you,
-      and it is a 10x saving on this feed (1.0 MB on the wire vs 9.8 MB raw).
-    * Freshness is decided by hashing the calendar ourselves — see `canonical_digest`.
-      An unchanged digest means the file already on disk is the file we would write,
-      so the write is skipped.
-
-⚠ TWO THINGS THAT LOOK LIKE CHANGES AND ARE NOT. Both measured 2026-09-15 against
-  this feed; either one alone makes a naive hash useless, and the failure is SILENT —
-  the mirror keeps working, it just rewrites 370 kB every poll and reports a
-  publishing cadence equal to the poll interval.
-    * DTSTAMP is regenerated on every export. Two fetches seconds apart differ in all
-      6235 of them and in nothing else.
-    * COMPONENT ORDER is not stable. Those two fetches share a UID multiset but
-      diverge at index 0.
-  `canonical_digest` therefore drops DTSTAMP and sorts components before hashing, and
-  `render` imposes its own order so the served file is deterministic too.
-
-⚠ "Live" is bounded by Google, not by the poll interval. The private ICS feed is
-  served from Google's own publishing cache and has historically lagged real edits by
-  hours. `last_changed_at` in the state file records when the SEMANTIC digest moved,
-  so the real lag can be measured rather than guessed.
+Measured on this feed, 2026-09-15:
+  * No conditional GET: Google sends neither ETag nor Last-Modified, so every poll is
+    a full transfer. gzip must be asked for (1.0 MB on the wire vs 9.8 MB).
+  * DTSTAMP is regenerated on every export and the component order is not stable, so
+    `canonical_digest` drops the first and sorts before hashing. Without that every
+    poll looks like a change. `render` imposes its own order too.
+  * Google's publishing cache lags real edits by hours. `last_changed_at` in the state
+    file records when the semantic digest moved, so that lag can be measured.
 
 Config via env:
   ICS_MIRROR_FEEDS_FILE  path to a JSON object {"<slug>": "<https url>", ...}
@@ -121,11 +99,9 @@ class Config:
 
 
 # ── ICS parsing ────────────────────────────────────────────────────────────────
-# Deliberately a line splitter rather than an iCalendar library: nicos-scripts is
-# stdlib-only (pyproject.toml), and the job here is to DROP components, never to
-# rewrite them. Kept components are emitted as their original physical lines, so
-# whatever Google sent — folding, escaping, X- properties, VALARMs — survives
-# byte-for-byte and there is no re-folding bug to have.
+# A line splitter, not an iCalendar library: nicos-scripts stays near-stdlib, and the job
+# is to DROP components. Kept ones are emitted as their original physical lines, so
+# folding, escaping, X- properties and VALARMs survive byte-for-byte.
 
 
 def split_lines(text):
@@ -259,21 +235,16 @@ def classify(component):
 def select(components, lo, hi):
     """Names of components to keep, as a set of ids (index into `components`).
 
-    Three rules, in order:
-      1. Every VTIMEZONE is kept. They are few (one here) and a kept event whose
-         TZID vanished renders at the wrong offset.
-      2. A VEVENT is kept when [first_date, last_date] overlaps the window, where
-         a None last_date means "forever".
-      3. A master is kept when ANY override sharing its UID is kept. Without this
-         a surviving exception becomes an orphan — 2749 of this feed's 6234
-         components are overrides, so it is the common case, not an edge one.
+    1. Every VTIMEZONE is kept: a kept event whose TZID vanished renders at the
+       wrong offset.
+    2. A VEVENT is kept when [first_date, last_date] overlaps the window, where
+       a None last_date means "forever".
+    3. A master is kept when ANY override sharing its UID is kept, or that
+       override becomes an orphan (2749 of this feed's 6234 components are
+       overrides).
 
-    ⚠ An orphan in the OUTPUT is not necessarily a bug here. Google exports 6 UIDs
-      that have no master in the source at all (measured 2026-09-15) — a modified
-      instance whose series was deleted, or whose master predates Google's own
-      export horizon. Rule 3 cannot invent a master that upstream never sent, and
-      passing the override through unchanged is what every client already sees on
-      the direct feed.
+    Google itself exports 6 UIDs with no master (2026-09-15); those overrides pass
+    through unchanged, as on the direct feed.
     """
     keep = set()
     kept_uids = set()
@@ -334,9 +305,8 @@ def render(header, components, keep):
     return "\r\n".join(out) + "\r\n"
 
 
-# Properties regenerated by the exporter on every fetch, so a difference in them is
-# not a change to the calendar. DTSTAMP is "when this object was written out"; real
-# edits move SEQUENCE / LAST-MODIFIED, which are deliberately NOT in this set.
+# Properties the exporter regenerates on every fetch. Real edits move SEQUENCE /
+# LAST-MODIFIED, which are not in this set.
 VOLATILE_PROPS = frozenset({"DTSTAMP"})
 
 
@@ -458,16 +428,9 @@ def mirror_feed(cfg, slug, url, lo, hi, state, dry_run, opener=None, now=None):
         "events_out": sum(1 for i in events if i in keep),
     }
 
-    # TWO digests, because they answer two different questions.
-    #
-    #   digest        — of the OUTPUT: "is the file on disk already what we would
-    #                   write?" It subsumes the window, so a slide that changes which
-    #                   components qualify rewrites, and a slide that changes nothing
-    #                   correctly does not.
-    #   source_digest — of the SOURCE: "did Google publish anything?" This one must
-    #                   NOT see our window, or `last_changed_at` would measure our own
-    #                   boundary crossings instead of upstream's publishing cadence,
-    #                   which is the one thing it exists to measure.
+    #   digest        of the OUTPUT: is the file on disk already what we would write?
+    #   source_digest of the SOURCE: did Google publish anything? It must not see our
+    #                 window, or `last_changed_at` would record our own boundary crossings.
     digest = canonical_digest(header, components, keep)
     source_digest = canonical_digest(header, components, range(len(components)))
     stats["digest"] = digest
@@ -495,10 +458,8 @@ def mirror_feed(cfg, slug, url, lo, hi, state, dry_run, opener=None, now=None):
         stats["written"] = True
 
     stamp = now().isoformat(timespec="seconds")
-    # Deliberately updated on the skip path too. Google can publish a change that
-    # falls entirely outside our window — the served file is rightly untouched, but
-    # upstream DID move, and a cadence measurement that ignored those would
-    # under-report exactly the lag it exists to quantify.
+    # Updated on the skip path too: Google can publish a change that falls entirely
+    # outside our window, and the cadence measurement must count it.
     published = prior.get("source_digest") != source_digest
     state[slug] = {
         "digest": digest,

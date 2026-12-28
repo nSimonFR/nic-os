@@ -1,25 +1,16 @@
 #!/usr/bin/env bash
-# Unified Claude Code -> Telegram notification gate. One script, three modes
-# (passed as $1) so the POST-to-aggregator logic lives in exactly one place:
+# Claude Code -> Telegram notification gate, one mode per hook ($1):
 #
-#   activity      UserPromptSubmit hook. Stamps "the user is present right now"
-#                 into ~/.claude/state/last-activity. No forward.
-#   notification  Notification hook. Forwards to the central Telegram aggregator
-#                 (hosts/rpi5/agents/claude/claude-notify-aggregator.nix) ONLY if the user has been
-#                 idle for >= CLAUDE_IDLE_NOTIFY_SECONDS. While the user is
-#                 actively working these are dropped, killing routine spam.
-#   push          PostToolUse(PushNotification) hook. Always forwards, flagged
-#                 immediate so the aggregator flushes at once — this is the
-#                 channel Claude uses when it decides an interruption is worth it.
+#   activity      UserPromptSubmit. Stamps ~/.claude/state/last-activity; no forward.
+#   notification  Notification. Forwards to the aggregator only when the user has been
+#                 idle for >= CLAUDE_IDLE_NOTIFY_SECONDS.
+#   push          PostToolUse(PushNotification). Always forwards, flagged immediate so
+#                 the aggregator flushes at once.
 #
-# What this script owns is the *gating* (the activity clock and the idle
-# threshold). Building the payload and POSTing it belongs to the shared
-# aggregator seam, shared/scripts/agent-notify.sh, reached via $AGENT_NOTIFY —
-# set by the writeShellScript wrapper in home/claude.nix that installs this as
-# ~/.claude/hooks/claude-notify. That is the only entry point, so the variable
-# is always set in practice; a missing one is logged rather than silently eaten.
+# The payload and the POST belong to shared/scripts/agent-notify.sh, reached through
+# $AGENT_NOTIFY, which the wrapper in home/claude.nix sets.
 #
-# Always exits 0 — a hook must never block the agent.
+# Always exits 0: a hook must never block the agent.
 set +e
 
 STATE_DIR="${HOME}/.claude/state"

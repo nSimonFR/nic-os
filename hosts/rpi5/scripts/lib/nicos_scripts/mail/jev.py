@@ -1,18 +1,13 @@
 #!/usr/bin/env python3
 """jev_classify — rank inbox envelopes with TypeSafe's Jev decision model.
 
-Replaces the free-form "pick the three urgent ones" judgement in SKILL.md with
-typed, calibrated decisions. Reads envelopes on stdin, asks Jev a fixed set of
-narrow questions about each one, and writes a ranked assignment on stdout. The
-digest text itself is still written by the agent — this only decides *which*
-messages go in which bucket, so the picks stop drifting between mornings.
+Reads envelopes on stdin, asks Jev a fixed set of narrow questions about each one, and
+writes a ranked assignment on stdout. It only decides *which* messages go in which
+bucket; the digest text is written by the caller. Stdlib only.
 
-Zero dependencies (stdlib only), so it runs anywhere `python3` does.
-
-Why many narrow questions instead of one "is this important": on TypeSafe's own
-phishing benchmark Jev scored 62.6% asked once and 95% split five ways, and that
-gain is specific to Jev — general LLMs did not benefit the same way. The question
-text IS the program here; read the note above QUESTIONS before editing it.
+Many narrow questions, not one "is this important": on TypeSafe's phishing benchmark
+Jev scored 62.6% asked once and 95% split five ways. Read the note above QUESTIONS
+before editing them.
 
 Environment:
   TYPESAFE_API_KEY       the key. Falls back to the KEY=VAL line in

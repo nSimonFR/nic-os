@@ -14,11 +14,8 @@ input=$(cat 2>/dev/null)
 cwd=$(printf '%s' "$input" | jq -r '.cwd // empty' 2>/dev/null)
 [ -z "$cwd" ] && cwd="$PWD"
 
-# Project name: the *main* repo, not the checkout directory. Claude Code
-# worktrees live at <repo>/.claude/worktrees/bridge-cse_<24-char-session-id>,
-# so a bare `basename "$cwd"` filed every bridge session under its own
-# throwaway project. --git-common-dir points at the shared <repo>/.git even
-# from a linked worktree, so its parent is the repo root in both cases.
+# Project = the main repo: in a linked worktree `basename "$cwd"` would name a throwaway
+# project, while --git-common-dir points at the shared <repo>/.git.
 gitdir=$(git -C "$cwd" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)
 case "$gitdir" in
 */.git) project=$(basename "${gitdir%/.git}") ;;
@@ -30,18 +27,13 @@ esac
 # auto-detect a branch for --entity-type app, so pass it explicitly.
 branch=$(git -C "$cwd" rev-parse --abbrev-ref HEAD 2>/dev/null)
 
-# Entity must be a path-ish thing for wakatime-cli to accept it as a file;
-# use the project root so the heartbeat groups under that project.
+# Entity must be a path for wakatime-cli to accept it as a file: the project root.
 #
-# --plugin MUST end in "<editor>-wakatime/<ver>": wakapi's user-agent parser
-# (utils/http.go userAgentPattern) only extracts an editor when the UA ends
-# with that exact suffix. The old "claude-code-wrapper/1.0" failed the regex
-# entirely, so wakapi filed these heartbeats under a blank editor + blank OS
-# ("Unknown"). "Claude-Code-wakatime/1.0" parses as editor "Claude-Code".
+# --plugin must end in "<editor>-wakatime/<ver>", or wakapi's user-agent parser
+# (utils/http.go userAgentPattern) files the heartbeat under a blank editor and OS.
 #
-# --sync-ai-disabled: 2.26 re-parses every agent's transcripts on each --write
-# (207MB of ~/.claude/projects) — >30s on rpi5, so the 5s hook timeout killed
-# every run and each tool call stalled 5s. With it: ~50ms.
+# --sync-ai-disabled: 2.26 re-parses every agent's transcripts on each --write (>30s for
+# 207MB on rpi5, over the hook's 5s timeout). With it: ~50ms.
 wakatime-cli \
   --write \
   --sync-ai-disabled \
