@@ -81,7 +81,7 @@ def album_images(cfg, album, opener=None):
         method="POST",
     )
     assets = http_json(req, timeout=60, opener=opener)["assets"]
-    if assets.get("total") != album.get("assetCount"):
+    if assets.get("nextPage") or assets.get("count") != album.get("assetCount"):
         raise RuntimeError("album scope verification failed")
     images = [a for a in assets.get("items") or [] if a.get("type") == "IMAGE"]
     if not images:
