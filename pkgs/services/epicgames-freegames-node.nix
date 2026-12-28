@@ -1,5 +1,5 @@
 # claabs/epicgames-freegames-node — auto-claims the Epic Games Store weekly
-# free games. `node dist/src/index.js` performs exactly ONE redeem pass and
+# free games. `node src/index.ts` performs exactly ONE redeem pass and
 # exits; the upstream Docker entrypoint's internal cron is deliberately unused.
 #
 # Service module (timer, state dir, config.json, captcha portal, Telegram):
@@ -9,48 +9,46 @@
   buildNpmPackage,
   fetchFromGitHub,
   makeWrapper,
-  nodejs_22,
+  nodejs_26,
+  xvfb-run,
 }:
 
-# Pinned to master HEAD (2026-06-21): the tagged v5.1.0 release is from 2024;
-# master carries ~2 years of Epic-API fixes since. Bump rev + both hashes to update.
 buildNpmPackage rec {
   pname = "epicgames-freegames-node";
-  # no-renovate: this is
-  # pinned PAST the newest tag — upstream's latest release is still v5.1.0, and
-  # this commit is six months of fixes ahead of it. Wiring the tag datasource up
-  # would have Renovate propose v5.1.0 as an "upgrade", i.e. a downgrade.
-  version = "5.1.0-unstable-2026-06-21";
+  # renovate: datasource=github-releases depName=claabs/epicgames-freegames-node extractVersion=^v(?<version>.+)$
+  version = "6.0.0";
   src = fetchFromGitHub {
     # Version in the name so a stale `hash` fails loudly.
     # See "Fixed-output names" in pkgs/README.md.
-    # This one is pinned to a bare commit, which is exactly the case that used to
-    # go silent: `rev` moves, `version` moves with it, and the FOD path did not.
     name = "${pname}-${version}-source";
     owner = "claabs";
     repo = "epicgames-freegames-node";
-    rev = "53fde0c27477338296ef3657658f5c63f1e5c380";
-    hash = "sha256-G/S0bLVm1WUDdRbfcUVsfDQ/bCy1OkYW4Q8eV7ET6yY=";
+    tag = "v${version}";
+    hash = "sha256-pgsKageiTVG4ACOnVoB+XHVqmcX/IF8bHScnJpRP0o0=";
   };
-  npmDepsHash = "sha256-Y3ORxC+STTK3YNlPRIDH/CP4LVQimVaS59MPYepZv6w=";
+  npmDepsHash = "sha256-NCBA43wCdHAA1lT1pqS+MxMO35eMg9H4tNPnEzDCQrU=";
+  nodejs = nodejs_26;
 
-  # Puppeteer must NOT download its bundled Chromium during `npm ci`; we point
-  # it at the system chromium via PUPPETEER_EXECUTABLE_PATH at runtime instead.
-  PUPPETEER_SKIP_DOWNLOAD = "true";
-  PUPPETEER_SKIP_CHROMIUM_DOWNLOAD = "true";
+  # Upstream runs the browser Playwright downloads; use the system Chromium.
+  postPatch = ''
+    substituteInPlace src/common/playwright.ts --replace-fail \
+      "channel: os.arch() === 'arm64' ? 'chromium' : 'chrome'," \
+      "executablePath: process.env.CHROMIUM_PATH,"
+    sed -i "/^import os from 'node:os';$/d" src/common/playwright.ts
+  '';
 
-  # `npm run build` = rimraf dist && tsc → dist/src/index.js (ESM).
-  # Skip the default global-install phase; we install manually like ha-linky.
+  # Node runs the TypeScript sources directly; upstream's build only type-checks.
+  dontNpmBuild = true;
   dontNpmInstall = true;
   nativeBuildInputs = [ makeWrapper ];
+  # The browser runs with a window (headless gets detected), hence Xvfb.
   installPhase = ''
     runHook preInstall
+    npm prune --omit=dev --ignore-scripts
     mkdir -p $out/{bin,lib/epicgames-freegames}
-    # node_modules must sit next to dist/ for ESM relative-path resolution.
-    cp -r dist node_modules package.json $out/lib/epicgames-freegames/
-    makeWrapper ${lib.getExe nodejs_22} $out/bin/epicgames-freegames \
-      --add-flags "--enable-source-maps" \
-      --add-flags "$out/lib/epicgames-freegames/dist/src/index.js"
+    cp -r src node_modules package.json $out/lib/epicgames-freegames/
+    makeWrapper ${lib.getExe xvfb-run} $out/bin/epicgames-freegames \
+      --add-flags "-a ${lib.getExe nodejs_26} $out/lib/epicgames-freegames/src/index.ts"
     runHook postInstall
   '';
 

@@ -54,11 +54,6 @@ inputs: final: _prev: {
   # `nix build .#nicos-scripts` — which is also the flake check.
   nicos-scripts = final.callPackage ./services/nicos-scripts.nix { };
 
-  # OpenRGB 1.0rc2 — the first build with working LG monitor support.
-  # Consumers: hosts/beast/rgb/openrgb-lg.nix (systemPackages) and
-  # hosts/beast/configuration.nix (services.hardware.openrgb.package).
-  openrgb-lg = final.callPackage ./rgb/openrgb-lg.nix { };
-
   # findmy: locate my Find My tags. Consumers: hosts/nbookpro/home.nix (CLI + map)
   # and hosts/rpi5/life/findmy.nix (the map for the iPhone).
   findmy = final.callPackage ./cli/findmy { };
