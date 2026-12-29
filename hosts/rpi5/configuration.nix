@@ -328,6 +328,26 @@ in
     ACTION=="add|change", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", ENV{ID_SERIAL}=="Hitachi_HTS547575A9E384_J2540054F3M9HE", RUN+="${pkgs.smartmontools}/bin/smartctl -s apm,254 -d sat /dev/%k"
   '';
 
+  # The root SSD's RTL9210 adapter supports UNMAP but does not announce it (LBPME=0), so Linux
+  # never trimmed the disk. Turn it on around the weekly fstrim only, in 128 MiB commands: the
+  # setup tested on 2026-12-29 (scratch files, then / and /home, checksums unchanged).
+  systemd.services.fstrim.serviceConfig =
+    let
+      setMode = pkgs.writeShellScript "root-ssd-unmap" ''
+        for disk in /sys/block/sd*; do
+          read -r vendor < "$disk/device/vendor"
+          [[ "$vendor" == "HP SSD"* ]] || continue
+          echo "$1" > "$disk"/device/scsi_disk/*/provisioning_mode
+          if [ "$1" = unmap ]; then echo 134217728 > "$disk/queue/discard_max_bytes"; fi
+        done
+      '';
+    in
+    {
+      # "+": the unit's sandbox makes /sys read-only.
+      ExecStartPre = "+${setMode} unmap";
+      ExecStopPost = "+${setMode} full";
+    };
+
   zramSwap = {
     memoryPercent = 200; # 200% of 4 GiB ≈ 8 GiB virtual; actual RAM bounded by zstd compression (~3-4x)
     memoryMax = 10 * 1024 * 1024 * 1024;
