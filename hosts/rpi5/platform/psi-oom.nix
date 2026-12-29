@@ -36,7 +36,8 @@
       # Absent until the first boot with psi=1.
       unitConfig.ConditionPathExists = "/proc/pressure/memory";
       environment.PSI_OOM_DRY_RUN = "0";
-      environment.PSI_OOM_LAST_RESORT = "hermes.service";
+      # A kill of the T3 server cuts every running agent turn (18 kills on 2026-12-28/29).
+      environment.PSI_OOM_LAST_RESORT = "hermes.service t3code.service";
       # Every tailnet device resolves DNS through these two: the 2026-12-28 kill of
       # tailscaled took 58 s to recover. No OOMScoreAdjust: SSH sessions inherit it.
       environment.PSI_OOM_PROTECT = "tailscaled.service blocky.service";
