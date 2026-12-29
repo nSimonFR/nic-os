@@ -127,7 +127,28 @@ def advertise_extended(sock, addr, adv, units, handle):
         "set advertising data",
     )
     check(enable(1), "enable advertising set")
+    if handle > 1:
+        hide_from_suspend(sock, params, handle - 1)
     return f"extended set {handle}"
+
+
+def hide_from_suspend(sock, params, decoy):
+    """Make the kernel forget that the controller advertises, so sleep leaves it alone.
+
+    Before suspend, hci_suspend_sync() disables every advertising set, but only when its
+    HCI_LE_ADV flag is up. Our enable command raised it; disabling any one set clears it
+    when the kernel has no advertisement of its own. So configure a second set, never
+    enabled, and disable that one: ours stays on air. The controller must also stay
+    powered with its firmware (USB power/wakeup enabled on Realtek).
+    """
+    check(
+        command(sock, OCF_SET_EXT_ADV_PARAMS, bytes([decoy]) + params[1:]),
+        "set decoy parameters",
+    )
+    check(
+        command(sock, OCF_SET_EXT_ADV_ENABLE, struct.pack("<BBBHB", 0, 1, decoy, 0, 0)),
+        "disable decoy set",
+    )
 
 
 def advertising_sets(sock):
