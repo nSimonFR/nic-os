@@ -56,6 +56,11 @@ already full, and it has stalled memory into watchdog resets (2026-11-11, 2026-1
 CI evaluates and builds every PR; push and read its result. `nix fmt` and the
 `nicos-scripts` pytest run are fine.
 
+## Logs on rpi5
+
+`app-logs <unit> --since=-1h --grep=…` reads a few app units without root; run it bare for
+the list (`hosts/rpi5/security/app-logs.nix`). Any other system unit needs root.
+
 ## rpi5 layout
 
 A new rpi5 service goes in `hosts/rpi5/<domain>/<name>.nix` plus one line in that

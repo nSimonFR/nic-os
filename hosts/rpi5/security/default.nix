@@ -3,6 +3,7 @@
   imports = [
     ./security-policy.nix
     ./agent-access.nix
+    ./app-logs.nix
     ./sudo-password.nix
     ./sudo-ssh-agent.nix
     ./pocket-id.nix
