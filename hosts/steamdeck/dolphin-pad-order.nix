@@ -2,7 +2,11 @@
 { lib, pkgs, ... }:
 let
   padOrder = pkgs.writers.writePython3Bin "nic-dolphin-pad-order" {
-    flakeIgnore = [ "E501" ];
+    # treefmt formats with black: long lines, breaks before operators
+    flakeIgnore = [
+      "E501"
+      "W503"
+    ];
   } (builtins.readFile ./dolphin-pad-order.py);
 in
 {
