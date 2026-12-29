@@ -1,0 +1,307 @@
+diff --git a/docs/agent-tools.md b/docs/agent-tools.md
+index d482779..fb0da15 100644
+--- a/docs/agent-tools.md
++++ b/docs/agent-tools.md
+@@ -178,8 +178,8 @@ when the themes directory changes. Parity: the same two suites.
+ ### 4. Calling session
+ 
+ Served: Listing by caller, `tool_search` and the deferred listing, `send_to_user`,
+-`t3_background_wait`. Rust's Claude sessions report no background work, so `t3_background_wait`
+-matches no task id; Codex cannot mark work as awaited, as in the reference. Parity: the scenario
++`t3_background_wait`, which marks a Claude session's background task as awaited: a restart that
++cuts it off then wakes the thread. Codex cannot mark work as awaited, as in the reference. Parity: the scenario
+ `codex thread tools` (including a deferring session) and `scripts/mcp_parity.py` (thread-only tools
+ refused to a client).
+ 
+diff --git a/src/mcp_oauth/tools/session.rs b/src/mcp_oauth/tools/session.rs
+index 2d785b0..844898a 100644
+--- a/src/mcp_oauth/tools/session.rs
++++ b/src/mcp_oauth/tools/session.rs
+@@ -188,8 +188,7 @@ pub(super) async fn send_to_user<S: McpHost>(host: &S, caller: &Caller, a: &Valu
+ }
+ 
+ /// `t3_background_wait`: marks background work the thread's provider runs as
+-/// awaited. Codex cannot; this server's Claude sessions report no background
+-/// work, so no task id matches one.
++/// awaited, so a restart that cuts it off wakes the thread. Codex cannot.
+ pub(super) async fn background_wait<S: McpHost>(host: &S, caller: &Caller, a: &Value) -> Outcome {
+     thread_scope(caller)?;
+     threads::writing_caller(host, caller).await?;
+@@ -253,8 +252,46 @@ pub(super) async fn background_wait<S: McpHost>(host: &S, caller: &Caller, a: &V
+     if awaited && needs_user_action && !matches!(driver.as_str(), "claudeAgent") {
+         return Err(refusal("user_action_unsupported"));
+     }
+-    if awaited {
++    let (run_id, tasks, matched) = {
++        let store = host.control_state().store.read().await;
++        let thread = find_thread(&store, &thread.id)?;
++        let running = thread.provider.background_tasks();
++        let matched: Vec<String> = ids
++            .iter()
++            .filter(|id| {
++                running
++                    .iter()
++                    .any(|(task, _)| task["taskId"] == id.as_str())
++            })
++            .cloned()
++            .collect();
++        let tasks: Vec<Value> = running
++            .iter()
++            .map(|(task, _)| {
++                let mut task = task.clone();
++                if matched.iter().any(|id| task["taskId"] == id.as_str()) {
++                    task["awaited"] = json!(awaited);
++                }
++                task
++            })
++            .collect();
++        (running.first().map(|(_, run)| *run), tasks, matched)
++    };
++    if awaited && matched.is_empty() {
+         return Err(refusal("unmatched"));
+     }
+-    Ok(json!({"matched": [], "unmatched": ids}))
++    if let Some(run_id) = run_id.filter(|_| !matched.is_empty()) {
++        host.control_state()
++            .commit(crate::Event::RunProvider {
++                run_id,
++                thread_id: thread.id.clone(),
++                event: crate::workspace::ProviderEvent::BackgroundTasks { tasks },
++                visible_text: None,
++                position: None,
++            })
++            .await
++            .map_err(|error| failure("orchestration_error", &error.to_string()))?;
++    }
++    let unmatched: Vec<&String> = ids.iter().filter(|id| !matched.contains(id)).collect();
++    Ok(json!({"matched": matched, "unmatched": unmatched}))
+ }
+diff --git a/src/provider_state.rs b/src/provider_state.rs
+index bb952b7..423e2b9 100644
+--- a/src/provider_state.rs
++++ b/src/provider_state.rs
+@@ -670,16 +670,26 @@ impl ProviderState {
+             // A task keeps the run it first appeared under; a new one is this run's.
+             ProviderEvent::BackgroundTasks { tasks } => {
+                 if let Some(thread) = self.thread.as_mut() {
+-                    let owners: HashMap<&Value, Uuid> = thread
++                    let known: HashMap<&Value, (bool, Uuid)> = thread
+                         .background_tasks
+                         .iter()
+-                        .map(|(task, owner)| (&task["taskId"], *owner))
++                        .map(|(task, owner)| (&task["taskId"], (task["awaited"] == true, *owner)))
+                         .collect();
+                     let tasks: Vec<(Value, Uuid)> = tasks
+                         .iter()
+                         .map(|task| {
+-                            let owner = owners.get(&task["taskId"]).copied().unwrap_or(run);
+-                            (task.clone(), owner)
++                            let (was_awaited, owner) =
++                                known.get(&task["taskId"]).copied().unwrap_or((false, run));
++                            // The session's list does not know what `t3_background_wait`
++                            // marked: only an explicit `false` clears the mark.
++                            let awaited = task["awaited"].as_bool().unwrap_or(was_awaited);
++                            let mut task = task.clone();
++                            if awaited {
++                                task["awaited"] = serde_json::json!(true);
++                            } else if let Some(fields) = task.as_object_mut() {
++                                fields.remove("awaited");
++                            }
++                            (task, owner)
+                         })
+                         .collect();
+                     if tasks != thread.background_tasks {
+@@ -854,6 +864,14 @@ impl ProviderState {
+         }
+     }
+ 
++    /// The background tasks the provider thread runs now, each with the run it
++    /// first appeared under.
++    pub(crate) fn background_tasks(&self) -> &[(Value, Uuid)] {
++        self.thread
++            .as_ref()
++            .map_or(&[], |thread| &thread.background_tasks)
++    }
++
+     /// Clears pending background work tasks (matching `thread.background-work.settle`),
+     /// optionally scoped to runs in `through_run_ids`.
+     pub(crate) fn settle_background_work(
+diff --git a/src/runtime_recovery.rs b/src/runtime_recovery.rs
+index 793447c..985f602 100644
+--- a/src/runtime_recovery.rs
++++ b/src/runtime_recovery.rs
+@@ -204,6 +204,22 @@ fn item_work(driver: &str, record: &crate::provider_state::ItemRecord) -> Option
+     }
+ }
+ 
++/// The work a background task of a Claude session stands for: the CLI that ran
++/// it is gone, and it has no open item of its own.
++fn task_work(task: &Value) -> Value {
++    let mut work = json!({
++        "kind": if task["kind"] == "monitor" { "monitor" } else { "shell" },
++        "label": compact_label(task["command"].as_str(), MAX_LABEL_LENGTH)
++            .or_else(|| compact_label(task["description"].as_str(), MAX_LABEL_LENGTH))
++            .unwrap_or_else(|| "background command".into()),
++        "id": task["taskId"],
++    });
++    if task["awaited"] == true {
++        work["awaited"] = json!(true);
++    }
++    work
++}
++
+ /// Shells and monitors wake a turn only when it said it waits on them
+ /// (`isAwaitedWork`).
+ fn awaited(work: &Value) -> bool {
+@@ -371,6 +387,13 @@ fn reconcile_thread(
+             }
+         }
+     }
++    work.extend(
++        thread
++            .provider
++            .background_tasks()
++            .iter()
++            .map(|(task, _)| task_work(task)),
++    );
+     let background: Vec<(Uuid, Vec<Value>)> = match view.latest_started() {
+         Some(note_run) if !work.is_empty() && thread.provider.runs.contains_key(&note_run.id) => {
+             vec![(note_run.id, merge_work(&note_run.background_work, &work))]
+@@ -430,6 +453,7 @@ fn reconcile_thread(
+         && requeued.is_empty()
+         && resent.is_empty()
+         && stale_items.is_empty()
++        && background.is_empty()
+         && continued.is_none()
+         && !session_open
+     {
+@@ -519,14 +543,16 @@ fn continuation_source<'a>(view: &View<'a>, now_iso: &str) -> Option<&'a Run> {
+ /// Whether the thread has background work its agent waits on, still
+ /// running (`hasOpenAwaitedWork`).
+ fn open_awaited_work(thread: &Thread) -> bool {
+-    thread.runs.iter().any(|run| {
+-        thread.provider.runs.get(&run.id).is_some_and(|record| {
+-            record.items.iter().any(|item| {
+-                item_open(thread, run, item)
+-                    && item_work(&record.driver, item).is_some_and(|w| awaited(&w))
++    let task_awaited = |(task, _): &(Value, Uuid)| task["awaited"] == true;
++    thread.provider.background_tasks().iter().any(task_awaited)
++        || thread.runs.iter().any(|run| {
++            thread.provider.runs.get(&run.id).is_some_and(|record| {
++                record.items.iter().any(|item| {
++                    item_open(thread, run, item)
++                        && item_work(&record.driver, item).is_some_and(|w| awaited(&w))
++                })
+             })
+         })
+-    })
+ }
+ 
+ /// Archived, deleted, settled or snoozed: a restart does not wake it.
+@@ -1284,6 +1310,94 @@ mod tests {
+         );
+     }
+ 
++    /// A settled Claude turn whose session still runs a background command.
++    fn claude_thread_with_task(marks: &[Value]) -> Thread {
++        let mut first = run("completed");
++        first.finished_at = Some(12);
++        let id = first.id;
++        let mut a = thread(vec![first]);
++        let task = json!({"taskId": "b1", "kind": "command", "command": "./wait-deploy 1844"});
++        let mut events = vec![
++            ProviderEvent::ProviderThread {
++                driver: "claudeAgent".into(),
++                native_thread_id: "session-1".into(),
++                resumed: false,
++                model: None,
++                opencode2: None,
++                native_title: None,
++                native_updated_at: None,
++                context_usage: None,
++                session_started: None,
++            },
++            ProviderEvent::ProviderTurn {
++                native_turn_id: Some("turn-1".into()),
++                native_turn_ref: None,
++                conversation_head: None,
++                status: TurnStatus::Running,
++                model: None,
++                session: None,
++                history_injected: false,
++            },
++            ProviderEvent::BackgroundTasks {
++                tasks: vec![task.clone()],
++            },
++        ];
++        for mark in marks {
++            let mut marked = task.clone();
++            marked["awaited"] = mark.clone();
++            events.push(ProviderEvent::BackgroundTasks {
++                tasks: vec![marked],
++            });
++        }
++        // The session lists its tasks again, without the mark.
++        events.push(ProviderEvent::BackgroundTasks { tasks: vec![task] });
++        events.push(ProviderEvent::TurnTerminal {
++            status: TurnStatus::Completed,
++            failure: None,
++            thread_disposition: ThreadDisposition::Reusable,
++            driver: None,
++            closing: Vec::new(),
++        });
++        for event in events {
++            a.provider.apply(id, &event, 11);
++        }
++        a
++    }
++
++    #[test]
++    fn a_restart_wakes_a_claude_thread_that_waits_on_a_background_task() {
++        // A kill leaves only the startup to reconcile; a stop does it first.
++        for trigger in ["startup", "shutdown"] {
++            let mut store = store(claude_thread_with_task(&[json!(true)]));
++            let events = reconcile(&store, trigger, 20, "2026-01-01T00:00:00Z", &json!({}));
++            apply(&mut store, events);
++            let thread = &store.threads["thread:a"];
++            assert!(thread.provider.background_tasks().is_empty());
++            let commands = continuations(&store, &json!({}), "2026-01-01T00:00:00Z");
++            assert_eq!(commands.len(), 1, "{trigger}");
++            assert_eq!(
++                commands[0].command["text"],
++                format!("{NOTE_HEADING}\n- shell: ./wait-deploy 1844")
++            );
++            // The next start finds nothing more to do.
++            let again = reconcile(&store, "startup", 30, "2026-01-01T00:00:00Z", &json!({}));
++            assert!(again.is_empty(), "{trigger}");
++        }
++    }
++
++    #[test]
++    fn a_background_task_nobody_waits_on_wakes_nothing() {
++        for marks in [vec![], vec![json!(true), json!(false)]] {
++            let mut store = store(claude_thread_with_task(&marks));
++            let events = reconcile(&store, "startup", 20, "2026-01-01T00:00:00Z", &json!({}));
++            apply(&mut store, events);
++            let thread = &store.threads["thread:a"];
++            assert!(thread.provider.background_tasks().is_empty());
++            assert_eq!(thread.runs[0].background_work.len(), 1);
++            assert!(continuations(&store, &json!({}), "2026-01-01T00:00:00Z").is_empty());
++        }
++    }
++
+     #[test]
+     fn a_continuation_that_fails_to_start_is_retried_twice() {
+         let mut source = run("cancelled");
+diff --git a/src/store.rs b/src/store.rs
+index f24b9ff..048bc98 100644
+--- a/src/store.rs
++++ b/src/store.rs
+@@ -1292,6 +1292,7 @@ impl Store {
+                     if !cut.is_empty() {
+                         thread.status = "cancelled".into();
+                     }
++                    thread.provider.settle_background_work(at, None);
+                     thread.provider.stop_session(at);
+                 }
+             }
