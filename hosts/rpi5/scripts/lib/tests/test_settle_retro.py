@@ -286,6 +286,18 @@ def test_a_review_that_failed_at_no_cost_is_due_again_next_run(tmp_path):
     assert json.loads((tmp_path / "retros/.state.json").read_text())["a"]["ok"] is True
 
 
+def test_the_original_threads_cost_is_not_the_reviews(tmp_path):
+    usage = {
+        "claude-opus-5-6": {"costUSD": 18.39},
+        "claude-sonnet-5-6": {"costUSD": 0.79},
+    }
+    cfg = sr.Config(tmp_path, tmp_path, tmp_path)
+    assert sr.own_cost(cfg, {"total_cost_usd": 19.18, "modelUsage": usage}) == 0.79
+    # Offline: only the original's cost is there, so the failed review was free.
+    del usage["claude-sonnet-5-6"]
+    assert not sr.own_cost(cfg, {"total_cost_usd": 18.39, "modelUsage": usage})
+
+
 def test_a_free_failure_is_final_after_a_day(tmp_path):
     make_db(tmp_path / "t3.sqlite", [{"id": "a", "settled": "2026-10-05T10:00:00Z"}])
     seed(tmp_path, {})
