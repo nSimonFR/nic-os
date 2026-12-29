@@ -43,6 +43,11 @@ TAG = "dps-ea-bridge"
 # A fixed device id: Vaultwarden mails the account on every NEW device login.
 DEVICE_ID = "7601bdaa-3f02-4bec-8176-7d8c52d90a05"
 DEVICE_TYPE_LINUX_CLI = "25"
+# Vaultwarden 1.38 answers 400 version_header_missing without these.
+CLIENT_HEADERS = {
+    "Bitwarden-Client-Name": "cli",
+    "Bitwarden-Client-Version": "2025.12.0",
+}
 
 EA_CONFIRMED, EA_INITIATED, EA_APPROVED = 2, 3, 4
 
@@ -98,7 +103,7 @@ class Vault:
         self.device = device
 
     def _call(self, method, path, token=None, payload=None):
-        headers = {"Accept": "application/json"}
+        headers = {"Accept": "application/json", **CLIENT_HEADERS}
         data = None
         if payload is not None:
             headers["Content-Type"] = "application/json"
@@ -140,6 +145,7 @@ class Vault:
                     "device_name": self.device[1],
                     "device_type": DEVICE_TYPE_LINUX_CLI,
                 },
+                headers=CLIENT_HEADERS,
                 timeout=60,
                 opener=self.opener,
             )

@@ -167,7 +167,13 @@ class Vault:
         self.sync()
 
     def req(self, method, path, body=None, form=None):
-        headers = {"Accept": "application/json", "Device-Type": "8"}
+        headers = {
+            "Accept": "application/json",
+            "Device-Type": "8",
+            # Vaultwarden 1.38 answers 400 version_header_missing without these
+            "Bitwarden-Client-Name": "cli",
+            "Bitwarden-Client-Version": "2025.12.0",
+        }
         data = None
         if form is not None:
             data, headers["Content-Type"] = (
