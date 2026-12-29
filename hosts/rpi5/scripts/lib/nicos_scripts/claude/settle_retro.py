@@ -56,7 +56,7 @@ PROMPT = (
 )
 
 QUERY = """
-SELECT t.thread_id, t.title, t.payload_json, pr.title,
+SELECT t.thread_id, t.title, t.payload_json, pr.title, pr.workspace_root,
        pt.payload_json, ps.payload_json, pt.provider_instance_id,
        (SELECT count(*) FROM orchestration_v2_projection_runs r WHERE r.thread_id = t.thread_id)
 FROM orchestration_v2_projection_threads t
@@ -113,6 +113,7 @@ class Thread:
     session_id: str
     turns: int
     instance: str = ""
+    root: str = ""
 
 
 def settled_threads(db, connect=sqlite3.connect):
@@ -123,7 +124,17 @@ def settled_threads(db, connect=sqlite3.connect):
     finally:
         con.close()
     out = []
-    for tid, title, thread_json, project, pt_json, ps_json, instance, runs in rows:
+    for (
+        tid,
+        title,
+        thread_json,
+        project,
+        root,
+        pt_json,
+        ps_json,
+        instance,
+        runs,
+    ) in rows:
         try:
             thread, pt, ps = (
                 json.loads(j or "{}") for j in (thread_json, pt_json, ps_json)
@@ -138,13 +149,13 @@ def settled_threads(db, connect=sqlite3.connect):
                 thread_id=tid,
                 title=title or "",
                 branch=thread.get("branch") or "",
-                # The fork must run where the session lives: Claude Code finds it by cwd.
                 cwd=ps.get("cwd") or thread.get("worktreePath") or "",
                 settled_at=thread["settledAt"],
                 project=project or "",
                 session_id=session,
                 turns=int(runs or 0),
                 instance=instance or "",
+                root=root or "",
             )
         )
     return out
@@ -221,14 +232,16 @@ def leftovers(t, md):
 
 def review(cfg, t, run=None, isdir=os.path.isdir, log=log):
     """-> (the markdown or None on failure, whether that failure cost nothing)."""
-    if not isdir(t.cwd):
-        log(f"{t.thread_id}: cwd {t.cwd!r} is gone, cannot resume")
+    # A settled thread's worktree is often gone. The session id resumes from any folder.
+    cwd = next((d for d in (t.cwd, t.root) if d and isdir(d)), None)
+    if cwd is None:
+        log(f"{t.thread_id}: {t.cwd!r} and project {t.root!r} are gone, cannot review")
         return None, False
     try:
         res = (run or subprocess.run)(
             argv(cfg, t),
             input=PROMPT,
-            cwd=t.cwd,
+            cwd=cwd,
             capture_output=True,
             text=True,
             timeout=cfg.timeout,
