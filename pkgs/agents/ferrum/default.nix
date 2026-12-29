@@ -22,6 +22,10 @@ rustPlatform.buildRustPackage {
   };
   cargoHash = "sha256-sDtFQMvHFdcAsD0RkDi7jQ8ykEkjpTaUsQk7bmlYl7o=";
 
+  # `t3_background_wait` works for Claude, and a restart that cuts off the awaited command
+  # wakes the thread, as T3's own server does. Not sent upstream yet.
+  patches = [ ./claude-background-waits.patch ];
+
   nativeBuildInputs = [
     pkg-config
     cmake
