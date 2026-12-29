@@ -1,0 +1,102 @@
+diff --git a/src/index.ts b/src/index.ts
+index 3725a96..767c14a 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -8,9 +8,9 @@ import { killBrowserProcesses, safeLaunchBrowser } from './common/playwright.ts'
+ import { createServer } from './common/server.ts';
+ import { DeviceLogin } from './device-login.ts';
+ import { EulaManager } from './eula-manager.ts';
+-import { sendNotification, testNotifiers } from './notify.ts';
++import { notifyFreeGames } from './notices.ts';
++import { testNotifiers } from './notify.ts';
+ import PuppetFreeGames from './puppet/free-games.ts';
+-import { generateCheckoutUrl } from './purchase.ts';
+ import { checkForUpdate, logVersionOnError } from './version.ts';
+ 
+ import type { AccountConfig } from './common/config/index.ts';
+@@ -64,10 +64,7 @@ export async function redeemAccount(account: AccountConfig): Promise<void> {
+     L.trace('Browser finished closing');
+ 
+     if (offers.length > 0) {
+-      L.debug(`Sending checkout link for ${offers.length.toFixed(0)} offer(s)`);
+-      const checkoutUrl = generateCheckoutUrl(offers);
+-      L.info({ url: checkoutUrl }, 'Dispatching checkout notification');
+-      await sendNotification(account.email, 'PURCHASE', checkoutUrl);
++      await notifyFreeGames(offers);
+     } else {
+       L.info('No free games available');
+     }
+diff --git a/src/interfaces/types.ts b/src/interfaces/types.ts
+index b237e2a..f49a5dc 100644
+--- a/src/interfaces/types.ts
++++ b/src/interfaces/types.ts
+@@ -80,6 +80,8 @@ export interface OfferInfo {
+   offerId: string;
+   productName: string;
+   productSlug?: string;
++  imageUrl?: string;
++  endDate?: string;
+ }
+ 
+ export interface ArkoseData {
+diff --git a/src/puppet/free-games.ts b/src/puppet/free-games.ts
+index fea36d3..dc5ef43 100644
+--- a/src/puppet/free-games.ts
++++ b/src/puppet/free-games.ts
+@@ -156,6 +156,15 @@ export default class PuppetFreeGames extends PuppetBase {
+           game?.catalogNs?.mappings?.find((mapping) => mapping.pageType === 'productHome')
+             ?.pageSlug ?? game.productSlug;
+         const { productSlug, offerType } = game;
++        const promotion = game.promotions?.promotionalOffers
++          .flatMap((group) => group.promotionalOffers)
++          .find(
++            (promo) =>
++              promo.discountSetting.discountPercentage === 0 &&
++              new Date(promo.startDate) <= nowDate &&
++              nowDate <= new Date(promo.endDate),
++          );
++        const endDate = promotion && new Date(promotion.endDate).toISOString();
+         let { id: offerId, namespace } = game;
+ 
+         if (pageSlug && productSlug) {
+@@ -171,6 +180,7 @@ export default class PuppetFreeGames extends PuppetBase {
+                 offerId: o.id,
+                 productName: game.title,
+                 productSlug: pageSlug,
++                endDate,
+               }));
+           }
+           // Newer catalog lookup strategy (Bloons TD6)
+@@ -183,6 +193,7 @@ export default class PuppetFreeGames extends PuppetBase {
+             offerId,
+             productName: game.title,
+             productSlug: pageSlug,
++            endDate,
+           },
+         ];
+       }),
+@@ -362,6 +373,12 @@ export default class PuppetFreeGames extends PuppetBase {
+       offerNamespace: offer.namespace,
+       productName: offer.title,
+       productSlug: offer.productSlug,
++      imageUrl: ['OfferImageWide', 'DieselStoreFrontWide', 'OfferImageTall']
++        .map((type) => offer.keyImages.find((image) => image.type === type)?.url)
++        .find((url) => url !== undefined),
++      endDate: offer.price.lineOffers
++        .flatMap((line) => line.appliedRules.map((rule) => rule.endDate))
++        .toSorted()[0],
+     };
+   }
+ 
+@@ -397,7 +414,10 @@ export default class PuppetFreeGames extends PuppetBase {
+     }
+     // Get true offerIds for weekly offers, and use offer data to filter by country restrictions for catalog offers
+     const unvalidatedFreeGames = await Promise.all(
+-      validFreeGames.map(async (offer) => this.validateOffer(offer.offerId, offer.offerNamespace)),
++      validFreeGames.map(async (offer): Promise<OfferInfo | undefined> => {
++        const valid = await this.validateOffer(offer.offerId, offer.offerNamespace);
++        return valid && { ...valid, endDate: offer.endDate ?? valid.endDate };
++      }),
+     );
+     validFreeGames = unvalidatedFreeGames.filter(
+       (offer): offer is OfferInfo => offer !== undefined,

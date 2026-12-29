@@ -1,6 +1,10 @@
 # Epic Games weekly free games. `node src/index.ts` does one pass and exits (the cron is
 # only in upstream's Docker entrypoint), so a timer runs it as a oneshot.
 #
+# It does not claim anything: Epic puts a captcha on checkout. Each unclaimed game gets one
+# Telegram message with a checkout button, and one more on its last day
+# (pkgs/services/epicgames-freegames/notices.ts, state in sent-notices.json).
+#
 # Auth: approve a device code once (link sent to Telegram); the session is then kept in the
 # state dir and refreshed. On an hCaptcha the tool opens a portal (loopback :3211, tailnet
 # :3750) and sends its link.
@@ -81,7 +85,7 @@ in
 
   # ── Redeem run (oneshot: one pass, then process.exit(0) → zero idle RAM) ────
   systemd.services.epicgames-freegames = {
-    description = "Claim Epic Games Store free games (single run)";
+    description = "Find Epic Games Store free games to claim (single run)";
     after = [
       "network-online.target"
       "epicgames-freegames-config.service"
@@ -112,7 +116,7 @@ in
   };
 
   systemd.timers.epicgames-freegames = {
-    description = "Daily Epic free-games claim (12:30)";
+    description = "Daily Epic free-games check (12:30)";
     wantedBy = [ "timers.target" ];
     timerConfig = {
       # At least every 2 days: Epic's refresh token lasts 48 h and only a run extends it. Longer

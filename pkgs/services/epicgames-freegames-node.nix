@@ -1,6 +1,7 @@
-# claabs/epicgames-freegames-node — auto-claims the Epic Games Store weekly
-# free games. `node src/index.ts` performs exactly ONE redeem pass and
-# exits; the upstream Docker entrypoint's internal cron is deliberately unused.
+# claabs/epicgames-freegames-node — finds unclaimed Epic Games Store free games and
+# sends a checkout link: the claim itself stays manual (Epic's captcha).
+# `node src/index.ts` performs exactly ONE pass and exits; the upstream Docker
+# entrypoint's internal cron is deliberately unused.
 #
 # Service module (timer, state dir, config.json, captcha portal, Telegram):
 # hosts/rpi5/life/epicgames-freegames.nix.
@@ -29,8 +30,13 @@ buildNpmPackage rec {
   npmDepsHash = "sha256-NCBA43wCdHAA1lT1pqS+MxMO35eMg9H4tNPnEzDCQrU=";
   nodejs = nodejs_26;
 
+  # Telegram: one message per game with its picture, not a daily link to all of them.
+  patches = [ ./epicgames-freegames/wiring.patch ];
+
   # Upstream runs the browser Playwright downloads; use the system Chromium.
   postPatch = ''
+    cp ${./epicgames-freegames/notices.ts} src/notices.ts
+    cp ${./epicgames-freegames/notices.test.ts} src/notices.test.ts
     substituteInPlace src/common/playwright.ts --replace-fail \
       "channel: os.arch() === 'arm64' ? 'chromium' : 'chrome'," \
       "executablePath: process.env.CHROMIUM_PATH,"
@@ -40,6 +46,12 @@ buildNpmPackage rec {
   # Node runs the TypeScript sources directly; upstream's build only type-checks.
   dontNpmBuild = true;
   dontNpmInstall = true;
+  doCheck = true;
+  checkPhase = ''
+    runHook preCheck
+    node --test src/notices.test.ts
+    runHook postCheck
+  '';
   nativeBuildInputs = [ makeWrapper ];
   # The browser runs with a window (headless gets detected), hence Xvfb.
   installPhase = ''
@@ -53,7 +65,7 @@ buildNpmPackage rec {
   '';
 
   meta = {
-    description = "Auto-redeem Epic Games Store weekly free games";
+    description = "Send checkout links for unclaimed Epic Games Store free games";
     homepage = "https://github.com/claabs/epicgames-freegames-node";
     license = lib.licenses.mit;
     mainProgram = "epicgames-freegames";
