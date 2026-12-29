@@ -296,7 +296,22 @@ def test_a_free_failure_is_final_after_a_day(tmp_path):
     assert len(broken.calls) == 2
 
 
-def test_a_vanished_worktree_is_skipped_without_calling_claude(tmp_path):
+def test_a_vanished_worktree_is_reviewed_from_the_project_checkout(tmp_path):
+    make_db(tmp_path / "t3.sqlite", [{"id": "a", "settled": "2026-10-05T10:00:00Z"}])
+    seed(tmp_path, {})
+    claude = FakeClaude()
+    rc = sr.main(
+        env_for(tmp_path, RETRO_DRY_RUN="0"),
+        run=claude,
+        isdir=lambda p: p == "/repo",
+        log=lambda m: None,
+    )
+    assert rc == 0
+    [(argv, kw)] = claude.calls
+    assert kw["cwd"] == "/repo" and argv[argv.index("--resume") + 1] == "sess-a"
+
+
+def test_a_vanished_project_is_skipped_without_calling_claude(tmp_path):
     make_db(tmp_path / "t3.sqlite", [{"id": "a", "settled": "2026-10-05T10:00:00Z"}])
     seed(tmp_path, {})
     claude = FakeClaude()
