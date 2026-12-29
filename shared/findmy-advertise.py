@@ -10,6 +10,7 @@ Needs CAP_NET_RAW (the systemd unit grants it to deck).
 
 import argparse
 import base64
+import os
 import socket
 import struct
 import sys
@@ -156,6 +157,15 @@ def advertise(sock, key, interval_ms, sets):
     return f"{addr.hex(':')} ({mode})"
 
 
+def first_controller(sysfs="/sys/class/bluetooth"):
+    """Lowest hciN present: a resume from hibernation renumbers them (beast: 0 -> 1, 2)."""
+    # Connections are listed beside the controllers, as hci0:11.
+    found = [int(n[3:]) for n in os.listdir(sysfs) if n[3:].isdigit()]
+    if not found:
+        sys.exit("no Bluetooth controller")
+    return min(found)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument(
@@ -163,7 +173,7 @@ def main():
         required=True,
         help="file holding the base64 advertisement key (28 bytes)",
     )
-    ap.add_argument("--hci", type=int, default=0)
+    ap.add_argument("--hci", type=int, help="default: the first one present")
     ap.add_argument("--interval-ms", type=int, default=2000)
     ap.add_argument(
         "--refresh",
@@ -184,7 +194,7 @@ def main():
         HCI_FILTER,
         struct.pack("<IIIHxx", 1 << 0x04, (1 << 0x0E) | (1 << 0x0F), 0, 0),
     )
-    sock.bind((args.hci,))
+    sock.bind((first_controller() if args.hci is None else args.hci,))
     sock.settimeout(2)
     sets = None
     while True:
