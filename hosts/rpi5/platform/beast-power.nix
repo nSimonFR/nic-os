@@ -1,6 +1,6 @@
 # beast power discipline, rpi5 side. beast hibernates itself after an hour unused
 # (hosts/beast/idle-hibernate.nix); `beast-wake` sends the WOL and can pin it
-# awake, and `beast-idle-alert` pages every 4h if beast still idles powered-on —
+# awake, and `beast-idle-alert` pages every 4h if beast stays on without going to sleep —
 # the backstop for when that guard breaks. The rpi5 owns both: WOL is layer-2
 # only and this is the only box on beast's LAN, and a watcher has to outlive what
 # it watches.
@@ -43,7 +43,7 @@ in
   environment.systemPackages = [ beastWake ];
 
   systemd.services.beast-idle-alert = {
-    description = "Alert when beast is powered on with nobody using it";
+    description = "Alert when beast is on and will not hibernate by itself";
     # Root reads the age-encrypted bot token; the script drops to nsimon to ssh.
     serviceConfig = {
       Type = "oneshot";
@@ -52,7 +52,7 @@ in
   };
 
   systemd.timers.beast-idle-alert = {
-    description = "Four-hourly check that beast is not idling powered-on";
+    description = "Four-hourly check that beast can still put itself to sleep";
     wantedBy = [ "timers.target" ];
     timerConfig = {
       OnBootSec = "15min";
