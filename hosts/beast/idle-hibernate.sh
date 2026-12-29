@@ -41,17 +41,22 @@ if stream=$(cat /run/stream-status/status 2>/dev/null) && [ -n "$stream" ]; then
 fi
 
 # Steam Link outside a game, downloads, game transfers: average traffic since the
-# last check. beast at rest stays under 0.1 MB/s (Beszel, 2026-12-28).
+# last check, minus Immich ML's. beast at rest stays under 0.1 MB/s (Beszel, 2026-12-28).
 bytes=0
 for nic in /sys/class/net/*/device; do
   for n in rx tx; do
     bytes=$((bytes + $(cat "${nic%device}statistics/${n}_bytes" 2>/dev/null || echo 0)))
   done
 done
-read -r since before 2>/dev/null <"$NET" || since=
-echo "$(date +%s) $bytes" >"$NET"
+ml=0
+for n in $(systemctl show immich-machine-learning -P IPIngressBytes -P IPEgressBytes 2>/dev/null || true); do
+  [[ $n =~ ^[0-9]+$ ]] && ml=$((ml + n))
+done
+read -r since before ml_before 2>/dev/null <"$NET" || since=
+echo "$(date +%s) $bytes $ml" >"$NET"
 if [ -n "$since" ] && secs=$(($(date +%s) - since)) && [ "$secs" -gt 0 ]; then
-  rate=$(((bytes - before) / secs / 1000))
+  ml=$((ml - ${ml_before:-$ml})) # negative after a restart of the unit
+  rate=$(((bytes - before - (ml > 0 ? ml : 0)) / secs / 1000))
   [ "$rate" -ge 250 ] && busy+=("network at $rate kB/s")
 fi
 
@@ -62,11 +67,17 @@ if builds=$(pgrep -c -f 'nixos-rebuild|nix build|nix-build|nix-store -r' 2>/dev/
   busy+=("$builds nix build(s)")
 fi
 
-# A compute app on the GPU: Immich ML or ollama mid-job (both unload when idle).
-if gpu=$(nvidia-smi --query-compute-apps=pid --format=csv,noheader 2>/dev/null) &&
-  [ -n "${gpu//[[:space:]]/}" ]; then
-  busy+=("$(grep -c . <<<"$gpu") process(es) on the GPU")
-fi
+# A compute app on the GPU (Immich ML and ollama unload when idle). Immich ML works in
+# the background: it delays hibernation while it runs, without restarting the hour.
+gpu=0 immich=
+for pid in $(nvidia-smi --query-compute-apps=pid --format=csv,noheader 2>/dev/null || true); do
+  if grep -q immich-machine-learning.service "/proc/$pid/cgroup" 2>/dev/null; then
+    immich=1
+  else
+    gpu=$((gpu + 1))
+  fi
+done
+[ "$gpu" -gt 0 ] && busy+=("$gpu process(es) on the GPU")
 
 # A model ollama still holds is one a client (the rpi5's gate) used within its
 # keep-alive, even when it sits in RAM rather than VRAM.
@@ -105,6 +116,10 @@ last=$(cat "$STATE" 2>/dev/null || echo $((now - $(cut -d. -f1 /proc/uptime))))
 idle=$((now - last))
 if [ "$idle" -lt "$BEAST_IDLE_AFTER" ]; then
   echo "beast-idle-hibernate: idle for $((idle / 60)) min (threshold $((BEAST_IDLE_AFTER / 60)))"
+  exit 0
+fi
+if [ -n "$immich" ]; then
+  echo "beast-idle-hibernate: idle for $((idle / 60)) min, waiting for Immich ML"
   exit 0
 fi
 
