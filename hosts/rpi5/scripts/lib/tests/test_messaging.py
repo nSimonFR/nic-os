@@ -3,6 +3,7 @@
 import json
 import urllib.parse
 
+import pytest
 from conftest import FakeOpener, FakeResponse
 from nicos_scripts import mcpstdio
 from nicos_scripts.messaging import mcp
@@ -154,6 +155,76 @@ def test_send_puts_a_text_event_and_refuses_an_empty_one():
     assert reply["result"]["isError"] is True
 
 
+def test_send_poll_puts_a_poll_whose_option_ids_are_their_texts():
+    m, opener = _matrix(SYNC, {"event_id": "$p"})
+    sent = mcp.Handlers(m).send_poll(
+        "!old:x", "Quels jours ?", ["mer. 6", "mer. 13"], multiple=True
+    )
+    assert sent == {"event_id": "$p"}
+    req = opener.requests[1]
+    assert "/rooms/%21old%3Ax/send/org.matrix.msc3381.poll.start/" in req.full_url
+    start = json.loads(req.data)["org.matrix.msc3381.poll.start"]
+    assert start["max_selections"] == 2
+    assert start["question"] == {"org.matrix.msc1767.text": "Quels jours ?"}
+    assert [a["id"] for a in start["answers"]] == ["mer. 6", "mer. 13"]
+
+
+@pytest.mark.parametrize(
+    "room, question, options",
+    [
+        ("!old:x", " ", ["a", "b"]),
+        ("!old:x", "?", ["a"]),
+        ("!old:x", "?", ["a", "a"]),
+        ("!old:x", "?", [str(i) for i in range(13)]),
+        ("!old:x", "?", ["a", "b" * 101]),
+        ("!new:x", "?", ["a", "b"]),  # Signal
+        ("!unknown:x", "?", ["a", "b"]),
+    ],
+)
+def test_send_poll_refuses_what_whatsapp_would(room, question, options):
+    m, opener = _matrix(SYNC)
+    with pytest.raises(ValueError):
+        mcp.Handlers(m).send_poll(room, question, options)
+    assert all(r.get_method() == "GET" for r in opener.requests)
+
+
+def test_read_chat_shows_polls_and_the_text_of_each_vote():
+    def vote(ts, *answers):
+        return {
+            "type": "org.matrix.msc3381.poll.response",
+            "sender": NICO,
+            "origin_server_ts": ts,
+            "content": {
+                "m.relates_to": {"rel_type": "m.reference", "event_id": "$p"},
+                "org.matrix.msc3381.poll.response": {"answers": list(answers)},
+            },
+        }
+
+    poll = {
+        "type": "org.matrix.msc3381.poll.start",
+        "event_id": "$p",
+        "sender": NICO,
+        "origin_server_ts": 0,
+        "content": {
+            "org.matrix.msc3381.poll.start": {
+                "question": {"org.matrix.msc1767.text": "Quels jours ?"},
+                "answers": [{"id": "h1", "org.matrix.msc1767.text": "mer. 6"}],
+            }
+        },
+    }
+    chunk = {"chunk": [vote(2_000, "h1", "mer. 13"), vote(1_000), poll]}
+    m, opener = _matrix({"joined": {}}, chunk)
+    out = mcp.Handlers(m).read_chat("!r:x")["messages"]
+    assert out[0]["type"] == "poll" and out[0]["body"] == "Quels jours ?"
+    assert out[0]["event_id"] == "$p" and out[0]["options"] == ["mer. 6"]
+    assert [x["votes"] for x in out[1:]] == [[], ["mer. 6", "mer. 13"]]
+    assert {x["poll"] for x in out[1:]} == {"$p"}
+    query = urllib.parse.parse_qs(
+        urllib.parse.urlparse(opener.requests[1].full_url).query
+    )
+    assert "org.matrix.msc3381.poll.response" in json.loads(query["filter"][0])["types"]
+
+
 def test_one_http_server_serves_read_and_send_with_the_credential_token(tmp_path):
     (tmp_path / "token").write_text("secret\n")
     served = {}
@@ -171,7 +242,13 @@ def test_one_http_server_serves_read_and_send_with_the_credential_token(tmp_path
         "host": "127.0.0.1",
         "port": 13364,
         "token": "secret",
-        "tools": {"list_chats", "read_chat", "search_messages", "send_message"},
+        "tools": {
+            "list_chats",
+            "read_chat",
+            "search_messages",
+            "send_message",
+            "send_poll",
+        },
     }
 
 
