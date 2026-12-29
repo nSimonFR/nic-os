@@ -7,7 +7,7 @@
     ./moxfield-sync.nix
     ./arkose-sync.nix
     ./dawarich.nix
-    ./epicgames-freegames.nix
+    ./epic-free-games.nix
     ./wakapi.nix
     ./findmy.nix
   ];

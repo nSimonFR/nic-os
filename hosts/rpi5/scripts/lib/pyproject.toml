@@ -36,6 +36,8 @@ spotify-backfill = "nicos_scripts.connectors.spotify_backfill:main"
 spotify-artists-backfill = "nicos_scripts.connectors.spotify:backfill_main"
 # Hand-run: swap the "Artiste inconnu" music sections of past memos. Dry run unless --apply.
 journal-music-fix = "nicos_scripts.connectors.journal_music_fix:main"
+# Epic's public feed -> one Telegram message per giveaway.
+epic-free-games = "nicos_scripts.connectors.epic_free_games:main"
 moxfield-sync = "nicos_scripts.connectors.moxfield:main"
 travel-cal-sync = "nicos_scripts.connectors.travel_cal:main"
 # Windows remote ICS feeds down to a date range so Calino can subscribe to them
