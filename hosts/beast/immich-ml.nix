@@ -19,20 +19,26 @@ let
   # Only onnxruntime needs CUDA: it gives the ML worker a CUDAExecutionProvider. A global
   # config.cudaSupport would also compile torch, magma and opencv, which no cache has.
   # Built for this GPU alone (3080 Ti, compute capability 8.6): faster, and 1.32's kernels
-  # for newer GPUs don't compile (NixOS/nixpkgs#608174).
+  # for newer GPUs don't compile. nvtx, removeReferencesTo and the compiler flag are from
+  # NixOS/nixpkgs#608174: drop them once nixpkgs-unstable has it.
   immichMlCuda =
     (import inputs.nixpkgs-unstable {
       system = "x86_64-linux";
       config.allowUnfree = true;
       overlays = [
-        (_: prev: {
+        (final: prev: {
           onnxruntime =
             (prev.onnxruntime.override {
               cudaSupport = true;
               ncclSupport = false; # multi-GPU only
             }).overrideAttrs
               (old: {
-                cmakeFlags = old.cmakeFlags ++ [ (lib.cmakeFeature "CMAKE_CUDA_ARCHITECTURES" "86") ];
+                nativeBuildInputs = old.nativeBuildInputs ++ [ final.removeReferencesTo ];
+                buildInputs = old.buildInputs ++ [ final.cudaPackages.nvtx ];
+                cmakeFlags = old.cmakeFlags ++ [
+                  (lib.cmakeFeature "CMAKE_CUDA_COMPILER" (lib.getExe final.cudaPackages.cuda_nvcc))
+                  (lib.cmakeFeature "CMAKE_CUDA_ARCHITECTURES" "86")
+                ];
               });
         })
       ];
