@@ -3,7 +3,8 @@
 #   DESK=1  nsimon's session is the active one on seat0 and hyprlock is not running
 #   CAM=1   some process other than meet-cam-feed has /dev/video10 open (an app uses the camera)
 # CAM turns off only after 10 s without a reader, so a Meet tab switch doesn't flap the Mac camera.
-# Ends with its sshd: it rarely writes, so a dropped connection would never SIGPIPE it.
+# Ends with its sshd. Repeats the state every 5 min: an unanswered write makes sshd notice
+# a Mac that dropped off the network in ~15 min, not TCP keepalive's 2 h.
 cam=0 off=0 prev=
 while [ -d "/proc/$PPID" ]; do
   desk=0
@@ -20,7 +21,8 @@ while [ -d "/proc/$PPID" ]; do
   if [ "$user" = 1 ]; then cam=1 off=0; else off=$((off + 1)); fi
   [ "$off" -lt 10 ] || cam=0
 
-  [ "$desk $cam" = "$prev" ] || echo "$desk $cam"
-  prev="$desk $cam"
+  now="$desk $cam $((SECONDS / 300))"
+  [ "$now" = "$prev" ] || echo "$desk $cam"
+  prev=$now
   sleep 1
 done

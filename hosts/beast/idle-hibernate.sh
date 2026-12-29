@@ -55,8 +55,10 @@ done
 read -r since before ml_before 2>/dev/null <"$NET" || since=
 echo "$(date +%s) $bytes $ml" >"$NET"
 if [ -n "$since" ] && secs=$(($(date +%s) - since)) && [ "$secs" -gt 0 ]; then
-  ml=$((ml - ${ml_before:-$ml})) # negative after a restart of the unit
-  rate=$(((bytes - before - (ml > 0 ? ml : 0)) / secs / 1000))
+  : "${ml_before:=$ml}"
+  [ "$ml" -ge "$ml_before" ] && ml=$((ml - ml_before)) # else the unit restarted, from 0
+  # +15 %: the unit's count leaves out the Tailscale and Ethernet overhead.
+  rate=$(((bytes - before - ml * 115 / 100) / secs / 1000))
   [ "$rate" -ge 250 ] && busy+=("network at $rate kB/s")
 fi
 
@@ -70,7 +72,9 @@ fi
 # A compute app on the GPU (Immich ML and ollama unload when idle). Immich ML works in
 # the background: it delays hibernation while it runs, without restarting the hour.
 gpu=0 immich=
-for pid in $(nvidia-smi --query-compute-apps=pid --format=csv,noheader 2>/dev/null || true); do
+pids=$(nvidia-smi --query-compute-apps=pid --format=csv,noheader 2>/dev/null) || pids=
+for pid in $pids; do
+  [[ $pid =~ ^[0-9]+$ ]] || continue
   if grep -q immich-machine-learning.service "/proc/$pid/cgroup" 2>/dev/null; then
     immich=1
   else

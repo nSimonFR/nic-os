@@ -37,13 +37,6 @@ in
     };
   };
 
-  # A Mac that drops off the network leaves its sshd, and meet-headset-state with it, up
-  # for TCP's ~2 h: end them after 5 min without an answer.
-  services.openssh.settings = {
-    ClientAliveInterval = 60;
-    ClientAliveCountMax = 5;
-  };
-
   # Called by the Mac over ssh, so they must be on PATH.
   environment.systemPackages = [
     (pkgs.writeShellApplication {
