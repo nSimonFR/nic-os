@@ -459,7 +459,9 @@ def cmd_push(args) -> int:
             try:
                 urllib.request.urlopen(req, timeout=30).close()
             except OSError as e:
-                print(f"findmy: {name} -> {url.split('?')[0]}: {e}", file=sys.stderr)
+                # Host only: the path holds HA's webhook id, which works as a password.
+                host = urllib.parse.urlsplit(url).netloc.rpartition("@")[2]
+                print(f"findmy: {name} -> {host}: {e}", file=sys.stderr)
                 failed += 1
         print(
             f"{name}: {datetime.fromtimestamp(fix['ts']):%a %d %b %H:%M} ±{round(fix['accuracy'])} m"
