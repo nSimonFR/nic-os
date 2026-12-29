@@ -58,8 +58,9 @@ CI evaluates and builds every PR; push and read its result. `nix fmt` and the
 
 ## Logs on rpi5
 
-`app-logs <unit> --since=-1h --grep=…` reads a few app units without root; run it bare for
-the list (`hosts/rpi5/security/app-logs.nix`). Any other system unit needs root.
+`journalctl --namespace=apps -u <unit>` reads a few app units without root (list:
+`hosts/rpi5/security/app-logs.nix`). Lines that hold a credential are never stored. Any
+other system unit needs root.
 
 ## rpi5 layout
 
