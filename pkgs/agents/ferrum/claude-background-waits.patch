@@ -127,22 +127,26 @@ index bb952b7..423e2b9 100644
      /// optionally scoped to runs in `through_run_ids`.
      pub(crate) fn settle_background_work(
 diff --git a/src/runtime_recovery.rs b/src/runtime_recovery.rs
-index 793447c..985f602 100644
+index 793447c..1b6a3a7 100644
 --- a/src/runtime_recovery.rs
 +++ b/src/runtime_recovery.rs
-@@ -204,6 +204,22 @@ fn item_work(driver: &str, record: &crate::provider_state::ItemRecord) -> Option
+@@ -204,6 +204,26 @@ fn item_work(driver: &str, record: &crate::provider_state::ItemRecord) -> Option
      }
  }
  
-+/// The work a background task of a Claude session stands for: the CLI that ran
-+/// it is gone, and it has no open item of its own.
++/// The work a provider thread's background task stands for
++/// (`cancelledRosterTaskWork`).
 +fn task_work(task: &Value) -> Value {
++    let id = task["taskId"].as_str().unwrap_or_default();
++    let label = match compact_label(task["description"].as_str(), MAX_LABEL_LENGTH) {
++        Some(description) => format!("{description} (id {id})"),
++        None => id.to_owned(),
++    };
 +    let mut work = json!({
 +        "kind": if task["kind"] == "monitor" { "monitor" } else { "shell" },
-+        "label": compact_label(task["command"].as_str(), MAX_LABEL_LENGTH)
-+            .or_else(|| compact_label(task["description"].as_str(), MAX_LABEL_LENGTH))
-+            .unwrap_or_else(|| "background command".into()),
-+        "id": task["taskId"],
++        "label": compact_label(Some(&label), MAX_LABEL_LENGTH)
++            .unwrap_or_else(|| "background task".into()),
++        "id": id,
 +    });
 +    if task["awaited"] == true {
 +        work["awaited"] = json!(true);
@@ -153,7 +157,7 @@ index 793447c..985f602 100644
  /// Shells and monitors wake a turn only when it said it waits on them
  /// (`isAwaitedWork`).
  fn awaited(work: &Value) -> bool {
-@@ -371,6 +387,13 @@ fn reconcile_thread(
+@@ -371,6 +391,13 @@ fn reconcile_thread(
              }
          }
      }
@@ -167,7 +171,7 @@ index 793447c..985f602 100644
      let background: Vec<(Uuid, Vec<Value>)> = match view.latest_started() {
          Some(note_run) if !work.is_empty() && thread.provider.runs.contains_key(&note_run.id) => {
              vec![(note_run.id, merge_work(&note_run.background_work, &work))]
-@@ -430,6 +453,7 @@ fn reconcile_thread(
+@@ -430,6 +457,7 @@ fn reconcile_thread(
          && requeued.is_empty()
          && resent.is_empty()
          && stale_items.is_empty()
@@ -175,7 +179,7 @@ index 793447c..985f602 100644
          && continued.is_none()
          && !session_open
      {
-@@ -519,14 +543,16 @@ fn continuation_source<'a>(view: &View<'a>, now_iso: &str) -> Option<&'a Run> {
+@@ -519,14 +547,16 @@ fn continuation_source<'a>(view: &View<'a>, now_iso: &str) -> Option<&'a Run> {
  /// Whether the thread has background work its agent waits on, still
  /// running (`hasOpenAwaitedWork`).
  fn open_awaited_work(thread: &Thread) -> bool {
@@ -198,7 +202,7 @@ index 793447c..985f602 100644
  }
  
  /// Archived, deleted, settled or snoozed: a restart does not wake it.
-@@ -1284,6 +1310,94 @@ mod tests {
+@@ -1284,6 +1314,94 @@ mod tests {
          );
      }
  
@@ -208,7 +212,7 @@ index 793447c..985f602 100644
 +        first.finished_at = Some(12);
 +        let id = first.id;
 +        let mut a = thread(vec![first]);
-+        let task = json!({"taskId": "b1", "kind": "command", "command": "./wait-deploy 1844"});
++        let task = json!({"taskId": "b1", "kind": "command", "description": "Wait for the deploy"});
 +        let mut events = vec![
 +            ProviderEvent::ProviderThread {
 +                driver: "claudeAgent".into(),
@@ -269,7 +273,7 @@ index 793447c..985f602 100644
 +            assert_eq!(commands.len(), 1, "{trigger}");
 +            assert_eq!(
 +                commands[0].command["text"],
-+                format!("{NOTE_HEADING}\n- shell: ./wait-deploy 1844")
++                format!("{NOTE_HEADING}\n- shell: Wait for the deploy (id b1)")
 +            );
 +            // The next start finds nothing more to do.
 +            let again = reconcile(&store, "startup", 30, "2026-01-01T00:00:00Z", &json!({}));
