@@ -7,6 +7,12 @@
 required` = approval missed, not broken: retry once, never loop. Then
 `request_secret` (`delivery: "file"`) and `sudo -S -p '' bash -c '…' < "$file"`.
 
+## Waiting on rpi5
+
+T3 there runs Ferrum: `t3_background_wait` always fails, and a T3 restart kills
+background jobs without waking the thread. Before ending a turn on one, also
+`schedule_task` a one-off wake-up in this thread for when it should be done ("check
+<job>: finished, or restart it"). Delete it once the job has reported.
 
 ## Git config
 
