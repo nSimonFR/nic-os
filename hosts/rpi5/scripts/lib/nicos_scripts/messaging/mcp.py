@@ -12,13 +12,24 @@ from datetime import datetime, timezone
 from .. import mcpstdio
 from ..logs import logger
 from ..secrets import env_int, env_str
-from .matrix import BRIDGE_TYPES, Matrix, token_from_env_file
+from .matrix import (
+    BRIDGE_TYPES,
+    POLL_RESPONSE,
+    POLL_START,
+    POLL_TEXT,
+    Matrix,
+    token_from_env_file,
+)
 
 log = logger("messaging-mcp", lambda: sys.stderr)
 SERVER = {"name": "messaging", "version": "0.1.0"}
 
 _STR = {"type": "string"}
 _INT = {"type": "integer"}
+# WhatsApp's limits; its bridge refuses a longer poll.
+POLL_NETWORK = "whatsapp"
+POLL_MAX_OPTIONS = 12
+POLL_OPTION_LENGTH = 100
 
 
 def _schema(props, required=()):
@@ -44,7 +55,11 @@ READ_TOOLS = {
         ),
     },
     "read_chat": {
-        "description": "Latest messages of one conversation (room_id from list_chats), oldest first.",
+        "description": (
+            "Latest messages of one conversation (room_id from list_chats), oldest first. "
+            "A poll has `event_id` and `options`; each vote has `poll` (that event_id) and "
+            "`votes`, the voter's whole current choice: their latest one replaces the others."
+        ),
         "inputSchema": _schema(
             {"room_id": _STR, "limit": {**_INT, "description": "Default 30, max 200"}},
             ["room_id"],
@@ -66,6 +81,25 @@ SEND_TOOLS = {
             "It goes out on the real network: the recipient sees it from Nico."
         ),
         "inputSchema": _schema({"room_id": _STR, "text": _STR}, ["room_id", "text"]),
+    },
+    "send_poll": {
+        "description": (
+            "Send a WhatsApp poll as Nico in one WhatsApp conversation (room_id from "
+            "list_chats): 2 to 12 distinct options of at most 100 characters. The recipient "
+            "sees it from Nico; read the votes with read_chat."
+        ),
+        "inputSchema": _schema(
+            {
+                "room_id": _STR,
+                "question": _STR,
+                "options": {"type": "array", "items": _STR},
+                "multiple": {
+                    "type": "boolean",
+                    "description": "Several choices allowed. Default false.",
+                },
+            },
+            ["room_id", "question", "options"],
+        ),
     },
 }
 
@@ -123,6 +157,41 @@ def _name(room, room_id):
     return ", ".join(heroes) or room_id
 
 
+def _poll(ev, options):
+    """The poll fields of a message; `options` maps a poll's id to its option texts."""
+    content = ev.get("content") or {}
+    if ev.get("type") == POLL_START:
+        start = content.get(POLL_START) or {}
+        return {
+            "body": (start.get("question") or {}).get(POLL_TEXT, ""),
+            "type": "poll",
+            "event_id": ev.get("event_id"),
+            "options": list(options.get(ev.get("event_id"), {}).values()),
+        }
+    if ev.get("type") == POLL_RESPONSE:
+        poll = (content.get("m.relates_to") or {}).get("event_id")
+        texts = options.get(poll, {})
+        answers = (content.get(POLL_RESPONSE) or {}).get("answers") or []
+        return {
+            "type": "poll_vote",
+            "poll": poll,
+            "votes": [texts.get(a, a) for a in answers],
+        }
+    return {}
+
+
+def _poll_options(events):
+    return {
+        ev.get("event_id"): {
+            a.get("id"): a.get(POLL_TEXT, "")
+            for a in ((ev.get("content") or {}).get(POLL_START) or {}).get("answers")
+            or []
+        }
+        for ev in events
+        if ev.get("type") == POLL_START
+    }
+
+
 def _message(ev, names=None):
     content = ev.get("content") or {}
     return {
@@ -175,9 +244,12 @@ class Handlers:
             for uid, m in (self.matrix.members(room_id).get("joined") or {}).items()
         }
         events = self.matrix.messages(room_id, limit).get("chunk") or []
+        options = _poll_options(events)
         return {
             "room_id": room_id,
-            "messages": [_message(ev, names) for ev in reversed(events)],
+            "messages": [
+                {**_message(ev, names), **_poll(ev, options)} for ev in reversed(events)
+            ],
         }
 
     def search_messages(self, query, limit=20):
@@ -201,6 +273,25 @@ class Handlers:
         if not text.strip():
             raise ValueError("message vide")
         return {"event_id": self.matrix.send_text(room_id, text).get("event_id")}
+
+    def send_poll(self, room_id, question, options, multiple=False):
+        question = question.strip()
+        options = [o.strip() for o in options]
+        if not question:
+            raise ValueError("question vide")
+        if not 2 <= len(options) <= POLL_MAX_OPTIONS:
+            raise ValueError(f"il faut 2 à {POLL_MAX_OPTIONS} options")
+        if len(set(options)) != len(options) or not all(options):
+            raise ValueError("options vides ou en double")
+        if any(len(o) > POLL_OPTION_LENGTH for o in options):
+            raise ValueError(f"option de plus de {POLL_OPTION_LENGTH} caractères")
+        room = ((self.matrix.sync().get("rooms") or {}).get("join") or {}).get(room_id)
+        if room is None or network_of(room) != POLL_NETWORK:
+            raise ValueError("les sondages ne partent que vers WhatsApp")
+        sent = self.matrix.send_poll(
+            room_id, question, options, len(options) if multiple else 1
+        )
+        return {"event_id": sent.get("event_id")}
 
 
 def main(argv=None, env=None, matrix=None, serve=mcpstdio.serve_dispatch):

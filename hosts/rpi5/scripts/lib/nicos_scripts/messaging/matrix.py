@@ -17,6 +17,12 @@ from ..httpjson import http_json
 # half-shot key. `protocol.id` is the network.
 BRIDGE_TYPES = ("m.bridge", "uk.half-shot.bridge")
 
+# Polls (MSC3381) under the unstable names the mautrix bridges use.
+POLL_START = "org.matrix.msc3381.poll.start"
+POLL_RESPONSE = "org.matrix.msc3381.poll.response"
+POLL_TEXT = "org.matrix.msc1767.text"
+MESSAGE_TYPES = ["m.room.message", POLL_START, POLL_RESPONSE]
+
 # A lazy /sync: one event per room, only the state that names it.
 SYNC_FILTER = {
     "presence": {"types": []},
@@ -81,7 +87,7 @@ class Matrix:
                 "dir": "b",
                 "limit": str(limit),
                 "filter": json.dumps(
-                    {"types": ["m.room.message"], "lazy_load_members": True}
+                    {"types": MESSAGE_TYPES, "lazy_load_members": True}
                 ),
             },
         )
@@ -102,6 +108,28 @@ class Matrix:
         }
         return self._call("POST", "/search", body=body)
 
+    def _send(self, room_id, etype, content):
+        path = f"/rooms/{urllib.parse.quote(room_id)}/send/{etype}/{uuid.uuid4().hex}"
+        return self._call("PUT", path, body=content)
+
     def send_text(self, room_id, text):
-        path = f"/rooms/{urllib.parse.quote(room_id)}/send/m.room.message/{uuid.uuid4().hex}"
-        return self._call("PUT", path, body={"msgtype": "m.text", "body": text})
+        return self._send(
+            room_id, "m.room.message", {"msgtype": "m.text", "body": text}
+        )
+
+    def send_poll(self, room_id, question, options, max_selections):
+        """The option text is its own id, so a vote reads without the poll."""
+        start = {
+            "kind": "org.matrix.msc3381.poll.disclosed",
+            "max_selections": max_selections,
+            "question": {POLL_TEXT: question},
+            "answers": [{"id": o, POLL_TEXT: o} for o in options],
+        }
+        return self._send(
+            room_id,
+            POLL_START,
+            {
+                POLL_START: start,
+                POLL_TEXT: "\n".join([question, *(f"- {o}" for o in options)]),
+            },
+        )

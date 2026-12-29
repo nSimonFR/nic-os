@@ -6,6 +6,7 @@
   "mail_send_email"
   "mail_forward_email"
   "messaging_send_message"
+  "messaging_send_poll"
   "nextcloud_nc_webdav_delete_resource"
   "nextcloud_nc_calendar_delete_event"
   "nextcloud_nc_calendar_delete_todo"
