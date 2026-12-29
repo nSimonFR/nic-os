@@ -80,6 +80,15 @@ in
         };
       };
 
+      # iCloud Private Relay resolves names at Apple, past this blocker. Apple's
+      # opt-out is an empty answer or NXDOMAIN for these two hosts, not the
+      # 0.0.0.0 a denylist gives. A TXT-only zone answers A/AAAA/HTTPS empty.
+      customDNS.zone = ''
+        $ORIGIN icloud.com.
+        mask 3600 TXT "blocked"
+        mask-h2 3600 TXT "blocked"
+      '';
+
       # Bootstrap DNS — plain IPs to resolve the DoH hostnames above
       bootstrapDns = {
         upstream = "https://one.one.one.one/dns-query";
