@@ -392,6 +392,7 @@ in
         pkgs.python311
         pkgs.coreutils
         pkgs.findutils
+        pkgs.gnused
       ];
       serviceConfig = {
         Type = "oneshot";
@@ -413,21 +414,20 @@ in
         set -e
         MARKER=/var/lib/cyrus/.built-rev
         WANT=${cyrusRev}
-        # The @anthropic-ai/claude-agent-sdk pulls a per-platform optional dep
-        # (`@anthropic-ai/claude-agent-sdk-linux-arm64`) that bundles a generic
-        # dynamically-linked claude ELF — unrunnable on NixOS (no /lib64). The
-        # SDK has no env override to point at the nixpkgs-patched binary, so we
-        # overwrite the bundled file with a symlink to the pinned claude
-        # (cyrus's edge-worker doesn't surface pathToClaudeCodeExecutable).
-        # Run on the cached path too: a claude-code bump does not change the
-        # Cyrus rev, and the old link would dangle once its store path is GC'd.
-        # -L catches a link that already dangles.
+        # The Claude SDK starts the binary of its optional per-platform package, a generic
+        # ELF that can't run on NixOS, and Cyrus has no setting for another path. That
+        # package is not installed (below): this puts the pinned claude where the SDK looks.
+        # Run on the cached path too: a claude-code bump does not change the Cyrus rev, and
+        # the old link would dangle once its store path is GC'd.
         link_claude() {
-          for bundled in /var/lib/cyrus/src/node_modules/.pnpm/@anthropic-ai+claude-agent-sdk-linux-*/node_modules/@anthropic-ai/claude-agent-sdk-linux-*/claude; do
-            if [ -e "$bundled" ] || [ -L "$bundled" ]; then
-              ln -sfn ${claudeCode}/bin/claude "$bundled"
-              echo "Linked bundled SDK claude to the pinned build: $bundled"
-            fi
+          for sdk in /var/lib/cyrus/src/node_modules/.pnpm/@anthropic-ai+claude-agent-sdk@*/node_modules/@anthropic-ai; do
+            [ -d "$sdk" ] || continue
+            pkg="$sdk/claude-agent-sdk-linux-arm64"
+            mkdir -p "$pkg"
+            [ -e "$pkg/package.json" ] ||
+              echo '{"name":"@anthropic-ai/claude-agent-sdk-linux-arm64","version":"0.0.0"}' > "$pkg/package.json"
+            ln -sfn ${claudeCode}/bin/claude "$pkg/claude"
+            echo "Linked the pinned claude for the SDK: $pkg/claude"
           done
         }
         if [ -f "$MARKER" ] && [ "$(cat $MARKER)" = "$WANT" ] && [ -f /var/lib/cyrus/src/apps/cli/dist/src/app.js ]; then
@@ -446,9 +446,13 @@ in
         # we don't want git hooks at service-build time anyway.
         ${pkgs.jq}/bin/jq 'del(.scripts.prepare)' package.json > package.json.new \
           && mv package.json.new package.json
+        # pnpm holds a whole package in RAM: the 300-400 MB Claude and Codex binaries took it
+        # to 2.4 GB, and psi-oom killed it with half the Pi (2026-12-29). Without them: 0.3 GB.
+        # Claude is linked above; Cyrus' Codex runner, unused here, has no binary.
+        sed -i -E "/^      '@(anthropic-ai\/claude-agent-sdk|openai\/codex)-(linux|darwin|win32)-[a-z0-9-]+': /d" pnpm-lock.yaml
         # --child-concurrency=1 is defensive against rpi5 memory pressure:
         # default 5 spawns parallel postinstall scripts that thrash swap.
-        pnpm install --frozen-lockfile --child-concurrency=1
+        PNPM_MAX_WORKERS=1 pnpm install --frozen-lockfile --child-concurrency=1
         pnpm -r --filter='!@cyrus/electron' --workspace-concurrency=1 build
         link_claude
         echo "$WANT" > $MARKER
