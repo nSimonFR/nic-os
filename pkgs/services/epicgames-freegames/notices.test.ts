@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 
 process.env.CONFIG_DIR = mkdtempSync(path.join(tmpdir(), 'notices-'));
 writeFileSync(
@@ -12,20 +12,32 @@ writeFileSync(
     notifiers: [{ type: 'telegram', token: `1:${'a'.repeat(35)}`, chatId: '42' }],
   }),
 );
-const { notifyFreeGames } = await import('./notices.ts');
+const { default: PuppetFreeGames } = await import('./puppet/free-games.ts');
+const games = PuppetFreeGames.prototype;
+// Fails here if upstream renames the method notices.ts takes over.
+assert.equal(typeof games.getAllFreeGames, 'function');
+let offerId = '';
+games.getAllFreeGames = async () => [{ offerNamespace: 'ns', offerId, productName: 'Game' }];
+await import('./notices.ts');
 
 let ok = true;
+let endDate: string | undefined;
 let texts: string[] = [];
 globalThis.fetch = async (_url, init) => {
-  texts.push(JSON.parse(init!.body as string).text);
-  return new Response('', { status: ok ? 200 : 400 });
+  if (init) {
+    texts.push(JSON.parse(init.body as string).text);
+    return new Response('', { status: ok ? 200 : 400 });
+  }
+  const promo = { endDate, discountSetting: { discountPercentage: 0 } };
+  const promotions = { promotionalOffers: [{ promotionalOffers: [promo] }] };
+  const elements = endDate ? [{ title: 'Game', keyImages: [], promotions }] : [];
+  return Response.json({ data: { Catalog: { searchStore: { elements } } } });
 };
-const run = async (offerId: string, now: string, endDate?: string) => {
-  texts = [];
-  await notifyFreeGames(
-    [{ offerNamespace: 'ns', offerId, productName: 'Game', endDate }],
-    new Date(now),
-  );
+mock.timers.enable({ apis: ['Date'] });
+const run = async (id: string, now: string, end?: string) => {
+  [offerId, endDate, texts] = [id, end, []];
+  mock.timers.setTime(new Date(now).getTime());
+  assert.deepEqual(await games.getAllFreeGames(), []);
   return texts.join();
 };
 const end = '2026-12-31T16:00:00.000Z';

@@ -30,9 +30,7 @@ buildNpmPackage rec {
   npmDepsHash = "sha256-NCBA43wCdHAA1lT1pqS+MxMO35eMg9H4tNPnEzDCQrU=";
   nodejs = nodejs_26;
 
-  # Telegram: one message per game with its picture, not a daily link to all of them.
-  patches = [ ./epicgames-freegames/wiring.patch ];
-
+  # notices.ts: one Telegram message per game with its picture, not a daily link to all.
   # Upstream runs the browser Playwright downloads; use the system Chromium.
   postPatch = ''
     cp ${./epicgames-freegames/notices.ts} src/notices.ts
@@ -60,7 +58,8 @@ buildNpmPackage rec {
     mkdir -p $out/{bin,lib/epicgames-freegames}
     cp -r src node_modules package.json $out/lib/epicgames-freegames/
     makeWrapper ${lib.getExe xvfb-run} $out/bin/epicgames-freegames \
-      --add-flags "-a ${lib.getExe nodejs_26} $out/lib/epicgames-freegames/src/index.ts"
+      --add-flags "-a ${lib.getExe nodejs_26} --import $out/lib/epicgames-freegames/src/notices.ts" \
+      --add-flags "$out/lib/epicgames-freegames/src/index.ts"
     runHook postInstall
   '';
 
