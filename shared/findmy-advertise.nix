@@ -16,11 +16,6 @@ in
 {
   options.nic.findmyAdvertise = {
     enable = lib.mkEnableOption "the Find My (OpenHaystack) broadcaster";
-    hci = lib.mkOption {
-      type = lib.types.ints.unsigned;
-      default = 0;
-      description = "Bluetooth controller index (hciN).";
-    };
     keyOwner = lib.mkOption {
       type = lib.types.str;
       default = "root";
@@ -50,7 +45,7 @@ in
       wantedBy = [ "multi-user.target" ];
       unitConfig.ConditionPathExists = cfg.keyFile;
       serviceConfig = {
-        ExecStart = "${pkgs.python3}/bin/python3 -I ${./findmy-advertise.py} --key-file ${cfg.keyFile} --hci ${toString cfg.hci}";
+        ExecStart = "${pkgs.python3}/bin/python3 -I ${./findmy-advertise.py} --key-file ${cfg.keyFile}";
         DynamicUser = true;
         # Raw HCI commands need only this; no root.
         AmbientCapabilities = [ "CAP_NET_RAW" ];
