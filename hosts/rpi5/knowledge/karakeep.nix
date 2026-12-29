@@ -86,6 +86,8 @@ in
   systemd.services.karakeep-web.serviceConfig.EnvironmentFile = [
     "-${config.nic.sso.clients.karakeep.envFile}"
   ];
+  # Since 0.36 SIGTERM exits 143, which marked every idle stop as failed.
+  systemd.services.karakeep-web.serviceConfig.SuccessExitStatus = 143;
 
   nic.sso.clients.karakeep = {
     name = "Karakeep";
