@@ -46,6 +46,12 @@ class FakeServer:
     def __call__(self, req, timeout=None):
         path = urllib.parse.urlparse(req.full_url).path.removeprefix("/vw")
         self.calls.append((req.get_method(), path))
+        if not req.get_header(
+            "Bitwarden-client-version"
+        ):  # Vaultwarden 1.38 rejects it
+            raise urllib.error.HTTPError(
+                req.full_url, 400, "version_header_missing", {}, io.BytesIO(b"{}")
+            )
         body = req.data or b""
         if path == "/identity/accounts/prelogin":
             return self.reply({"kdf": 0, "kdfIterations": KDF["iterations"]})

@@ -81,6 +81,12 @@ class FakeVault:
         url = urllib.parse.urlparse(req.full_url)
         path, method = url.path.removeprefix("/vw"), req.get_method()
         self.calls.append((method, path))
+        if not req.get_header(
+            "Bitwarden-client-version"
+        ):  # Vaultwarden 1.38 rejects it
+            raise urllib.error.HTTPError(
+                req.full_url, 400, "version_header_missing", {}, io.BytesIO(b"{}")
+            )
         body = (
             json.loads(req.data)
             if req.data and path != "/identity/connect/token"
