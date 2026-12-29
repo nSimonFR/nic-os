@@ -1,77 +1,51 @@
-# `app-logs <unit> [--since=…] [--grep=…] [--lines=N]`: nsimon reads the journal of these
-# units without root. The rest of the journal stays root-only: it carries secrets, so
-# never list an auth, mail, messaging, finance, document or location unit here. The reader
-# masks what looks like a credential, as a second layer: apps log URLs with tokens in them.
+# `journalctl --namespace=apps -u <unit>`: nsimon reads these units' logs without root.
+# The main journal stays root-only: it carries secrets, so never list an auth, mail,
+# messaging, finance, document or location unit here.
 #
-# Not a journald namespace (as tiny-llm-gate has): that gives the unit private mounts, and
-# cachix-agent mounts the host's /run/agenix.d when it activates a system.
-{ lib, pkgs, ... }:
+# A namespace gives the unit private mounts: never list one that activates a system or
+# starts root shells (cachix-agent, t3code), its mounts would not reach the host.
+{ lib, username, ... }:
 let
-  socket = "/run/app-logs.sock";
+  namespace = "apps";
+  dir = "/var/log/journal/%m.${namespace}";
   units = [
     "aperture-config-sync"
     "backup-freshness"
-    "cachix-agent"
     "home-assistant"
     "immich-server"
     "psi-oom"
     "restic-backups-storj-daily"
     "romm"
     "ryot"
-    "t3code"
   ];
-  reader = pkgs.writeShellApplication {
-    name = "app-logs-reader";
-    runtimeInputs = [
-      pkgs.coreutils
-      pkgs.gnugrep
-      pkgs.gnused
-      pkgs.systemd
-    ];
-    text = builtins.readFile ../scripts/app-logs-reader.sh;
-  };
+  # journald drops a line that matches, before storing it. No backslashes: systemd unescapes them.
+  credentials = [
+    "(bearer|basic) +[a-z0-9._~+/=-]{16,}"
+    ''(token|secret|passw(or)?d|api[_-]?key|credential|authorization|cookie|session_?id|signature)[a-z0-9_-]*["']*[ ]*[:=][ ]*["']*[^] "'&,;})[]{8,}''
+    ''[?&#](key|code|sig|authsig|auth|slug|t)=[^& "']{8,}''
+    "://[^/ @]+@"
+    "/webhook/[^/ ]{8,}"
+    "bot[0-9]{6,}:[a-z0-9_-]{20,}"
+    "eyJ[a-z0-9_-]{8,}[.][a-z0-9._-]+"
+    "(?<![a-z0-9])(sk-|gh[a-z]_|github_pat_|xox[a-z]-|glpat-|tskey-|AIza|AKIA)[a-z0-9_-]{8,}"
+    "(?<![0-9a-f])[0-9a-f]{48,}(?![0-9a-f])"
+  ];
 in
 {
-  environment.systemPackages = [
-    (pkgs.writeShellApplication {
-      name = "app-logs";
-      runtimeInputs = [ pkgs.socat ];
-      # -t: keep reading after our half of the socket closes.
-      text = ''
-        printf '%s\n' "''${@:---help}" | socat -t 130 - UNIX-CONNECT:${socket}
-      '';
-    })
-  ];
-
-  systemd.sockets.app-logs = {
-    description = "Journal of a few app units, for nsimon";
-    wantedBy = [ "sockets.target" ];
-    socketConfig = {
-      ListenStream = socket;
-      Accept = true;
-      MaxConnections = 4;
-      SocketUser = "nsimon";
-      SocketMode = "0600";
-    };
-  };
-
-  systemd.services."app-logs@" = {
-    description = "Journal of one app unit";
-    environment.APP_LOGS_UNITS = lib.concatStringsSep " " units;
-    unitConfig.CollectMode = "inactive-or-failed";
+  systemd.services = lib.genAttrs units (_: {
     serviceConfig = {
-      ExecStart = lib.getExe reader;
-      StandardInput = "socket";
-      StandardOutput = "socket";
-      StandardError = "socket";
-      DynamicUser = true;
-      SupplementaryGroups = [ "systemd-journal" ];
-      RuntimeMaxSec = 120;
-      MemoryMax = "128M";
-      Nice = 10;
-      CapabilityBoundingSet = "";
-      PrivateNetwork = true;
-      ProtectHome = true;
+      LogNamespace = namespace;
+      LogFilterPatterns = map (p: "~(?i)${p}") credentials;
     };
-  };
+  });
+
+  systemd.tmpfiles.rules = [
+    "d ${dir} 2755 root systemd-journal - -"
+    "A+ ${dir} - - - - u:${username}:r-x,d:u:${username}:r-x"
+  ];
+  # A namespace defaults to 10% of the disk.
+  environment.etc."systemd/journald@${namespace}.conf".text = ''
+    [Journal]
+    SystemMaxUse=200M
+  '';
 }
