@@ -2,7 +2,10 @@
 { lib, pkgs, ... }:
 let
   padOrder = pkgs.writers.writePython3Bin "nic-dolphin-pad-order" {
-    flakeIgnore = [ "E501" ];
+    flakeIgnore = [
+      "E501"
+      "W503"
+    ];
   } (builtins.readFile ./dolphin-pad-order.py);
 in
 {
