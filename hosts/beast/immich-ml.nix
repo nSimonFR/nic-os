@@ -2,8 +2,8 @@
 # points IMMICH_MACHINE_LEARNING_URL here (hosts/rpi5/media/immich.nix).
 #
 # Not services.immich.machine-learning: that module brings the whole server and sets
-# PrivateDevices=true, which hides /dev/nvidia*. CUDA comes from config.cudaSupport through
-# onnxruntime, a long from-source build (not in cache.nixos.org).
+# PrivateDevices=true, which hides /dev/nvidia*. CUDA comes from onnxruntime, a long
+# from-source build (not in cache.nixos.org).
 #
 # The ML version must equal the server's: both follow `immichVersion` from flake.nix, and the
 # assertion below fails the build if they differ.
@@ -16,14 +16,26 @@
 let
   mlPort = 3003;
 
-  # CUDA-enabled immich-machine-learning, same import pattern as ollama-cuda.
-  # config.cudaSupport = true flows through onnxruntime and gives the ML worker
-  # a CUDAExecutionProvider; without it nixpkgs builds onnxruntime CPU-only.
+  # Only onnxruntime needs CUDA: it gives the ML worker a CUDAExecutionProvider. A global
+  # config.cudaSupport would also compile torch, magma and opencv, which no cache has.
+  # Built for this GPU alone (3080 Ti, compute capability 8.6): faster, and 1.32's kernels
+  # for newer GPUs don't compile (NixOS/nixpkgs#608174).
   immichMlCuda =
     (import inputs.nixpkgs-unstable {
       system = "x86_64-linux";
       config.allowUnfree = true;
-      config.cudaSupport = true;
+      overlays = [
+        (_: prev: {
+          onnxruntime =
+            (prev.onnxruntime.override {
+              cudaSupport = true;
+              ncclSupport = false; # multi-GPU only
+            }).overrideAttrs
+              (old: {
+                cmakeFlags = old.cmakeFlags ++ [ (lib.cmakeFeature "CMAKE_CUDA_ARCHITECTURES" "86") ];
+              });
+        })
+      ];
     }).immich-machine-learning;
 in
 {
