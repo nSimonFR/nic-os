@@ -81,6 +81,10 @@ Code, as a web app in its own Brave profile (`<Steam ID>-t3`):
 - `t3/ext/` handles links, which open in a second window: B goes back or returns to T3, the right
   stick scrolls.
 
+**Playtime**: Steam shows 0 for RomM's games until Tender has loaded, which takes longer after an account
+switch. The plugin keeps the last totals Tender showed, per Steam account, and puts them back when Steam's
+interface starts.
+
 Decky's plugin folder is root-owned: zip the folder as `Browser Menu/` and install it through
 Decky (developer mode → install from ZIP).
 
