@@ -61,7 +61,7 @@ let
     no_proxy=${noProxy}
   '';
 
-  # Live-thread count for the idle-hibernate guard and beast-idle-alert (rpi5).
+  # Live-thread count for the idle-hibernate guard.
   t3LiveThreads = pkgs.writeShellApplication {
     name = "t3-live-threads";
     runtimeInputs = [
