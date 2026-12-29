@@ -208,8 +208,17 @@ def argv(cfg, t, which=shutil.which):
     ]
 
 
+def own_cost(cfg, result):
+    """What the review spent. A resumed session's total also holds the original thread's
+    cost, so count the review model only (exact unless the thread ran on it too)."""
+    by_model = result.get("modelUsage")
+    if by_model is None:
+        return result.get("total_cost_usd")
+    return sum(u.get("costUSD") or 0 for m, u in by_model.items() if cfg.model in m)
+
+
 def render(t, cfg, result):
-    cost = result.get("total_cost_usd")
+    cost = own_cost(cfg, result)
     head = [
         f"# Retro — {t.title}",
         "",
@@ -257,7 +266,7 @@ def review(cfg, t, run=None, isdir=os.path.isdir, log=log):
         log(
             f"{t.thread_id}: claude exited {res.returncode}: {(res.stdout + res.stderr).strip()[:300]}"
         )
-        return None, not result.get("total_cost_usd")
+        return None, not own_cost(cfg, result)
     return render(t, cfg, result), False
 
 
