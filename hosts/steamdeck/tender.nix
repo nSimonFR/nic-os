@@ -40,6 +40,8 @@ in
       Environment = [ "PATH=/run/current-system/sw/bin:/usr/local/bin:/usr/bin:/bin" ];
       Restart = "on-failure";
       RestartSec = 5;
+      # A RomM that does not answer kept it here for 60 s, and the other player's Tender waiting.
+      TimeoutStopSec = 5;
     };
     Install.WantedBy = [ "default.target" ];
   };

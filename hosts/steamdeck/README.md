@@ -160,7 +160,8 @@ Tender knows one player per machine. Here each Steam account has its own profile
 database, artwork) in `romm-tender/<AccountName>/` under `~/.config`, `~/.local/share`, `~/.cache` and
 `~/.local/state`. `tender.sh` picks the profile from the same link as the saves, and `nic-per-user-saves` stops
 Tender before that link moves and starts it after: a Tender still running for the other account could move or
-upload the wrong player's saves. `romm-tender-steam-account.patch` tells it which Steam folder is the account's;
+upload the wrong player's saves. It gets 5 s to stop, else a slow RomM would hold up the switch.
+`romm-tender-steam-account.patch` tells it which Steam folder is the account's;
 upstream takes the last modified one, which is often the other player's.
 
 First use, once per Steam account: in RomM (signed in as that player), Settings > API Tokens, create a token and
