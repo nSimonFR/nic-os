@@ -108,10 +108,6 @@ def remap(name, section, slots, enable):
             re.sub(r"^Device = .*\n", "", first.split("\n", 1)[1], flags=re.M)
         )
     body = template.read_text().rstrip("\n")
-    # RetroDECK's Classic Controller goes by position; the rest goes by the printed letter.
-    body = body.replace("Classic/Buttons/A = `EAST`", "Classic/Buttons/A = `SOUTH`")
-    if "Classic/Buttons/A = `SOUTH`" in body:
-        body = body.replace("Classic/Buttons/B = `SOUTH`", "Classic/Buttons/B = `EAST`")
     rest = [s for s in sections if s and not re.match(rf"\[{section}\d\]", s)]
     out = []
     for i, slot in enumerate(slots):

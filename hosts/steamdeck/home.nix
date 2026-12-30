@@ -6,7 +6,6 @@
   imports = [
     ./auto-update.nix
     ./beszel-agent.nix
-    ./button-labels.nix
     ./decky-update.nix
     ./dolphin-pad-order.nix
     ./flatpak.nix
@@ -14,6 +13,7 @@
     ./ge-proton-update.nix
     ./kdeconnect.nix
     ./per-user-saves.nix
+    ./retroarch-buttons.nix
     ./tender.nix
     ./wifivault.nix
   ];
