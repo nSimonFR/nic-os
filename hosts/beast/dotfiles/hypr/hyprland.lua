@@ -21,8 +21,9 @@ hl.env("QT_QPA_PLATFORMTHEME", "qt5ct")
 local lg   = "desc:LG Electronics 38GN950 008NTKFBE741"
 local acer = "desc:Acer Technologies GN246HL LW3EE0058532"
 
--- No VRR: below 48 fps NVIDIA's Linux driver swings the panel between 48 and 160 Hz, seen as flicker (NSI-132).
-hl.monitor({ output = lg,   mode = "3840x1600@160", position = "1080x0", scale = 1, vrr = 0 })
+-- vrr = 3: only fullscreen windows with content "game" (rules below). Below 48 fps NVIDIA's
+-- Linux driver swings the panel between 48 and 160 Hz, seen as flicker (NSI-132).
+hl.monitor({ output = lg,   mode = "3840x1600@160", position = "1080x0", scale = 1, vrr = 3 })
 hl.monitor({ output = acer, mode = "1920x1080@60",  position = "0x0",    scale = 1, transform = 3 })
 hl.monitor({ output = "",   mode = "preferred",     position = "auto",   scale = 1 })
 
@@ -63,6 +64,10 @@ hl.config({
 
     animations = {
         enabled = true,
+    },
+
+    cursor = {
+        min_refresh_rate = 48, -- the LG's VRR floor
     },
 
     xwayland = {
@@ -182,7 +187,11 @@ hl.window_rule({ match = { title = "^(Picture-in-Picture)$" }, float = true, pin
 
 hl.window_rule({ match = { class = "^(wineboot.exe)$" }, workspace = "3", no_initial_focus = true })
 
--- GTA VI runs at 30 fps: 120 Hz while it is open, an even 4 refreshes per frame.
+-- VRR for games. Players that declare "video" would get it too, at 24-30 fps.
+hl.window_rule({ match = { class = "(?i)^(steam_app_.*|factorio)$" }, content = "game" })
+hl.window_rule({ match = { content = "video" }, no_vrr = true })
+
+-- GTA VI runs at 30 fps, so no VRR: 120 Hz while it is open, an even 4 refreshes per frame.
 local function is_gta(w) return w.class == "vodka.exe" or w.class == "vodka-continued.exe" end
 hl.on("window.open", function(w)
     if is_gta(w) then hl.monitor({ output = lg, mode = "3840x1600@119.98" }) end
