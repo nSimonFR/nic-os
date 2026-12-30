@@ -1,10 +1,12 @@
 """messaging-mcp: Streamable HTTP MCP over Nico's bridged chats, for Aperture's
-`messaging` connector. Hermes gates send_message by name (mcp_servers.aperture-send).
+`messaging` connector. Messages older than RECENT_HOURS come only from the *_history
+tools, which ask Nico first, like the send tools: by name (shared/aperture-send-tools.nix).
 Env: MATRIX_HOMESERVER, MATRIX_USER_ID, MATRIX_TOKEN_FILE, MESSAGING_MCP_HOST/PORT;
 the bearer token comes from LoadCredential=token.
 """
 
 import sys
+import time
 import urllib.request
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -26,6 +28,7 @@ SERVER = {"name": "messaging", "version": "0.1.0"}
 
 _STR = {"type": "string"}
 _INT = {"type": "integer"}
+RECENT_HOURS = 24
 # WhatsApp's limits; its bridge refuses a longer poll.
 POLL_NETWORK = "whatsapp"
 POLL_MAX_OPTIONS = 12
@@ -41,7 +44,8 @@ READ_TOOLS = {
         "description": (
             "Conversations of Nico's on every bridged network (WhatsApp, Signal, Telegram, "
             "Instagram, Slack, Discord, LinkedIn, X), "
-            "most recent first, with the last message and the unread count."
+            "most recent first, with the unread count and the last message "
+            f"(only its time if older than {RECENT_HOURS} h)."
         ),
         "inputSchema": _schema(
             {
@@ -56,7 +60,8 @@ READ_TOOLS = {
     },
     "read_chat": {
         "description": (
-            "Latest messages of one conversation (room_id from list_chats), oldest first. "
+            f"Messages of the last {RECENT_HOURS} h of one conversation (room_id from "
+            "list_chats), oldest first; `older_hidden` says older ones exist (read_history). "
             "A poll has `event_id` and `options`; each vote has `poll` (that event_id) and "
             "`votes`, the voter's whole current choice: their latest one replaces the others."
         ),
@@ -66,11 +71,33 @@ READ_TOOLS = {
         ),
     },
     "search_messages": {
-        "description": "Full-text search across every bridged conversation, most recent first.",
+        "description": (
+            f"Full-text search across the last {RECENT_HOURS} h of every bridged "
+            "conversation, most recent first; `older_hidden` counts older matches "
+            "(search_history)."
+        ),
         "inputSchema": _schema(
             {"query": _STR, "limit": {**_INT, "description": "Default 20"}},
             ["query"],
         ),
+    },
+}
+
+# The same reads without the age limit. Nico approves each call.
+HISTORY_TOOLS = {
+    "read_history": {
+        "description": (
+            f"Like read_chat, including messages older than {RECENT_HOURS} h. Nico "
+            "approves each call: use it only when the recent messages are not enough."
+        ),
+        "inputSchema": READ_TOOLS["read_chat"]["inputSchema"],
+    },
+    "search_history": {
+        "description": (
+            f"Like search_messages, including messages older than {RECENT_HOURS} h. "
+            "Nico approves each call."
+        ),
+        "inputSchema": READ_TOOLS["search_messages"]["inputSchema"],
     },
 }
 
@@ -104,7 +131,7 @@ SEND_TOOLS = {
 }
 
 
-TOOLS = {**READ_TOOLS, **SEND_TOOLS}
+TOOLS = {**READ_TOOLS, **HISTORY_TOOLS, **SEND_TOOLS}
 
 
 @dataclass(frozen=True)
@@ -202,11 +229,20 @@ def _message(ev, names=None):
     }
 
 
+def _hit(ev):
+    return {"room_id": ev.get("room_id"), **_message(ev)}
+
+
 class Handlers:
     """Tool bodies. `matrix` is the seam."""
 
-    def __init__(self, matrix):
+    def __init__(self, matrix, now=time.time):
         self.matrix = matrix
+        self.now = now
+
+    def _recent(self, ev):
+        age_ms = self.now() * 1000 - ev.get("origin_server_ts", 0)
+        return age_ms <= RECENT_HOURS * 3_600_000
 
     def list_chats(self, network=None, unread_only=False, limit=30):
         rooms = (self.matrix.sync().get("rooms") or {}).get("join") or {}
@@ -228,7 +264,7 @@ class Handlers:
                     "name": _name(room, room_id),
                     "network": net,
                     "unread": unread,
-                    "last": _message(last) if last else None,
+                    "last": self._preview(last) if last else None,
                     "_ts": last.get("origin_server_ts", 0) if last else 0,
                 }
             )
@@ -237,22 +273,49 @@ class Handlers:
             del c["_ts"]
         return {"chats": chats[: max(1, int(limit))]}
 
+    def _preview(self, ev):
+        if self._recent(ev):
+            return _message(ev)
+        return {"time": _ts(ev.get("origin_server_ts", 0))}
+
     def read_chat(self, room_id, limit=30):
+        return self._read(room_id, limit, self._recent)
+
+    def read_history(self, room_id, limit=30):
+        return self._read(room_id, limit, lambda _ev: True)
+
+    def _read(self, room_id, limit, keep):
         limit = min(max(1, int(limit)), 200)
         names = {
             uid: (m.get("display_name") or uid)
             for uid, m in (self.matrix.members(room_id).get("joined") or {}).items()
         }
         events = self.matrix.messages(room_id, limit).get("chunk") or []
+        # Before filtering: a recent vote may answer an older poll.
         options = _poll_options(events)
-        return {
+        shown = [ev for ev in events if keep(ev)]
+        out = {
             "room_id": room_id,
             "messages": [
-                {**_message(ev, names), **_poll(ev, options)} for ev in reversed(events)
+                {**_message(ev, names), **_poll(ev, options)} for ev in reversed(shown)
             ],
         }
+        if len(shown) < len(events):
+            out["older_hidden"] = True
+        return out
 
     def search_messages(self, query, limit=20):
+        found = self._search(query, limit)
+        shown = [ev for ev in found if self._recent(ev)]
+        out = {"results": [_hit(ev) for ev in shown]}
+        if len(shown) < len(found):
+            out["older_hidden"] = len(found) - len(shown)
+        return out
+
+    def search_history(self, query, limit=20):
+        return {"results": [_hit(ev) for ev in self._search(query, limit)]}
+
+    def _search(self, query, limit):
         found = (
             (
                 (
@@ -261,13 +324,7 @@ class Handlers:
             )
             or {}
         ).get("results") or []
-        return {
-            "results": [
-                {"room_id": r["result"].get("room_id"), **_message(r["result"])}
-                for r in found
-                if r.get("result")
-            ]
-        }
+        return [r["result"] for r in found if r.get("result")]
 
     def send_message(self, room_id, text):
         if not text.strip():

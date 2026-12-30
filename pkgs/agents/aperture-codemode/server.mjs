@@ -652,7 +652,7 @@ export async function buildServer(
         "Each `codemode.<tool>(input)` returns parsed JSON (or text) and throws on tool errors. " +
         "QuickJS sandbox: no fetch, fs, require or timers; console.log output is returned. 120 s limit." +
         (approvals && (!askClients || client === "unknown" || askClients.has(client))
-          ? " Some calls wait for Nico's approval (sending, sharing, booking, deleting" +
+          ? " Some calls wait for Nico's approval (sending, sharing, booking, deleting, old chat history" +
             [...approvals.connectors].map((c) => `, ${c} tools that start or change something`).join("") +
             "): his app shows him the exact input, so call the " +
             "tool directly instead of asking in chat first. A refusal ends the run."
