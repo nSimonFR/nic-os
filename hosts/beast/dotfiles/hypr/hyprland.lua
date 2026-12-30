@@ -191,13 +191,18 @@ hl.window_rule({ match = { class = "^(wineboot.exe)$" }, workspace = "3", no_ini
 hl.window_rule({ match = { class = "(?i)^(steam_app_.*|factorio)$" }, content = "game" })
 hl.window_rule({ match = { content = "video" }, no_vrr = true })
 
--- GTA VI runs at 30 fps, so no VRR: 120 Hz while it is open, an even 4 refreshes per frame.
-local function is_gta(w) return w.class == "vodka.exe" or w.class == "vodka-continued.exe" end
+-- Fixed 120 Hz while one of these is open: 30 and 60 fps then get an even 4 or 2 refreshes per frame.
+-- At 160 Hz, 60 fps alternates 2 and 3, seen as ghosting. No VRR: they can drop below its 48 fps floor.
+local at_120 = { ["vodka.exe"] = true, ["vodka-continued.exe"] = true, ["dolphin-emu"] = true }
 hl.on("window.open", function(w)
-    if is_gta(w) then hl.monitor({ output = lg, mode = "3840x1600@119.98" }) end
+    if at_120[w.class] then hl.monitor({ output = lg, mode = "3840x1600@119.98" }) end
 end)
 hl.on("window.close", function(w)
-    if is_gta(w) then hl.monitor({ output = lg, mode = "3840x1600@160" }) end
+    if not at_120[w.class] then return end
+    for _, o in ipairs(hl.get_windows()) do
+        if o.address ~= w.address and at_120[o.class] then return end
+    end
+    hl.monitor({ output = lg, mode = "3840x1600@160" })
 end)
 
 -- Workspace rules
