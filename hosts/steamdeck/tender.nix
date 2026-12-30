@@ -59,6 +59,25 @@ in
         ExecStart = "${lib.getExe pkgs.python3} ${./romm-files.py} %h/.config/romm-tender";
       };
     };
+    # GameCube, Wii and PS2 saves, until Tender syncs them (its issue #901).
+    services.nic-save-backup = {
+      Unit.Description = "Saves Tender does not sync, to RomM";
+      Service = {
+        Type = "oneshot";
+        ExecStart = "${lib.getExe pkgs.python3} ${./save-backup.py} %h/.config/romm-tender";
+        # pgrep: SteamOS's, or NixOS's on beast.
+        Environment = [ "PATH=/run/current-system/sw/bin:/usr/bin" ];
+        Nice = 10;
+      };
+    };
+    timers.nic-save-backup = {
+      Unit.Description = "Saves Tender does not sync, to RomM, every 10 minutes";
+      Timer = {
+        OnStartupSec = "3min";
+        OnUnitActiveSec = "10min";
+      };
+      Install.WantedBy = [ "timers.target" ];
+    };
     # A game Tender has just downloaded gets its textures.
     paths.nic-romm-files = {
       Unit.Description = "GameCube and Wii games added here";
