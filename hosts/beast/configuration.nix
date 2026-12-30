@@ -594,6 +594,10 @@ in
       KERNEL=="event*", GROUP="input", MODE="0660"
       KERNEL=="mouse*", GROUP="input", MODE="0660"
 
+      # One Bluetooth radio: the motherboard's MT7922 (5.3) holds the pairings. The Realtek USB
+      # stick (5.1) would become the default adapter and hide them from `bluetoothctl`.
+      ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="0bda", ATTR{idProduct}=="8771", ATTR{authorized}="0"
+
       # DualSense controller
       KERNEL=="hidraw*", ATTRS{idVendor}=="054c", ATTRS{idProduct}=="0ce6", MODE="0666", TAG+="uaccess"
 
