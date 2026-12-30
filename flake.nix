@@ -112,10 +112,10 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    # CLIP content filter for Immich Workflows. Its contract tests check Immich's internal schema
+    # CLIP album filter and burst stacking for Immich. Its contract tests check Immich's internal schema
     # and routes: look there first when an Immich upgrade breaks it.
     immich-clip-filter = {
-      url = "github:nSimonFR/immich-clip-filter";
+      url = "github:nSimonFR/immich-clip-tools";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 

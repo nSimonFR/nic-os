@@ -912,16 +912,16 @@
         ]
       },
       "locked": {
-        "lastModified": 1786396871,
-        "narHash": "sha256-X2n9dN7nUdN1Ry6Iz8aYfmcyy/qud0gOj2DncSXBzxE=",
+        "lastModified": 1798659069,
+        "narHash": "sha256-HozoxStoy0sxKQyQ2NIJJ5DG9rLqF8p9Jb1IQMxXUT4=",
         "owner": "nSimonFR",
-        "repo": "immich-clip-filter",
-        "rev": "31e23f336f0c3ac79d47f3e1b26660888a574da2",
+        "repo": "immich-clip-tools",
+        "rev": "c5d2ede665e62e179ced9d38693191dea0bcc340",
         "type": "github"
       },
       "original": {
         "owner": "nSimonFR",
-        "repo": "immich-clip-filter",
+        "repo": "immich-clip-tools",
         "type": "github"
       }
     },
