@@ -7,6 +7,8 @@ device: port 1 handheld, after the external controllers docked. Four external co
 take every port and leave the Deck out. Bindings come from <ini>.nic-template (Xbox layout),
 made once from port 1: edit that file to change them.
 Docked on a TV, Dolphin renders at 3x (1920 wide, the Steam tiles run at Native); 2x handheld.
+A machine without a built-in screen (beast) is no Deck: controllers only, keyboard hotkeys,
+resolution follows the window, and the 16:9 codes RomM brings replace RetroDECK's widescreen hack.
 """
 
 import os
@@ -83,9 +85,9 @@ def controllers():
         if (
             ids[1] == "28de"
             or name.startswith("Microsoft X-Box 360 pad")
-            or re.search(r"Motion Sensors|Touchpad", name)
+            or re.search(r"Motion Sensors|Touchpad|Mouse", name)
         ):
-            continue  # the Deck, Steam's virtual pads, side nodes Dolphin merges
+            continue  # the Deck, Steam's virtual pads, side nodes Dolphin merges, Sunshine's mouse
         index = seen[name] = seen.get(name, -1) + 1
         out.append((f"evdev/{index}/{name}", f"{ids[1]}:{ids[2]}"))
     return out
@@ -93,7 +95,12 @@ def controllers():
 
 def adapt(body, layout):
     return (
-        re.sub(r"`([^`]*)`", lambda m: f"`{layout.get(m[1], m[1])}`", body)
+        re.sub(
+            r"`([^`]*)`|(?<== )(\w+)$",  # Dolphin writes one-word inputs without backticks
+            lambda m: f"`{layout[m[1] or m[2]]}`" if (m[1] or m[2]) in layout else m[0],
+            body,
+            flags=re.M,
+        )
         if layout
         else body
     )
@@ -125,13 +132,19 @@ while dolphin_running():
 if not (D / "GCPadNew.ini").exists():
     raise SystemExit(0)
 
+is_deck = any(pathlib.Path("/sys/class/drm").glob("card*-eDP-1"))
 docked = any(
     c.name != "card0-eDP-1" and (c / "status").read_text().strip() == "connected"
     for c in pathlib.Path("/sys/class/drm").glob("card*-*")
     if (c / "status").exists()
 )
-pads = controllers()[:4]
-if len(pads) < 4:
+pads = controllers()
+if (
+    not is_deck
+):  # the USB pad stays plugged in: it must not take port 1 from the pad in hand
+    pads.sort(key=lambda pad: pad[1] in LAYOUTS)
+pads = pads[:4]
+if is_deck and len(pads) < 4:
     pads.insert(len(pads) if docked else 0, ("evdev/0/Nic Deck pad", None))
 slots = pads + [None] * (4 - len(pads))
 
@@ -143,16 +156,17 @@ remap(
     lambda b, on: re.sub(r"^Source = .*$", f"Source = {1 if on else 0}", b, flags=re.M),
 )
 
-hk = D / "Hotkeys.ini"
-hotkeys = next(
-    (dev for dev, ids in pads if ids not in LAYOUTS), pads[0][0]
-)  # bound in the Xbox layout
-write(
-    hk,
-    re.sub(
-        r"^Device = .*$", f"Device = {hotkeys}", hk.read_text(), count=1, flags=re.M
-    ),
-)
+if is_deck:  # elsewhere they stay on the keyboard (Ctrl+Q quits)
+    hk = D / "Hotkeys.ini"
+    hotkeys = next(
+        (dev for dev, ids in pads if ids not in LAYOUTS), pads[0][0]
+    )  # bound in the Xbox layout
+    write(
+        hk,
+        re.sub(
+            r"^Device = .*$", f"Device = {hotkeys}", hk.read_text(), count=1, flags=re.M
+        ),
+    )
 
 ini = D / "Dolphin.ini"
 text = ini.read_text()
@@ -163,18 +177,21 @@ for i, slot in enumerate(slots):
         text,
         flags=re.M,
     )
+if not is_deck:
+    text = re.sub(r"^EnableCheats = .*$", "EnableCheats = True", text, flags=re.M)
 write(ini, text)
 
 gfx = D / "GFX.ini"
-write(
-    gfx,
-    re.sub(
-        r"^InternalResolution = .*$",
-        f"InternalResolution = {3 if docked else 2}",
-        gfx.read_text(),
-        flags=re.M,
-    ),
+scale = (3 if docked else 2) if is_deck else 0  # 0: the window's size
+text = re.sub(
+    r"^InternalResolution = .*$",
+    f"InternalResolution = {scale}",
+    gfx.read_text(),
+    flags=re.M,
 )
+if not is_deck:
+    text = re.sub(r"^wideScreenHack = .*$", "wideScreenHack = False", text, flags=re.M)
+write(gfx, text)
 
 for game in GC_PAD_WII:
     f = GAMES / f"{game}.ini"
