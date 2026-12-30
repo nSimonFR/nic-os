@@ -1,5 +1,6 @@
-# RomM, the game library, from the nixpkgs-romm pin. ROMs live on the SSD and are not backed
-# up (owner's decision, 2026-12-23); saves are, by romm-backup below.
+# RomM, the game library, from the nixpkgs-romm pin. ROMs live on the HDD (/mnt/data/romm,
+# bind-mounted into the library) and are not backed up (owner's decision, 2026-12-23);
+# saves are, by romm-backup below.
 # nginx serves pages and downloads; what is behind /api sleeps when idle (~420 MiB awake,
 # capped by romm.slice).
 #
@@ -21,6 +22,7 @@ let
   envFile = "/run/romm-env/env";
   sso = config.nic.sso.clients.romm;
   publicUrl = config.nic.services.romm.public.publicUrl;
+  romsDir = "/var/lib/romm/library/roms";
 
   workers = [
     "romm-worker"
@@ -144,8 +146,19 @@ in
   users.users.nsimon.extraGroups = [ "romm" ];
   systemd.tmpfiles.settings."10-romm"."/var/lib/romm/library".d.mode = lib.mkForce "2770";
   systemd.tmpfiles.rules = [
-    "d /var/lib/romm/library/roms 2770 romm romm -"
-    "a+ /var/lib/romm/library/roms - - - - default:group:romm:rwx"
+    "d /mnt/data/romm 0750 romm romm -"
+    "d /mnt/data/romm/roms 2770 romm romm -"
+    "a+ /mnt/data/romm/roms - - - - default:group:romm:rwx"
+  ];
+
+  systemd.mounts = [
+    {
+      where = romsDir;
+      what = "/mnt/data/romm/roms";
+      type = "none";
+      options = "bind";
+      wantedBy = [ "local-fs.target" ];
+    }
   ];
 
   systemd.slices.romm.sliceConfig.MemoryMax = "900M";
@@ -174,6 +187,7 @@ in
     romm = {
       after = [ "romm-env.service" ];
       requires = [ "romm-env.service" ];
+      unitConfig.RequiresMountsFor = romsDir;
       serviceConfig = {
         Slice = "romm.slice";
         TimeoutStartSec = "10min"; # the first start creates every table
@@ -185,6 +199,7 @@ in
     romm-backup = {
       description = "RomM saves and cheats backup";
       startAt = "*-*-* 04:10:00";
+      unitConfig.RequiresMountsFor = romsDir;
       serviceConfig = {
         Type = "oneshot";
         User = "romm";
@@ -213,6 +228,7 @@ in
     # An active worker that requires RomM would keep it awake for good; partOf
     # (socketActivate) already stops them together.
     requires = lib.mkForce [ ];
+    unitConfig.RequiresMountsFor = romsDir;
     serviceConfig.Slice = "romm.slice";
   });
 

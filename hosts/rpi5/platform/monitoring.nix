@@ -174,7 +174,7 @@ in
 
   # ── Alert: disk health ───────────────────────────────────────────────────────
   systemd.services.disk-health-alert = {
-    description = "Alert on read-only filesystems, ext4 errors and failing SMART counters";
+    description = "Alert on read-only filesystems, ext4 errors, failing SMART counters and low SSD space";
     serviceConfig = {
       Type = "oneshot";
       Environment = [ "SMART_DEVICES=${smartDevices}" ];

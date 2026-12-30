@@ -3,6 +3,8 @@
 # On 2026-11-13 /mnt/data went emergency_ro while /proc/mounts still said
 # `rw,…,emergency_ro`, and SMART stayed "PASSED" with 400 pending sectors.
 #
+# Also warns when the SSD root runs low: a nixpkgs bump needs ~22 GiB at once.
+#
 # Env: TELEGRAM_ALERT (injected by the module), SMART_DEVICES (dev:type,…).
 body=""
 
@@ -37,3 +39,8 @@ done
 
 [ -n "$body" ] && body="<code>${body%$'\n'}</code>"
 printf '%s' "$body" | "$TELEGRAM_ALERT" disk-health "Disk failing on rpi5"
+
+space=""
+free=$(df --output=avail -BG / | tail -n 1 | tr -dc 0-9)
+[ "$free" -lt 30 ] && space="<code>/: $free GiB free (alert below 30)</code>"
+printf '%s' "$space" | "$TELEGRAM_ALERT" disk-space "SSD filling up on rpi5"

@@ -75,6 +75,7 @@ in
       # Scryfall catalogue + a Moxfield mirror, both re-fetchable; ~0.9 GB
       # rewritten nightly (showmycards.nix).
       "/mnt/data/showmycards"
+      "/mnt/data/romm" # ROMs, not backed up on purpose (romm.nix)
     ];
 
     timerConfig = {
