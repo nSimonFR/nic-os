@@ -50,6 +50,9 @@ in
       };
     };
 
+    # ~340 MB each, on the SSD; the off-site dump is postgresqlBackup's.
+    settings.backup.database.keepLastAmount = 3;
+
     # One job per queue. The defaults run up to 5 at once; with beast's ML back the
     # backlog (faces, CLIP embeddings, thumbnails) hit the 4 GB Pi all at once and the
     # watchdog reset it five times on 2026-12-01 (psi-oom stopping immich-server, the
