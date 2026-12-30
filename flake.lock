@@ -912,11 +912,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798661608,
-        "narHash": "sha256-y6LVIzMwUBqsyZb5xx/XI1eKoEAqEADO3UY7bxHby14=",
+        "lastModified": 1798662703,
+        "narHash": "sha256-Lfl72ZNgngx0Rfg5u+RQb90UW0uhca4mxzKOEPZ4rKU=",
         "owner": "nSimonFR",
         "repo": "immich-clip-tools",
-        "rev": "f69cac4bd966b72f74a3e1ae104f13b19094271b",
+        "rev": "7dac671195bc9286578c02befa26f5811ead0dbb",
         "type": "github"
       },
       "original": {
