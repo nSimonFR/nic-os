@@ -129,9 +129,15 @@ written by the emulators themselves, so they are not in Nix. A Steam tile runs
 changelog, which should not happen to someone starting a game. After moving the pin, start RetroDECK
 once in Desktop Mode and answer them.
 
+The printed A, B, X and Y press the same letter in every emulator (`button-labels.nix`, checked every 5 min;
+`dolphin-pad-order.nix` for GameCube and Wii). RetroArch cores are matched by console, so new ones are covered; a new
+console with lettered buttons needs a line in `RULES`, a new standalone emulator a function in `button-labels.py`.
+PlayStation and other consoles without those letters keep their positions. A button changed for a whole core in
+RetroArch's menu is put back: save it for the game instead (Save Game Remap File).
+
 Settings that are ours, to set again on a fresh install:
 
-- RetroArch: A/B and X/Y swapped in `config/remaps/<core>/<core>.rmp`; View is the hotkey (View + R2
+- RetroArch: View is the hotkey (View + R2
   fast-forwards at 4x on mGBA); RetroAchievements login.
 - Dolphin: `EnableCheats = True`, 16:9 and skip-intro codes in `GameSettings/<ID>.ini`, and an empty
   `LanguageCode` (RetroDECK ships no translations: any value stops the game on an error box).

@@ -6,6 +6,7 @@
   imports = [
     ./auto-update.nix
     ./beszel-agent.nix
+    ./button-labels.nix
     ./decky-update.nix
     ./dolphin-pad-order.nix
     ./flatpak.nix
