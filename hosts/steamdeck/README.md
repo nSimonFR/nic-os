@@ -227,9 +227,15 @@ account switch; it skips while RetroArch runs (the cfg is rewritten on exit).
 ## Save backup
 
 Saves are backed up through RomM: Tender uploads them after each game, RomM keeps the last 10 versions, and rpi5's
-nightly backup takes them to Storj. **Not backed up:** GameCube and Wii saves, which Tender does not sync yet
-([upstream #901](https://github.com/danielcopper/romm-tender/issues/901)), and save states. A game played offline is uploaded the next time that
-player starts it online.
+nightly backup takes them to Storj. A game played offline is uploaded the next time that player starts it online.
+
+GameCube, Wii and PS2 saves, which Tender does not sync yet ([upstream #901](https://github.com/danielcopper/romm-tender/issues/901)),
+go up by `save-backup.py` (user timer `nic-save-backup`, every 10 min, never during a game): one zip per game in the slot
+`backup-<machine>`, last 10 versions. It is a backup only: nothing comes back by itself, and each machine keeps its own saves.
+**To restore:** close the emulator, download the zip from the game's page in RomM, unzip it in `~/retrodeck/saves`. A save not
+split per account is in both accounts' RomM; the PS2 zip is the two memory cards, so it holds every PS2 game.
+
+**Not backed up:** save states.
 
 Two emulators open on the same game overwrite each other: the last one closed wins. Tender can bring back an older
 version from the game's page.
