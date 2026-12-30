@@ -2,8 +2,9 @@
 
 Steam reorders its virtual pads when a game starts (the Deck moves from slot 0 to
 last), so ports are bound to the physical controllers by name, in connection order;
-Steam does not grab them. The Deck's own controls (a Steam virtual pad) take the next
-port: in game, Steam gives the Deck the slot after the external controllers. Bindings come from <ini>.nic-template (Xbox layout),
+Steam does not grab them. The Deck's own controls (a Steam virtual pad, "pad N" = Steam slot N)
+take the next port. Docked, Steam moves the Deck after the external controllers in game;
+handheld it keeps its slot from virtualgamepadinfo.txt. Bindings come from <ini>.nic-template (Xbox layout),
 made once from port 1: edit that file to change them.
 Docked on a TV, Dolphin renders at 3x (1920 wide, the Steam tiles run at Native); 2x handheld.
 """
@@ -18,6 +19,7 @@ GAMES = (
     pathlib.Path.home()
     / ".var/app/net.retrodeck.retrodeck/data/dolphin-emu/GameSettings"
 )
+SLOTS = pathlib.Path.home() / ".local/share/Steam/config/virtualgamepadinfo.txt"
 # Wii games that take GameCube controllers: emulated Wiimotes off, so the pads are GC pads.
 GC_PAD_WII = ["RMCP01"]  # Mario Kart Wii
 # Template inputs (Xbox layout: DualSense, Xbox and Steam's pads) for pads with another layout,
@@ -90,6 +92,15 @@ def controllers():
     return out
 
 
+def deck_slot():
+    """Steam slot of the Deck's own controls, 0 when Steam has not listed them."""
+    text = SLOTS.read_text() if SLOTS.exists() else ""
+    for number, body in re.findall(r"\[slot (\d+)\]([^\[]*)", text):
+        if re.search(r"^type=steam$", body, re.M):
+            return int(number)
+    return 0
+
+
 def adapt(body, layout):
     return (
         re.sub(r"`([^`]*)`", lambda m: f"`{layout.get(m[1], m[1])}`", body)
@@ -124,8 +135,14 @@ while dolphin_running():
 if not (D / "GCPadNew.ini").exists():
     raise SystemExit(0)
 
+docked = any(
+    c.name != "card0-eDP-1" and (c / "status").read_text().strip() == "connected"
+    for c in pathlib.Path("/sys/class/drm").glob("card*-*")
+    if (c / "status").exists()
+)
 pads = controllers()[:3]
-pads.append((f"evdev/0/Microsoft X-Box 360 pad {len(pads)}", None))  # the Deck
+deck = len(pads) if docked else deck_slot()
+pads.append((f"evdev/0/Microsoft X-Box 360 pad {deck}", None))
 slots = pads + [None] * (4 - len(pads))
 
 remap("GCPadNew.ini", "GCPad", slots, lambda b, on: b)
@@ -158,11 +175,6 @@ for i, slot in enumerate(slots):
     )
 write(ini, text)
 
-docked = any(
-    c.name != "card0-eDP-1" and (c / "status").read_text().strip() == "connected"
-    for c in pathlib.Path("/sys/class/drm").glob("card*-*")
-    if (c / "status").exists()
-)
 gfx = D / "GFX.ini"
 write(
     gfx,
