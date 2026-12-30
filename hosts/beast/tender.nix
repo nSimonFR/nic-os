@@ -35,15 +35,15 @@ in
   systemd.user.services.steam-menu-front = {
     Unit = {
       Description = "Bring Steam's menu in front of RetroDECK games";
-      PartOf = [ "graphical-session.target" ];
-      After = [ "graphical-session.target" ];
+      PartOf = [ "hyprland-session.target" ];
+      After = [ "hyprland-session.target" ];
     };
     Service = {
       ExecStart = lib.getExe steamMenuFront;
       Restart = "always";
       RestartSec = 5;
     };
-    Install.WantedBy = [ "graphical-session.target" ];
+    Install.WantedBy = [ "hyprland-session.target" ];
   };
 
   services.flatpak.packages = [
