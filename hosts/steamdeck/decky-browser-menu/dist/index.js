@@ -256,8 +256,9 @@ const Panel = () => [
   }),
 ];
 
-// Steam shows 0 minutes for a non-Steam game until Tender has loaded and written RomM's total. Keep
-// the last total per account and show it at once; Tender's value replaces it later.
+// Steam shows 0 minutes for a non-Steam game until Tender has loaded and written RomM's total, and
+// again each time a game starts, as it then resends its library. Keep the last total per account and
+// put it back within a second; Tender's value replaces it.
 const playtimeKey = () => `browser-menu-playtime-${App.m_CurrentUser?.strSteamID}`;
 const playtimes = () => JSON.parse(localStorage.getItem(playtimeKey()) ?? "{}");
 
@@ -268,31 +269,24 @@ export function savePlaytime({ detail }) {
   localStorage.setItem(playtimeKey(), JSON.stringify({ ...playtimes(), [detail.appId]: minutes }));
 }
 
-export async function restorePlaytimes(active) {
-  while (active() && !signedIn()) await sleep(100);
-  let todo = Object.entries(playtimes());
-  // Steam is still loading its library: a minute covers it, and a removed game never comes.
-  for (let i = 0; active() && todo.length && i < 600; i++) {
-    todo = todo.filter(([id, minutes]) => {
-      const app = window.appStore?.GetAppOverviewByAppID(Number(id));
-      if (app && !(app.minutes_playtime_forever >= minutes)) app.minutes_playtime_forever = minutes;
-      return !app;
-    });
-    await sleep(100);
+export function restorePlaytimes() {
+  if (!signedIn()) return;
+  for (const [id, minutes] of Object.entries(playtimes())) {
+    const app = window.appStore?.GetAppOverviewByAppID(Number(id));
+    if (app && !(app.minutes_playtime_forever >= minutes)) app.minutes_playtime_forever = minutes;
   }
 }
 
 export default function plugin() {
   const unpatch = patchMenu(DFL.getReactRoot(document.getElementById("root")));
-  let active = true;
   window.addEventListener("romm_playtime_changed", savePlaytime);
-  restorePlaytimes(() => active).catch((e) => log("could not restore the playtimes", e));
+  const restoring = setInterval(restorePlaytimes, 1000);
   return {
     title: SP_REACT.createElement("div", null, "Browser Menu"),
     icon: icon(BROWSER),
     content: SP_REACT.createElement(Panel),
     onDismount: () => {
-      active = false;
+      clearInterval(restoring);
       window.removeEventListener("romm_playtime_changed", savePlaytime);
       unpatch();
     },
