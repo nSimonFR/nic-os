@@ -233,7 +233,8 @@ GameCube, Wii and PS2 saves, which Tender does not sync yet ([upstream #901](htt
 go up by `save-backup.py` (user timer `nic-save-backup`, every 10 min, never during a game): one zip per game in the slot
 `backup-<machine>`, last 10 versions. It is a backup only: nothing comes back by itself, and each machine keeps its own saves.
 **To restore:** close the emulator, download the zip from the game's page in RomM, unzip it in `~/retrodeck/saves`. A save not
-split per account is in both accounts' RomM; the PS2 zip is the two memory cards, so it holds every PS2 game.
+split per account is in both accounts' RomM; the PS2 zip is the two memory cards, so it holds every PS2 game. Retro Rewind's saves are in the
+Mario Kart Wii zip; another mod with its own save folder has to be added to `MODS` in `save-backup.py`.
 
 **Not backed up:** save states.
 
