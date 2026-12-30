@@ -97,8 +97,8 @@ missing. On a new or reinstalled Deck, or after replacing that key:
 
 1. put its `~/.ssh/id_ed25519.pub` in `steamdeck-deck`;
 2. re-encrypt (`agenix -r`) on a machine holding an existing recipient (the Mac);
-3. merge to main, then apply on the Deck: the hourly `nic-os-update` does it when on
-   AC, or `ssh steamdeck home-manager switch --flake github:nSimonFR/nic-os#deck@steamdeck`.
+3. merge to main, then apply on the Deck: `nic-os-update` does it within minutes when
+   on AC with no game running, or `ssh steamdeck home-manager switch --flake github:nSimonFR/nic-os#deck@steamdeck`.
 
 Until then the agent fails to start.
 
