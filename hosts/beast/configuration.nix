@@ -193,6 +193,12 @@ in
     useXkbConfig = true;
   };
 
+  # The console keymap reads Super as Alt, so holding Super+Ctrl+Delete (exit
+  # Hyprland) is Ctrl+Alt+Del to the kernel once the VT is back, and rebooted
+  # beast on 2026-12-30. Key repeat also reaches the 7-in-2-s forced reboot.
+  systemd.ctrlAltDelUnit = "/dev/null"; # masked
+  systemd.settings.Manager.CtrlAltDelBurstAction = "none";
+
   # Environment variables live in dotfiles/hypr/hyprland.lua
 
   users.users.${username} = {
