@@ -276,7 +276,8 @@ def test_only_history_tools_give_messages_older_than_a_day():
     recent = _handlers(_matrix({"joined": {}}, chunk)[0], now).read_chat("!r:x")
     assert [x["body"] for x in recent["messages"]] == ["new"]
     assert recent["older_hidden"] is True
-    full = _handlers(_matrix({"joined": {}}, chunk)[0], now).read_history("!r:x")
+    m = _matrix(SYNC, {"joined": {}}, chunk)[0]
+    full = _handlers(m, now).read_history("Maman", "!old:x")
     assert [x["body"] for x in full["messages"]] == ["old", "new"]
 
     found = {
@@ -286,9 +287,16 @@ def test_only_history_tools_give_messages_older_than_a_day():
     }
     recent = _handlers(_matrix(found)[0], now).search_messages("x")
     assert [x["body"] for x in recent["results"]] == ["new"]
-    assert recent["older_hidden"] == 1
+    assert set(recent) == {"results"}
     full = _handlers(_matrix(found)[0], now).search_history("x")
     assert [x["body"] for x in full["results"]] == ["new", "old"]
+
+
+def test_read_history_refuses_a_name_that_is_not_the_room_it_reads():
+    m, opener = _matrix(SYNC)
+    with pytest.raises(ValueError, match="Léa"):
+        _handlers(m).read_history("Maman", "!new:x")
+    assert len(opener.requests) == 1
 
 
 def test_list_chats_shows_only_the_time_of_an_old_last_message():
