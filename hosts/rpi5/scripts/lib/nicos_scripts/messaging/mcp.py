@@ -29,6 +29,8 @@ SERVER = {"name": "messaging", "version": "0.1.0"}
 _STR = {"type": "string"}
 _INT = {"type": "integer"}
 RECENT_HOURS = 24
+# Fetched before the age filter: backfilled old matches can come first.
+SEARCH_PAGE = 100
 # WhatsApp's limits; its bridge refuses a longer poll.
 POLL_NETWORK = "whatsapp"
 POLL_MAX_OPTIONS = 12
@@ -73,8 +75,7 @@ READ_TOOLS = {
     "search_messages": {
         "description": (
             f"Full-text search across the last {RECENT_HOURS} h of every bridged "
-            "conversation, most recent first; `older_hidden` counts older matches "
-            "(search_history)."
+            "conversation, most recent first. Older matches need search_history."
         ),
         "inputSchema": _schema(
             {"query": _STR, "limit": {**_INT, "description": "Default 20"}},
@@ -88,9 +89,13 @@ HISTORY_TOOLS = {
     "read_history": {
         "description": (
             f"Like read_chat, including messages older than {RECENT_HOURS} h. Nico "
-            "approves each call: use it only when the recent messages are not enough."
+            "approves each call: use it only when the recent messages are not enough. "
+            "`chat` is the conversation's name from list_chats, which he reads."
         ),
-        "inputSchema": READ_TOOLS["read_chat"]["inputSchema"],
+        "inputSchema": _schema(
+            {"chat": _STR, **READ_TOOLS["read_chat"]["inputSchema"]["properties"]},
+            ["chat", "room_id"],
+        ),
     },
     "search_history": {
         "description": (
@@ -113,7 +118,8 @@ SEND_TOOLS = {
         "description": (
             "Send a WhatsApp poll as Nico in one WhatsApp conversation (room_id from "
             "list_chats): 2 to 12 distinct options of at most 100 characters. The recipient "
-            "sees it from Nico; read the votes with read_chat."
+            f"sees it from Nico; read the votes with read_chat (read_history for votes "
+            f"older than {RECENT_HOURS} h)."
         ),
         "inputSchema": _schema(
             {
@@ -281,8 +287,15 @@ class Handlers:
     def read_chat(self, room_id, limit=30):
         return self._read(room_id, limit, self._recent)
 
-    def read_history(self, room_id, limit=30):
+    def read_history(self, chat, room_id, limit=30):
+        # The approval shows `chat`: it must be the room that gets read.
+        name = _name(self._room(room_id) or {}, room_id)
+        if chat != name:
+            raise ValueError(f"cette conversation s'appelle {name!r}, pas {chat!r}")
         return self._read(room_id, limit, lambda _ev: True)
+
+    def _room(self, room_id):
+        return ((self.matrix.sync().get("rooms") or {}).get("join") or {}).get(room_id)
 
     def _read(self, room_id, limit, keep):
         limit = min(max(1, int(limit)), 200)
@@ -305,12 +318,11 @@ class Handlers:
         return out
 
     def search_messages(self, query, limit=20):
-        found = self._search(query, limit)
+        # Nothing about older matches, not even a count: it would answer "did he
+        # ever write X?" without asking.
+        found = self._search(query, max(int(limit), SEARCH_PAGE))
         shown = [ev for ev in found if self._recent(ev)]
-        out = {"results": [_hit(ev) for ev in shown]}
-        if len(shown) < len(found):
-            out["older_hidden"] = len(found) - len(shown)
-        return out
+        return {"results": [_hit(ev) for ev in shown[: int(limit)]]}
 
     def search_history(self, query, limit=20):
         return {"results": [_hit(ev) for ev in self._search(query, limit)]}
@@ -342,7 +354,7 @@ class Handlers:
             raise ValueError("options vides ou en double")
         if any(len(o) > POLL_OPTION_LENGTH for o in options):
             raise ValueError(f"option de plus de {POLL_OPTION_LENGTH} caractères")
-        room = ((self.matrix.sync().get("rooms") or {}).get("join") or {}).get(room_id)
+        room = self._room(room_id)
         if room is None or network_of(room) != POLL_NETWORK:
             raise ValueError("les sondages ne partent que vers WhatsApp")
         sent = self.matrix.send_poll(
