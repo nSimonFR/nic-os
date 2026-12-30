@@ -24,6 +24,8 @@ STATE = Path.home() / ".local/state/nic-save-backup.json"
 SLOT = f"backup-{socket.gethostname().lower()}"
 EMULATORS = {"gc": "dolphin", "wii": "dolphin", "ps2": "pcsx2"}
 VERSIONS = 10
+# Mods that keep their saves apart, in by-user/<account>/dolphin/<folder>.
+MODS = {"RMCP": "retro-rewind"}
 
 
 def game_code(path):
@@ -48,7 +50,10 @@ def saves_of(system, game, account):
         shared = SAVES.glob(f"gc/*/*/Card ?/*-{code}-*.gci")
     else:
         title = code.encode().hex()
-        found = [p for p in own.glob(f"wii/{title}/**/*") if p.is_file()]
+        folders = [own / "wii" / title]
+        if code in MODS:
+            folders.append(own / MODS[code])
+        found = [p for folder in folders for p in folder.rglob("*") if p.is_file()]
         # A split game's data folder is a link to the active account's: not shared.
         shared = (
             file
