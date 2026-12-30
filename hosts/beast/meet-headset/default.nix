@@ -30,6 +30,7 @@ in
     description = "Feed the Mac Webcam loopback (black until the Mac streams)";
     wantedBy = [ "graphical-session.target" ];
     partOf = [ "graphical-session.target" ];
+    unitConfig.ConditionUser = "nsimon"; # not the greeter: the FIFO is in nsimon's /run/user
     serviceConfig = {
       ExecStart = "${pkgs.python3}/bin/python3 ${./cam-feed.py} ${fifo} ${pkgs.ffmpeg}/bin/ffmpeg /dev/video10";
       Restart = "always";
