@@ -1,0 +1,24 @@
+--- a/frontend/src/utils/gameLaunch.ts
++++ b/frontend/src/utils/gameLaunch.ts
+@@ -478,6 +478,9 @@ export function launchRefusal(launch: GameLaunch | null, canPick: PickPointer):
+ export function launchNotes(launch: GameLaunch | null, source: AnsweringSource | null): string[] {
+   if (launch === null) return [];
+   if (launch.state === "not_established") {
++    // "The content was not checked" is said of every disc image; the emulator menu still says it.
++    const statements = statementsOf(launch);
++    if (statements.length > 0 && statements.every((each) => each.reason === "content_unchecked")) return [];
+     const notes = allSaid(launch, true, source).map((each) => each.note);
+     if (saysWhatIsNotEstablished(launch)) return notes;
+     // Where the backend states no reason, the sentence says no more than that.
+--- a/frontend/src/utils/styleInjector.ts
++++ b/frontend/src/utils/styleInjector.ts
+@@ -46,6 +46,9 @@ export function hideNativePlaySection(playSectionClass: string) {
+     const focusStyle = sp.window.document.createElement("style");
+     focusStyle.id = ROMM_FOCUS_STYLES_ID;
+     focusStyle.textContent = `
++/* The Clean Gameview theme reserves 80px for the play row: make room for warnings under it. */
++:root:has(.romm-play-section-row > :nth-child(2)) { --CGV-play-bar-height: 124px !important; }
++:root:has(.romm-play-section-row > :nth-child(3)) { --CGV-play-bar-height: 168px !important; }
+ /* Blue hover/focus highlight is scoped to the IDLE Download button
+    (romm-btn-download-idle): its base is already blue, so brightening to blue is
+    correct. The active download button (downloading/paused/extracting) shares

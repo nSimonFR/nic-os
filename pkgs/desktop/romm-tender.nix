@@ -18,7 +18,12 @@ stdenv.mkDerivation (finalAttrs: {
   pname = "romm-tender";
   inherit (pin) version src;
 
-  patches = [ ./romm-tender-steam-account.patch ];
+  # play-notes: no "content was not checked" line under Play for every disc image, and room
+  # for the real warnings there in the Clean Gameview theme.
+  patches = [
+    ./romm-tender-steam-account.patch
+    ./romm-tender-play-notes.patch
+  ];
 
   # 1. The start-up check reads Steam's collections even at "Who's playing?": Steam keeps the
   #    error and the Library page crashes after sign-in. Skip it when Steam is not ready.
