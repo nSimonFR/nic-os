@@ -1,14 +1,31 @@
-# Pull-based deploy: the Deck applies nic-os main itself.
+# Pull-based deploy: the Deck applies each new commit of nic-os main itself.
 # Nothing here builds outside cache.nixos.org, so no Cachix push or CI deploy job.
-# The Deck sleeps most of the time and only stays awake on AC (nic-ac-keepawake), so
-# check hourly, act only on AC, and at most once per ~day: a run due during sleep
-# fires on wake, and a skipped or failed one is retried the next hour.
+# It asks GitHub every 5 minutes while awake and on AC, and waits for a running game to end:
+# a switch can restart Tender. A commit that lands during sleep is applied on wake.
 { config, pkgs, ... }:
 let
-  stamp = "${config.xdg.stateHome}/nic-os-update.stamp";
-  due = pkgs.writeShellScript "nic-os-update-due" ''
-    [ -z "$(find ${stamp} -mmin -1200 2>/dev/null)" ]
-  '';
+  update = pkgs.writeShellApplication {
+    name = "nic-os-update";
+    runtimeInputs = with pkgs; [
+      coreutils
+      git
+      home-manager
+      procps
+    ];
+    text = ''
+      applied=${config.xdg.stateHome}/nic-os-update.stamp
+      main=$(git ls-remote https://github.com/nSimonFR/nic-os refs/heads/main | cut -f1) || main=
+      if [ -z "$main" ] || [ "$main" = "$(cat "$applied" 2>/dev/null)" ]; then
+        exit 0
+      fi
+      if pgrep -f "reaper SteamLaunch" >/dev/null; then
+        echo "$main waits for the game to end"
+        exit 0
+      fi
+      home-manager switch -b hm-backup --flake "github:nSimonFR/nic-os/$main#deck@steamdeck"
+      echo "$main" >"$applied"
+    '';
+  };
 in
 {
   systemd.user.services.nic-os-update = {
@@ -21,17 +38,14 @@ in
     Service = {
       Type = "oneshot";
       Environment = [ "PATH=/nix/var/nix/profiles/default/bin:/usr/bin" ];
-      ExecCondition = "${due}";
-      ExecStart = "${pkgs.home-manager}/bin/home-manager switch -b hm-backup --refresh --flake github:nSimonFR/nic-os#deck@steamdeck";
-      ExecStartPost = "${pkgs.coreutils}/bin/touch ${stamp}";
+      ExecStart = "${update}/bin/nic-os-update";
     };
   };
   systemd.user.timers.nic-os-update = {
-    Unit.Description = "Apply nic-os main when on AC, at most daily";
+    Unit.Description = "Look for a new nic-os main every 5 minutes";
     Timer = {
-      OnCalendar = "hourly";
+      OnCalendar = "*:0/5";
       Persistent = true;
-      RandomizedDelaySec = "5min";
     };
     Install.WantedBy = [ "timers.target" ];
   };
