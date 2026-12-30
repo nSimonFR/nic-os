@@ -7,3 +7,5 @@ If a harness automatically continues after a text-only turn, treat that turn as 
 When building frontend work without a supplied visual direction, choose a deliberate style that fits the product and content instead of falling back to a generic template. Avoid cream or off-white backgrounds, italic accent words in headlines, numbered “01/02/03” section labels, monospace labels, and pill-shaped buttons unless the brief calls for them.
 
 Never print a secret in a command's output or a reply, even one you just created. Generate a new password straight into Vaultwarden (`vaultwarden` skill) and tell the user the entry's name. Pass a secret to a command from its file or variable. Command output is masked for known secret shapes, but not when the command fails, so do not rely on it.
+
+Never give the user a `*.home.arpa` link: those names only work through the agents' proxy. Link a self-hosted app by its public URL on `https://rpi5.gate-mintaka.ts.net` (Immich `:10000`, Dawarich `:3900`; others: `public.port` or `public.muxPath` in the app's nic-os module), not the port you call its API on.
