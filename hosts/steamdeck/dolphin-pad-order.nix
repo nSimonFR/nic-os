@@ -21,7 +21,10 @@ in
   };
   systemd.user.paths.nic-dolphin-pad-order = {
     Unit.Description = "Watch for a controller (dis)connect";
-    Path.PathChanged = "/dev/input";
+    Path.PathChanged = [
+      "/dev/input"
+      "%h/.local/share/Steam/config/virtualgamepadinfo.txt"
+    ];
     Install.WantedBy = [ "paths.target" ];
   };
 }
