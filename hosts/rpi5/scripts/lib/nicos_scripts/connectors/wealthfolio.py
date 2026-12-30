@@ -38,6 +38,7 @@ Env contract (all set by hosts/rpi5/finance/wealthfolio-sync.nix):
 import dataclasses
 import datetime
 import json
+import math
 import sys
 import urllib.error
 import urllib.request
@@ -52,6 +53,8 @@ DEFAULT_SURE_DB = "sure_production"
 DEFAULT_STATE_DIR = "/var/lib/wealthfolio-sync"
 DEFAULT_RUNUSER = "runuser"
 DEFAULT_PSQL = "psql"
+
+ACTIVITY_PAGE = 200
 
 # Sure's accountable_type -> Wealthfolio account type (accounts_constants.rs). Investments
 # only: Depository and CreditCard stay in Sure, and Property and Loan are alternative
@@ -682,10 +685,54 @@ def post_activity(wf, body):
         raise
 
 
+def account_activities(wf, account_id):
+    """Every activity Wealthfolio already holds for one account."""
+    rows = []
+    while True:
+        got = wf.call(
+            "POST",
+            "/activities/search",
+            {
+                "page": len(rows) // ACTIVITY_PAGE,
+                "pageSize": ACTIVITY_PAGE,
+                "accountIdFilter": account_id,
+            },
+        )
+        rows += got["data"]
+        if len(got["data"]) < ACTIVITY_PAGE:
+            return rows
+
+
+def is_same_buy(activity, trade):
+    """Whether an existing activity is this Sure trade.
+
+    Wealthfolio shows a symbol without its Yahoo suffix (ESE.PA -> ESE, ETH-USD -> ETH).
+    """
+    symbol = activity["assetSymbol"]
+    return (
+        activity["activityType"] == "BUY"
+        and activity["date"][:10] == trade["date"]
+        and (
+            trade["symbol"] == symbol
+            or trade["symbol"].startswith((f"{symbol}.", f"{symbol}-"))
+        )
+        and math.isclose(
+            float(activity["quantity"] or 0), float(trade["quantity"]), rel_tol=1e-6
+        )
+        and math.isclose(
+            float(activity["unitPrice"] or 0), float(trade["price"]), rel_tol=1e-6
+        )
+    )
+
+
 def import_trades(wf, log, account_id, trades, dry_run):
     """Real buys, at their real dates and prices.
 
-    A DEPOSIT precedes them covering the total cost: in TRANSACTIONS mode a BUY
+    Only what is missing is sent. The server's own duplicate check is not enough: it
+    hashes the activity's fields, 3.13 added the amount to that hash, and every buy
+    stored before then was accepted a second time.
+
+    A DEPOSIT precedes them covering the cost not funded yet: in TRANSACTIONS mode a BUY
     with no cash behind it drives the account's cash negative, and Sure does not
     model the transfer that funded the purchase. Dated on the first buy so it
     never lands after the money is spent.
@@ -694,22 +741,32 @@ def import_trades(wf, log, account_id, trades, dry_run):
         log(f"DRY would import {len(trades)} trade(s)")
         return 0
 
+    existing = account_activities(wf, account_id)
+    missing = [t for t in trades if not any(is_same_buy(a, t) for a in existing)]
+    if not missing:
+        return 0
+
     first = min(t["date"] for t in trades)
     funding = sum(float(t["quantity"]) * float(t["price"]) for t in trades)
-    post_activity(
-        wf,
-        {
-            "accountId": account_id,
-            "activityType": "DEPOSIT",
-            "activityDate": f"{first}T00:00:00Z",
-            "amount": round(funding, 2),
-            "currency": trades[0]["currency"],
-            "isDraft": False,
-            "comment": "Opening balance imported from Sure",
-        },
+    funded = sum(
+        float(a["amount"] or 0) for a in existing if a["activityType"] == "DEPOSIT"
     )
+    shortfall = round(funding - funded, 2)
+    if shortfall > 0:
+        post_activity(
+            wf,
+            {
+                "accountId": account_id,
+                "activityType": "DEPOSIT",
+                "activityDate": f"{first}T00:00:00Z",
+                "amount": shortfall,
+                "currency": trades[0]["currency"],
+                "isDraft": False,
+                "comment": "Opening balance imported from Sure",
+            },
+        )
     n = 0
-    for t in trades:
+    for t in missing:
         n += post_activity(
             wf,
             {

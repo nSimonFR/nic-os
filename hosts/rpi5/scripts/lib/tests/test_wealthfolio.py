@@ -378,9 +378,86 @@ def test_trades_carry_their_real_date_and_price():
     assert got["Bitcoin"][0]["symbol"] == "BTC-USD"
 
 
+def activities(*rows):
+    return json_reply({"data": list(rows), "meta": {"totalRowCount": len(rows)}})
+
+
+def stored(kind, **kw):
+    """An activity as /activities/search returns it: decimals are strings."""
+    return {
+        "activityType": kind,
+        "assetSymbol": "",
+        "date": "2025-04-01T00:00:00+00:00",
+        "quantity": None,
+        "unitPrice": None,
+        "amount": None,
+        **kw,
+    }
+
+
+ESE_BUY = {
+    "symbol": "ESE.PA",
+    "date": "2025-04-01",
+    "quantity": "269.0",
+    "price": "26.96",
+    "currency": "EUR",
+}
+ESE_STORED = stored("BUY", assetSymbol="ESE", quantity="269", unitPrice="26.960")
+
+
+def test_a_buy_already_stored_is_never_sent_again(logged):
+    """The server cannot be trusted to refuse it: 3.13 changed its duplicate hash and
+    accepted every older buy a second time, doubling the PEA."""
+    _, log = logged
+    opener = FakeOpener([activities(ESE_STORED, stored("DEPOSIT", amount="7252.24"))])
+    client = wf.Wealthfolio("http://wf", opener=opener)
+    assert wf.import_trades(client, log, "acct", [ESE_BUY], dry_run=False) == 0
+    assert len(opener.requests) == 1  # the search only
+
+
+def test_a_new_buy_only_deposits_its_own_cost(logged):
+    _, log = logged
+    opener = FakeOpener(
+        [
+            activities(ESE_STORED, stored("DEPOSIT", amount="7252.24")),
+            json_reply({"id": "a"}),
+        ]
+    )
+    client = wf.Wealthfolio("http://wf", opener=opener)
+    new = {**ESE_BUY, "date": "2025-05-01", "quantity": "10", "price": "30"}
+    assert wf.import_trades(client, log, "acct", [ESE_BUY, new], dry_run=False) == 1
+    bodies = [opener.body_of(i) for i in range(1, len(opener.requests))]
+    assert [b["activityType"] for b in bodies] == ["DEPOSIT", "BUY"]
+    assert bodies[0]["amount"] == 300
+    assert bodies[1]["activityDate"] == "2025-05-01T00:00:00Z"
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"assetSymbol": "ES"},
+        {"date": "2025-04-02T00:00:00+00:00"},
+        {"quantity": "268"},
+        {"unitPrice": "26.97"},
+        {"activityType": "SELL"},
+    ],
+)
+def test_a_different_activity_is_not_taken_for_the_buy(change):
+    assert wf.is_same_buy(ESE_STORED, ESE_BUY)
+    assert not wf.is_same_buy({**ESE_STORED, **change}, ESE_BUY)
+
+
+def test_activities_are_read_past_the_first_page(monkeypatch):
+    monkeypatch.setattr(wf, "ACTIVITY_PAGE", 2)
+    opener = FakeOpener([activities(ESE_STORED, ESE_STORED), activities(ESE_STORED)])
+    client = wf.Wealthfolio("http://wf", opener=opener)
+    assert len(wf.account_activities(client, "acct")) == 3
+    assert opener.body_of(1)["page"] == 1
+
+
 def test_a_deposit_precedes_the_buys_so_cash_never_goes_negative(logged):
     _, log = logged
-    opener = FakeOpener([json_reply({"id": "a"})])
+    opener = FakeOpener([activities(), json_reply({"id": "a"})])
     client = wf.Wealthfolio("http://wf", opener=opener)
     n = wf.import_trades(
         client,
@@ -398,7 +475,7 @@ def test_a_deposit_precedes_the_buys_so_cash_never_goes_negative(logged):
         dry_run=False,
     )
     assert n == 1
-    bodies = [opener.body_of(i) for i in range(len(opener.requests))]
+    bodies = [opener.body_of(i) for i in range(1, len(opener.requests))]
     assert bodies[0]["activityType"] == "DEPOSIT"
     assert bodies[0]["amount"] == 7252.24  # 269 * 26.96
     assert bodies[0]["activityDate"] == "2025-04-01T00:00:00Z"
@@ -450,6 +527,8 @@ def test_a_duplicate_activity_is_not_an_error(logged):
     import urllib.error
 
     def duplicate(req, timeout=None):
+        if req.full_url.endswith("/activities/search"):
+            return FakeResponse(b'{"data":[]}')
         raise urllib.error.HTTPError(
             req.full_url,
             409,
@@ -484,6 +563,8 @@ def test_a_real_error_still_raises(logged):
     import urllib.error
 
     def boom(req, timeout=None):
+        if req.full_url.endswith("/activities/search"):
+            return FakeResponse(b'{"data":[]}')
         raise urllib.error.HTTPError(
             req.full_url,
             409,
