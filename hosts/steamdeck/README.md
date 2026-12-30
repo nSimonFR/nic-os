@@ -137,9 +137,9 @@ Settings that are ours, to set again on a fresh install:
   `LanguageCode` (RetroDECK ships no translations: any value stops the game on an error box).
 - Dolphin controllers (`dolphin-pad-order.nix`): GameCube ports and Wiimotes are bound to the physical
   controllers by name, in connection order (Steam reorders its virtual pads when a game starts, so they
-  can't be bound by slot). The Deck's own controls take the next port: docked, on the virtual pad
-  after the external controllers (Steam moves the Deck last in game); handheld, on the slot
-  `virtualgamepadinfo.txt` gives it. Bindings
+  can't be bound by slot). The Deck's own controls are player 1 handheld, on the slot
+  `virtualgamepadinfo.txt` gives them; docked they come after the external controllers, on the virtual
+  pad after theirs (Steam moves the Deck last in game). Bindings
   come from `<ini>.nic-template` (Xbox layout) in Dolphin's config dir; pads with another layout (the Twin
   USB PS2 adapter) get a translation table (`LAYOUTS`; Dolphin names BTN_JOYSTICK buttons "Button N"). Remapped on every (dis)connect while Dolphin is closed.
   Mario Kart Wii (`GC_PAD_WII`) gets GameCube pads only: its Wiimotes are off in `GameSettings/RMCP01.ini`.
