@@ -4,7 +4,8 @@ Steam reorders its virtual pads when a game starts (the Deck moves from slot 0 t
 last), so ports are bound to the physical controllers by name, in connection order;
 Steam does not grab them. The Deck's own controls (a Steam virtual pad, "pad N" = Steam slot N)
 take port 1 handheld, on their slot from virtualgamepadinfo.txt. Docked they take the port
-after the external controllers, where Steam moves them in game. Bindings come from <ini>.nic-template (Xbox layout),
+after the external controllers, where Steam moves them in game. Four external controllers
+take every port and leave the Deck out. Bindings come from <ini>.nic-template (Xbox layout),
 made once from port 1: edit that file to change them.
 Docked on a TV, Dolphin renders at 3x (1920 wide, the Steam tiles run at Native); 2x handheld.
 """
@@ -140,11 +141,12 @@ docked = any(
     for c in pathlib.Path("/sys/class/drm").glob("card*-*")
     if (c / "status").exists()
 )
-pads = controllers()[:3]
-deck = len(pads) if docked else deck_slot()
-pads.insert(
-    len(pads) if docked else 0, (f"evdev/0/Microsoft X-Box 360 pad {deck}", None)
-)
+pads = controllers()[:4]
+if len(pads) < 4:
+    deck = len(pads) if docked else deck_slot()
+    pads.insert(
+        len(pads) if docked else 0, (f"evdev/0/Microsoft X-Box 360 pad {deck}", None)
+    )
 slots = pads + [None] * (4 - len(pads))
 
 remap("GCPadNew.ini", "GCPad", slots, lambda b, on: b)
