@@ -22,6 +22,9 @@ let
     "GM8P01" # Metroid Prime
     "GZ2P01" # Zelda: Twilight Princess
     "GAFP01" # Animal Crossing
+    "GLMP01" # Luigi's Mansion
+    "G8MP01" # Paper Mario: The Thousand-Year Door
+    "GC6P01" # Pokémon Colosseum
   ];
   wii = [
     "RMGP01" # Super Mario Galaxy
