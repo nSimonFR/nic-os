@@ -269,12 +269,26 @@ export function savePlaytime({ detail }) {
   localStorage.setItem(playtimeKey(), JSON.stringify({ ...playtimes(), [detail.appId]: minutes }));
 }
 
+// Steam's plain records do not redraw what is on screen when a field changes, so replace them, as
+// Steam does itself. That also redraws a total Tender wrote before this plugin loaded.
+const shown = new WeakSet();
 export function restorePlaytimes() {
   if (!signedIn()) return;
+  const replaced = [];
   for (const [id, minutes] of Object.entries(playtimes())) {
     const app = window.appStore?.GetAppOverviewByAppID(Number(id));
-    if (app && !(app.minutes_playtime_forever >= minutes)) app.minutes_playtime_forever = minutes;
+    if (!app || shown.has(app)) continue;
+    const total = Math.max(app.minutes_playtime_forever || 0, minutes);
+    if (app.BHasObservables()) {
+      if (app.minutes_playtime_forever !== total) app.minutes_playtime_forever = total;
+      continue;
+    }
+    const copy = Object.assign(new app.constructor(), app, { minutes_playtime_forever: total });
+    shown.add(copy);
+    appStore.m_mapApps.set(copy.appid, copy);
+    replaced.push(copy);
   }
+  if (replaced.length) collectionStore.OnAppOverviewChange(replaced, []);
 }
 
 export default function plugin() {
