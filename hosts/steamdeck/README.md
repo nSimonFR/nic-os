@@ -178,8 +178,18 @@ beast runs Tender too, for one account and without the per-account link (`hosts/
 in Big Picture, start them from there or from the desktop client.
 
 Cheats live in RomM too, in the game's folder there: `cheats/<RetroArch core>/<rom>.cht` or
-`cheats/dolphin/<game ID>.ini` (game page > Files). `romm-cheats.py` copies them here and turns them on each time
-Tender starts, so restart Steam after changing one. RomM keeps no older versions; rpi5 backs them up each night.
+`cheats/dolphin/<game ID>.ini` (game page > Files). `romm-files.py` (user service `nic-romm-files`) copies them here and
+turns them on each time Tender starts, so restart Steam after changing one. RomM keeps no older versions; rpi5 backs
+them up each night.
+
+The same service handles the game's `mod` folder in RomM, which Tender itself never downloads:
+
+- `mod/dolphin/<first 3 letters of the game ID>.zip`: HD textures, any archive holding a folder of that name. Unpacked
+  to `~/retrodeck/texture_packs/Dolphin/Textures/<ID>` once the game is on this machine (also right after its
+  download), and again when the zip changes. A folder put there by hand is left alone. To remove a pack, delete that
+  folder and the zip in RomM. Not backed up, like the ROMs.
+- `mod/retroarch/<core>/<rom>.opt`: core options for one game, copied only if it has none yet, since RetroArch saves the
+  player's changes there.
 
 ROM files are shared: a game downloaded on one account is linked on the other, and
 uninstalling it removes it for both.
