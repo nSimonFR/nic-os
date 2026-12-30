@@ -1,5 +1,22 @@
 # Tender on beast: the Deck's module, for one Steam account.
-{ lib, ... }:
+{ lib, pkgs, ... }:
+let
+  steamMenuFront = pkgs.writers.writePython3Bin "steam-menu-front" {
+    flakeIgnore = [
+      "E501"
+      "W503"
+    ];
+    makeWrapperArgs = [
+      "--prefix"
+      "PATH"
+      ":"
+      (lib.makeBinPath [
+        pkgs.hyprland
+        pkgs.coreutils
+      ])
+    ];
+  } (builtins.readFile ./steam-menu-front.py);
+in
 {
   imports = [
     ../steamdeck/tender.nix
@@ -13,6 +30,21 @@
   # At login too: a controller that stays plugged in triggers no change.
   systemd.user.services.nic-dolphin-pad-order.Install.WantedBy = [ "default.target" ];
   systemd.user.services.nic-dolphin-deck-pad.Install.WantedBy = lib.mkForce [ ]; # no built-in controls here
+
+  # Steam's menu is out of reach of a sandboxed game: the PS/Guide button raises Big Picture.
+  systemd.user.services.steam-menu-front = {
+    Unit = {
+      Description = "Bring Steam's menu in front of RetroDECK games";
+      PartOf = [ "graphical-session.target" ];
+      After = [ "graphical-session.target" ];
+    };
+    Service = {
+      ExecStart = lib.getExe steamMenuFront;
+      Restart = "always";
+      RestartSec = 5;
+    };
+    Install.WantedBy = [ "graphical-session.target" ];
+  };
 
   services.flatpak.packages = [
     {
