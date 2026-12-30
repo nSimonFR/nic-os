@@ -2,7 +2,10 @@
 # Nico to other people, publish, or delete (Nextcloud). Hidden in Code Mode
 # (pkgs/agents/aperture-codemode) except from ChatGPT and Claude Code, where Nico approves
 # each call in the app; Hermes reaches them via `aperture-send` and asks on Telegram.
+# Also gated the same way: reading chats further back than 24 h.
 [
+  "messaging_read_history"
+  "messaging_search_history"
   "mail_send_email"
   "mail_forward_email"
   "messaging_send_message"

@@ -59,7 +59,7 @@ def _verdict(name, args):
         if not (isinstance(args, dict) and str(args.get("attendees") or "").strip()):
             return None
         return f"{tool}: this event invites people, so Nextcloud emails them as Nico."
-    return f"{tool} acts as Nico (sends, deletes, shares or books)."
+    return f"{tool} acts as Nico (sends, deletes, shares, books) or reads old chats."
 
 
 def _approve(reason):

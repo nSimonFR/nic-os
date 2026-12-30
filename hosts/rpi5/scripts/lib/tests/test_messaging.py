@@ -42,6 +42,10 @@ def _room(name, network, ts, unread=0, body="salut"):
     }
 
 
+def _handlers(matrix, now=3):
+    return mcp.Handlers(matrix, now=lambda: now)
+
+
 SYNC = {
     "rooms": {
         "join": {
@@ -64,7 +68,7 @@ def test_every_call_masquerades_as_nico_with_the_appservice_token():
 
 def test_list_chats_keeps_bridged_rooms_newest_first():
     m, _ = _matrix(SYNC)
-    chats = mcp.Handlers(m).list_chats()["chats"]
+    chats = _handlers(m).list_chats()["chats"]
     assert [c["room_id"] for c in chats] == ["!new:x", "!old:x"]
     assert chats[0] == {
         "room_id": "!new:x",
@@ -81,7 +85,7 @@ def test_list_chats_keeps_bridged_rooms_newest_first():
 
 
 def test_list_chats_filters_by_network_and_unread():
-    h = mcp.Handlers(_matrix(SYNC)[0])
+    h = _handlers(_matrix(SYNC)[0])
     assert [c["name"] for c in h.list_chats(network="whatsapp")["chats"]] == ["Maman"]
     assert [c["name"] for c in h.list_chats(unread_only=True)["chats"]] == ["Léa"]
 
@@ -99,7 +103,7 @@ def test_read_chat_is_oldest_first_with_display_names():
         ]
     }
     m, opener = _matrix(members, chunk)
-    out = mcp.Handlers(m).read_chat("!r:x", limit=500)
+    out = _handlers(m).read_chat("!r:x", limit=500)
     assert [(x["sender"], x["body"]) for x in out["messages"]] == [
         (NICO, "1"),
         ("Maman", "2"),
@@ -120,7 +124,7 @@ def test_search_returns_room_and_body():
     m, opener = _matrix(
         {"search_categories": {"room_events": {"results": [{"result": hit}]}}}
     )
-    out = mcp.Handlers(m).search_messages("loyer")
+    out = _handlers(m).search_messages("loyer")
     assert out["results"][0]["room_id"] == "!r:x"
     assert (
         json.loads(opener.requests[0].data)["search_categories"]["room_events"][
@@ -132,7 +136,7 @@ def test_search_returns_room_and_body():
 
 def test_send_puts_a_text_event_and_refuses_an_empty_one():
     m, opener = _matrix({"event_id": "$e"})
-    h = mcp.Handlers(m)
+    h = _handlers(m)
     assert h.send_message("!r:x", "j'arrive") == {"event_id": "$e"}
     req = opener.requests[0]
     assert req.get_method() == "PUT"
@@ -157,7 +161,7 @@ def test_send_puts_a_text_event_and_refuses_an_empty_one():
 
 def test_send_poll_puts_a_poll_whose_option_ids_are_their_texts():
     m, opener = _matrix(SYNC, {"event_id": "$p"})
-    sent = mcp.Handlers(m).send_poll(
+    sent = _handlers(m).send_poll(
         "!old:x", "Quels jours ?", ["mer. 6", "mer. 13"], multiple=True
     )
     assert sent == {"event_id": "$p"}
@@ -184,7 +188,7 @@ def test_send_poll_puts_a_poll_whose_option_ids_are_their_texts():
 def test_send_poll_refuses_what_whatsapp_would(room, question, options):
     m, opener = _matrix(SYNC)
     with pytest.raises(ValueError):
-        mcp.Handlers(m).send_poll(room, question, options)
+        _handlers(m).send_poll(room, question, options)
     assert all(r.get_method() == "GET" for r in opener.requests)
 
 
@@ -214,7 +218,7 @@ def test_read_chat_shows_polls_and_the_text_of_each_vote():
     }
     chunk = {"chunk": [vote(2_000, "h1", "mer. 13"), vote(1_000), poll]}
     m, opener = _matrix({"joined": {}}, chunk)
-    out = mcp.Handlers(m).read_chat("!r:x")["messages"]
+    out = _handlers(m).read_chat("!r:x")["messages"]
     assert out[0]["type"] == "poll" and out[0]["body"] == "Quels jours ?"
     assert out[0]["event_id"] == "$p" and out[0]["options"] == ["mer. 6"]
     assert [x["votes"] for x in out[1:]] == [[], ["mer. 6", "mer. 13"]]
@@ -246,10 +250,53 @@ def test_one_http_server_serves_read_and_send_with_the_credential_token(tmp_path
             "list_chats",
             "read_chat",
             "search_messages",
+            "read_history",
+            "search_history",
             "send_message",
             "send_poll",
         },
     }
+
+
+DAY = 24 * 3600
+
+
+def _event(body, ts_s):
+    return {
+        "room_id": "!r:x",
+        "sender": NICO,
+        "origin_server_ts": ts_s * 1000,
+        "content": {"body": body},
+    }
+
+
+def test_only_history_tools_give_messages_older_than_a_day():
+    chunk = {"chunk": [_event("new", DAY), _event("old", DAY - 1)]}
+    now = 2 * DAY  # "new" is exactly 24 h old, "old" a second more
+    recent = _handlers(_matrix({"joined": {}}, chunk)[0], now).read_chat("!r:x")
+    assert [x["body"] for x in recent["messages"]] == ["new"]
+    assert recent["older_hidden"] is True
+    full = _handlers(_matrix({"joined": {}}, chunk)[0], now).read_history("!r:x")
+    assert [x["body"] for x in full["messages"]] == ["old", "new"]
+
+    found = {
+        "search_categories": {
+            "room_events": {"results": [{"result": e} for e in chunk["chunk"]]}
+        }
+    }
+    recent = _handlers(_matrix(found)[0], now).search_messages("x")
+    assert [x["body"] for x in recent["results"]] == ["new"]
+    assert recent["older_hidden"] == 1
+    full = _handlers(_matrix(found)[0], now).search_history("x")
+    assert [x["body"] for x in full["results"]] == ["new", "old"]
+
+
+def test_list_chats_shows_only_the_time_of_an_old_last_message():
+    chats = _handlers(_matrix(SYNC)[0], now=2 * DAY).list_chats()["chats"]
+    assert [c["last"] for c in chats] == [
+        {"time": "1970-01-01T00:00:02+00:00"},
+        {"time": "1970-01-01T00:00:01+00:00"},
+    ]
 
 
 def test_token_is_read_from_the_setup_env_file(tmp_path):
