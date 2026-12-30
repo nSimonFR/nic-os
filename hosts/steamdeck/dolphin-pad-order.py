@@ -2,9 +2,8 @@
 
 Steam reorders its virtual pads when a game starts (the Deck moves from slot 0 to
 last), so ports are bound to the physical controllers by name, in connection order;
-Steam does not grab them. The Deck's own controls (a Steam virtual pad, "pad N" = Steam slot N)
-take port 1 handheld, on their slot from virtualgamepadinfo.txt. Docked they take the port
-after the external controllers, where Steam moves them in game. Four external controllers
+Steam does not grab them. The Deck's own controls go through dolphin-deck-pad.py's fixed
+device: port 1 handheld, after the external controllers docked. Four external controllers
 take every port and leave the Deck out. Bindings come from <ini>.nic-template (Xbox layout),
 made once from port 1: edit that file to change them.
 Docked on a TV, Dolphin renders at 3x (1920 wide, the Steam tiles run at Native); 2x handheld.
@@ -22,7 +21,6 @@ GAMES = (
     pathlib.Path.home()
     / ".var/app/net.retrodeck.retrodeck/data/dolphin-emu/GameSettings"
 )
-SLOTS = pathlib.Path.home() / ".local/share/Steam/config/virtualgamepadinfo.txt"
 # Wii games that take GameCube controllers: emulated Wiimotes off, so the pads are GC pads.
 GC_PAD_WII = ["RMCP01"]  # Mario Kart Wii
 # Template inputs (Xbox layout: DualSense, Xbox and Steam's pads) for pads with another layout,
@@ -95,18 +93,14 @@ def controllers():
     return out
 
 
-def deck_slot():
-    """Steam slot of the Deck's own controls, 0 when Steam has not listed them."""
-    text = SLOTS.read_text() if SLOTS.exists() else ""
-    for number, body in re.findall(r"\[slot (\d+)\]([^\[]*)", text):
-        if re.search(r"^type=steam$", body, re.M):
-            return int(number)
-    return 0
-
-
 def adapt(body, layout):
     return (
-        re.sub(r"`([^`]*)`", lambda m: f"`{layout.get(m[1], m[1])}`", body)
+        re.sub(
+            r"`([^`]*)`|(?<== )(\w+)$",  # Dolphin writes one-word inputs without backticks
+            lambda m: f"`{layout[m[1] or m[2]]}`" if (m[1] or m[2]) in layout else m[0],
+            body,
+            flags=re.M,
+        )
         if layout
         else body
     )
@@ -144,12 +138,14 @@ docked = any(
     for c in pathlib.Path("/sys/class/drm").glob("card*-*")
     if (c / "status").exists()
 )
-pads = controllers()[:4]
+pads = controllers()
+if (
+    not is_deck
+):  # the USB pad stays plugged in: it must not take port 1 from the pad in hand
+    pads.sort(key=lambda pad: pad[1] in LAYOUTS)
+pads = pads[:4]
 if is_deck and len(pads) < 4:
-    deck = len(pads) if docked else deck_slot()
-    pads.insert(
-        len(pads) if docked else 0, (f"evdev/0/Microsoft X-Box 360 pad {deck}", None)
-    )
+    pads.insert(len(pads) if docked else 0, ("evdev/0/Nic Deck pad", None))
 slots = pads + [None] * (4 - len(pads))
 
 remap("GCPadNew.ini", "GCPad", slots, lambda b, on: b)

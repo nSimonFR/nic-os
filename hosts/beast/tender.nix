@@ -1,4 +1,5 @@
 # Tender on beast: the Deck's module, for one Steam account.
+{ lib, ... }:
 {
   imports = [
     ../steamdeck/tender.nix
@@ -11,6 +12,7 @@
 
   # At login too: a controller that stays plugged in triggers no change.
   systemd.user.services.nic-dolphin-pad-order.Install.WantedBy = [ "default.target" ];
+  systemd.user.services.nic-dolphin-deck-pad.Install.WantedBy = lib.mkForce [ ]; # no built-in controls here
 
   services.flatpak.packages = [
     {
