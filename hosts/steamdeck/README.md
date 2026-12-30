@@ -176,7 +176,9 @@ Each player needs their own RomM account before switching save sync on: with a s
 would replace the other's.
 
 beast runs Tender too, for one account and without the per-account link (`hosts/beast/tender.nix`): download games
-in Big Picture, start them from there or from the desktop client.
+in Big Picture, start them from there or from the desktop client. Its Dolphin takes the connected controllers only,
+renders at the window's size and uses the 16:9 codes (`dolphin-pad-order.nix`). GameCube, Wii and PS2 saves are backed up
+from there too, but not carried between beast and the Deck: copy them by hand, both emulators closed.
 
 Cheats live in RomM too, in the game's folder there: `cheats/<RetroArch core>/<rom>.cht` or
 `cheats/dolphin/<game ID>.ini` (game page > Files). `romm-files.py` (user service `nic-romm-files`) copies them here and
