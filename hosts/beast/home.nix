@@ -14,6 +14,7 @@
     ./packages.nix
     ./audio.nix
     ./tender.nix
+    ./stream-deck.nix
     ../../home/onecli.nix
   ];
 
