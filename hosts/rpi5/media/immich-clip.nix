@@ -80,6 +80,8 @@ in
     autoStack = {
       enable = true;
       mode = "review";
+      # Photos saved twice: approved ones go to Immich's trash, never without asking.
+      copies = true;
       # Immich user id. Alfie's photos need a key of their own first (ownerKeyFiles).
       owners = [ "3933e084-e9e3-45c4-ae05-0019b0e46d5a" ];
       review.url = config.nic.services.immich-clip.public.publicUrl;
