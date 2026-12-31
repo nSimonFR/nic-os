@@ -26,6 +26,6 @@ case "$selected" in
 'Shutdown') systemctl poweroff ;;
 'Reboot') systemctl reboot ;;
 'Logout') loginctl terminate-session "$XDG_SESSION_ID" ;;
-'Hibernate') systemctl hibernate ;;
+'Hibernate') beast-hibernate ;;
 'Suspend') systemctl suspend ;;
 esac

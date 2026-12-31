@@ -84,6 +84,7 @@ hl.animation({ leaf = "workspaces", enabled = true, speed = 6, bezier = "oversho
 hl.bind(mainMod .. " + Q",                 hl.dsp.window.close())
 hl.bind(mainMod .. " + SHIFT + R",         hl.dsp.reload_config())
 hl.bind(mainMod .. " + CTRL + Q",          hl.dsp.exec_cmd("hyprlock"))
+hl.bind("XF86PowerOff", hl.dsp.exec_cmd("beast-hibernate button"), { locked = true })
 hl.bind(mainMod .. " + CTRL + Delete",     hl.dsp.exit())
 
 hl.bind(mainMod .. " + Return",    hl.dsp.exec_cmd("ghostty"))
