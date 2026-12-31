@@ -85,6 +85,19 @@ in
       ];
     })
 
+    (pkgs.writeShellApplication {
+      name = "beast-hibernate";
+      runtimeInputs = with pkgs; [
+        bitwarden-desktop
+        coreutils
+        gnugrep
+        procps
+        systemd
+        util-linux
+      ];
+      text = builtins.readFile ./hibernate.sh;
+    })
+
     # Vodka Continued (git.gtahub.st/ClemEsBot1/vodka-continued, the fork that took over from
     # skuza's VODKA): the portable archive is unpacked by hand in ~/Games/vodka;
     # this runs its linux/ scripts through umu with a Nix GE-Proton, which they
