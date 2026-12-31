@@ -6,15 +6,15 @@
 }:
 let
   # renovate: datasource=docker depName=ghcr.io/onecli/onecli-gateway
-  version = "3.5.0";
+  version = "3.6.1";
 
   image = dockerTools.pullImage {
     imageName = "ghcr.io/onecli/onecli-gateway";
     finalImageName = "onecli-gateway";
     finalImageTag = version;
     arch = "arm64";
-    imageDigest = "sha256:ab1d00ca42bc1aadbec8a3119dcb03086f1267037fe5d9d00141691c59e76ff6";
-    hash = "sha256-oaPQScWTA6sjHkCO/0Gp64Dz9WKt7rPP8bU5YlvN79M=";
+    imageDigest = "sha256:768548f52ba84b616ab441ce4f5b0481584c47dc6694593cd1d616936db73712";
+    hash = "sha256-s/xWfY2seeRylsODfV9qrwnZXYmnVdfrGFTJj/hxQtM=";
     os = "linux";
   };
 in

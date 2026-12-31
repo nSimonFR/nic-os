@@ -7,7 +7,7 @@
 }:
 let
   # renovate: datasource=docker depName=ghcr.io/onecli/onecli-api
-  version = "3.5.0";
+  version = "3.6.1";
   pin = import ../../pins.nix "onecli-src";
 
   image = dockerTools.pullImage {
@@ -15,8 +15,8 @@ let
     finalImageName = "onecli-api";
     finalImageTag = version;
     arch = "arm64";
-    imageDigest = "sha256:83ddbfae49fb6aabf26117c73c026bcac956d56eae67c00753328c0195ac35a2";
-    hash = "sha256-Th1om+TXnn/jm5YY++A9fc4L3qPPsk4QjVzxZ3uDi+A=";
+    imageDigest = "sha256:e9cc63b5a7edb09bdfeb3c8f7338f1de7783e306c7c07dc88a35289714146b10";
+    hash = "sha256-T4oYQoZQ2/qApj4uNkTV7NthGrxN9sADXcPknY/6nqw=";
     os = "linux";
   };
 in

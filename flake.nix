@@ -140,7 +140,7 @@
     };
     # OneCLI's SQL migrations (pkgs/services/onecli/api.nix); same tag as its images.
     onecli-src = {
-      url = "github:onecli/onecli/v3.5.0";
+      url = "github:onecli/onecli/v3.5.1";
       flake = false;
     };
     # woob's site modules (orange, ameli, societegenerale…) for paperless-woob.
