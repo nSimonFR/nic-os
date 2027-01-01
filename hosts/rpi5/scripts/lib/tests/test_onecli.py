@@ -32,6 +32,7 @@ SERVICES = [
         "key": "LIN",
         "inject": AUTH,
         "session": "linear-trusk",
+        "path": "/graphql",
     },
 ]
 
@@ -108,6 +109,8 @@ def test_fresh_install_then_rotation(cfg, tmp_path):
     by_name = {s["name"]: s for s in server.services.values()}
     assert base64.b64decode(by_name["git"]["value"]) == b"x:real-gh"
     assert by_name["ha"]["allowPlainHttp"] and "allowPlainHttp" not in by_name["git"]
+    assert by_name["trusk"]["pathPattern"] == "/graphql"
+    assert "pathPattern" not in by_name["git"]
     main, trusk = server.sessions
     router = (tmp_path / "tinyproxy.conf").read_text()
     assert f'Upstream http x:{main}@gw:1 "github.com"' in router

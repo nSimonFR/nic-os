@@ -95,6 +95,8 @@ paperless-ai = "nicos_scripts.paperless.ai:main"
 hermes-burgie-photo = "nicos_scripts.hermes.burgie_photo:main"
 hermes-calendar-digest = "nicos_scripts.hermes.calendar_digest:main"
 hermes-whatsapp-audit = "nicos_scripts.hermes.whatsapp_audit:main"
+# Self-sending: notifications of nSimonFR, upstream PRs, releases, nic-os, blogs.
+hermes-github-digest = "nicos_scripts.hermes.github_digest:main"
 hermes-zen-watch = "nicos_scripts.hermes.zen_watch:main"
 # stdio; the HTTP one serves Aperture (agents/train-prices-mcp.nix).
 train-prices-mcp = "nicos_scripts.trains.mcp:main"

@@ -83,6 +83,16 @@ let
     (git "github-api" "api.github.com" bearer)
     (git "github-uploads" "uploads.github.com" bearer)
     (git "github-git" "github.com" (authorization "Basic {value}") // { basicUser = "x-access-token"; })
+    # nSimonFR's inbox, for the daily GitHub digest. The token can do more,
+    # so the path stays exact: OneCLI matches before `..` is resolved, and any wildcard
+    # would hand the token to every endpoint.
+    (
+      service "github-nsimonfr" "api.github.com" "GITHUB_NSIMONFR_TOKEN" bearer
+      // {
+        session = "github-nsimonfr";
+        path = "/notifications";
+      }
+    )
     # Deploy status and logs by UUID: /api/v1/deploy/{deployment,logs}/<uuid>.
     (service "cachix" "app.cachix.org" "CACHIX_ACTIVATE_TOKEN" bearer)
   ];
@@ -95,6 +105,7 @@ let
     # Minted by ryot-bootstrap (ryot.nix), which re-runs onecli-bootstrap on a new key.
     RYOT_API_KEY = "-/var/lib/ryot-v2/secrets/api-key";
     GITHUB_AI_TOKEN = config.age.secrets.github-ai-token.path;
+    GITHUB_NSIMONFR_TOKEN = config.age.secrets.forgejo-github-mirror-token.path;
     CACHIX_ACTIVATE_TOKEN = config.age.secrets.cachix-activate-token.path;
   };
   routerConf = pkgs.writeText "onecli-router.conf" ''
@@ -279,6 +290,7 @@ in
     restartTriggers = [
       config.age.secrets.agent-brokered-env.file
       config.age.secrets.github-ai-token.file
+      config.age.secrets.forgejo-github-mirror-token.file
       config.age.secrets.cachix-activate-token.file
       config.age.secrets.immich-api-key.file
       config.age.secrets.rxresume-api-key.file
