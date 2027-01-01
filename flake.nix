@@ -562,6 +562,25 @@
                 bash src/tests/worktree-gc.test.sh
                 touch $out
               '';
+          # keep-awake.sh (nBookPro), against stub pmset, curl and caffeinate.
+          keep-awake =
+            pkgs.runCommand "keep-awake-tests"
+              {
+                src = lib.fileset.toSource {
+                  root = ./hosts/nbookpro/scripts;
+                  fileset = lib.fileset.unions [
+                    ./hosts/nbookpro/scripts/keep-awake.sh
+                    ./hosts/nbookpro/scripts/tests/keep-awake.test.sh
+                  ];
+                };
+              }
+              ''
+                cp -r $src src
+                chmod -R u+w src
+                patchShebangs src
+                bash src/tests/keep-awake.test.sh
+                touch $out
+              '';
           # telegram-alert.sh / telegram-send.sh, against a stub curl.
           notify-scripts =
             pkgs.runCommand "notify-script-tests"
