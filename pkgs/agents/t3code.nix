@@ -16,7 +16,8 @@
 # linux-arm64 comes from the nSimonFR-ai/t3code `-issues.N` release instead: the
 # same release plus the fork's small changes (its spec.md: a setting to mute
 # notification sounds while the screen is locked, one Linear key per project,
-# Claude artifact watchers, Codex limit bars from the gate's quota source).
+# Claude artifact watchers, Codex limit bars from the gate's quota source, the
+# host's battery in the machine load panel).
 # The fork carried the Issues stack up to 0.1.10; upstream ships Issues since 0.1.11. A database
 # written by those builds needs ~/.t3/backups/t3-fork-exit.sql before its first
 # start on 0.1.11. .github/workflows/t3code-fork-release.yml builds the release
@@ -35,7 +36,7 @@ let
   # upstream releases ships as -issues.2, .3… Its PR triggers the fork release
   # workflow, which reads this line. A Renovate bump keeps the number; it only
   # names the release.
-  forkRelease = 3;
+  forkRelease = 4;
   forkTag = "v${version}-issues.${toString forkRelease}";
   platform =
     if stdenv.hostPlatform.isDarwin then
@@ -49,7 +50,7 @@ let
   sources = {
     linux-arm64 = {
       url = "https://github.com/nSimonFR-ai/t3code/releases/download/${forkTag}/t3-${version}-issues-linux-arm64.tar.gz";
-      hash = "sha256-0YA/U5ruXT4ihsIw1In/IWoEhfOXUPGKvMm9T9Fwqp4=";
+      hash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
     };
     linux-x64 = {
       url = "https://github.com/pingdotgg/t3code/releases/download/v${version}/t3-${version}-linux-x64.tar.gz";
