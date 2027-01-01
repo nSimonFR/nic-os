@@ -4,8 +4,12 @@
   pkgs,
   inputs,
   username,
+  homepageUrl,
   ...
 }:
+let
+  zenHomepage = import ../../shared/zen-homepage.nix { inherit pkgs homepageUrl; };
+in
 {
   imports = [
     ../../shared/kdeconnect-home.nix
@@ -220,7 +224,9 @@
     policies = {
       DisableAppUpdate = true;
       DisableTelemetry = true;
-    };
+    }
+    // zenHomepage.policies;
+    inherit (zenHomepage) extraPrefs;
   };
 
   # XDG portal is enabled at the system level in configuration.nix

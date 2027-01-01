@@ -334,7 +334,7 @@
       rpi5Params = rec {
         tailnetFqdn = "rpi5.gate-mintaka.ts.net";
         # The homepage dashboard (hosts/rpi5/network/homepage.nix): its port on
-        # the tailnet, and the URL other hosts open (Zen's new tab on the Mac).
+        # the tailnet, and the URL other hosts open (Zen's new tab).
         homepagePort = 8082;
         homepageUrl = "https://${tailnetFqdn}:${toString homepagePort}/";
         inherit beastHost immichVersion;
@@ -672,8 +672,8 @@
           # `beastHost` is its own tailnet name — referenced by hosts/beast/immich-ml.nix
           # and previously not passed here at all.
           inherit immichVersion beastHost;
-          # hosts/beast/t3code.nix reaches the Pi's OneCLI there.
-          inherit (rpi5Params) tailnetFqdn;
+          # tailnetFqdn: hosts/beast/t3code.nix reaches the Pi's OneCLI there.
+          inherit (rpi5Params) tailnetFqdn homepageUrl;
         };
         modules = [
           inputs.home-manager.nixosModules.home-manager
@@ -683,7 +683,7 @@
               useUserPackages = true;
               backupFileExtension = "hm-backup";
               extraSpecialArgs = baseArgs nixconfig // {
-                inherit (rpi5Params) tailnetFqdn apertureUrl;
+                inherit (rpi5Params) tailnetFqdn apertureUrl homepageUrl;
                 devSetup = false;
                 unstablePkgs = unstableFor "x86_64-linux";
               };
