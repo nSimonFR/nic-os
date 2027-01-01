@@ -53,7 +53,7 @@ class NormalizationTests(unittest.TestCase):
         finally:
             parsers.fetch = old
         self.assertEqual(event.external_id, "7")
-        self.assertEqual(event.start_at[:10], "2026-08-24")
+        self.assertEqual(event.start_at[:10], f"{datetime.now().year}-08-24")
 
     def test_derives_stable_id_and_hash_ignores_cosmetic_whitespace(self):
         raw = {
