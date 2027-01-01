@@ -64,7 +64,6 @@ in
       "ghostty"
       "godot"
       "gramps"
-      # Renews SideStore and its apps over USB when sign-in on the iPhone is refused.
       "iloader"
       "iterm2"
       "keybase"
