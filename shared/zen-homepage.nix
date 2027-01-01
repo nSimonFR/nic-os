@@ -21,10 +21,8 @@
     };
   };
 
-  # Ctrl+T opens a new tab, not Zen's floating URL bar. The Preferences policy
-  # refuses zen.* prefs, so the Linux wrapper takes it as autoconfig; the Mac
-  # app is not wrapped and sets it in user.js (hosts/nbookpro/zen.nix).
-  extraPrefs = ''
-    lockPref("zen.urlbar.replace-newtab", false);
-  '';
+  # Each host also turns zen.urlbar.replace-newtab off in user.js, so Ctrl+T
+  # opens a new tab and not Zen's floating URL bar: the Preferences policy
+  # refuses zen.* prefs, and on Linux Zen never reads the wrapper's mozilla.cfg
+  # (programs.zen-browser.extraPrefs).
 }
