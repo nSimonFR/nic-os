@@ -10,6 +10,7 @@
   imports = [
     ../../shared/kdeconnect-home.nix
     ./applications-patch.nix
+    ./keep-awake.nix
     ./linear-t3-relay.nix
     ./mautrix-imessage.nix
     ./shortcuts-backup.nix
