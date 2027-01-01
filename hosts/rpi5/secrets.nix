@@ -185,7 +185,8 @@
     github-ai-token = {
       file = ./secrets/github-ai-token.age;
     };
-    # Read-only GitHub token for forgejo-mirror-sync (nSimonFR's private repos).
+    # nSimonFR's GitHub token, not read-only: forgejo-mirror-sync, and the daily GitHub
+    # digest through OneCLI (/notifications only).
     forgejo-github-mirror-token = {
       file = ./secrets/forgejo-github-mirror-token.age;
     };

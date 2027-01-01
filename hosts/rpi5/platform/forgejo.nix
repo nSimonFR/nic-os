@@ -272,7 +272,7 @@ in
       FORGEJO_URL="http://127.0.0.1:${toString externalPort}"
       FORGEJO_API="$FORGEJO_URL/api/v1"
 
-      # Read-only, and stored in each new mirror: nsimon's gh holds no token.
+      # Stored in each new mirror: nsimon's gh holds no token.
       GITHUB_TOKEN=$(cat "$CREDENTIALS_DIRECTORY/github")
       export GH_TOKEN="$GITHUB_TOKEN"
 

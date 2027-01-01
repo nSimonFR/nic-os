@@ -143,6 +143,8 @@ def load_services(api, vault, services, creds):
             "value": value,
             "injectionConfig": s["inject"],
         }
+        if s.get("path"):
+            body["pathPattern"] = s["path"]
         new = api("POST", path, body)["id"]
         if s.get("plainHttp"):
             api("PATCH", f"/v2/services/{new}", {"allowPlainHttp": True})

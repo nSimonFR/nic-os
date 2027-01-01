@@ -1,3 +1,6 @@
 #!/usr/bin/env bash
-# Self-sending, so stdout is a delivery receipt rather than the report: dropped.
-exec @bash@ @hermesHome@/workspace/daily-pending-digest.sh >/dev/null
+# The daily GitHub digest. Self-sending, so stdout is dropped; the file keeps its first
+# name because the job in cron/jobs.json is bound to it.
+export TELEGRAM_CHAT_ID=@chatId@
+export TELEGRAM_SEND=@tgSend@
+exec @bin@/hermes-github-digest >/dev/null

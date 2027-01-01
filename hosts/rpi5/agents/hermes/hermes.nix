@@ -76,8 +76,8 @@ let
   };
   documentsSource = ./documents;
 
-  # Workspace scripts the cron jobs shell out to (daily pending digest,
-  # weekly events). Runtime state is deliberately NOT tracked and survives
+  # Workspace scripts the cron jobs shell out to (weekly events,
+  # price watch). Runtime state is deliberately NOT tracked and survives
   # restarts because the seed rsync below omits --delete.
   workspaceSource = ./workspace;
 
