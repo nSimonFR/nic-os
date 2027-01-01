@@ -17,22 +17,33 @@ let
   swayConfig = pkgs.writeText "stream-session-sway.conf" ''
     output HEADLESS-1 mode 1280x800@60Hz
     exec env LD_LIBRARY_PATH=/run/opengl-driver/lib ${sunshine}
-    for_window [class="^vodka(-continued)?\.exe$"] fullscreen enable
+    for_window [class="^(vodka|vodka-continued|warp-game|larp|suspect-classic)\.exe$"] fullscreen enable
   '';
-  # The vodka launch/kill scripts live in ~ (not packaged yet). Under sway the launcher
-  # takes DISPLAY/WAYLAND_DISPLAY from its environment; SINK= keeps Sunshine's virtual sink.
-  # Reconnecting (Sunshine restart, dropped session) relaunches this entry: a game already
-  # running is resumed as is instead of killed and restarted.
-  gtaStart = pkgs.writeShellScript "sunshine-gta-start" ''
-    ${pkgs.procps}/bin/pgrep -f 'vodka(-continued)?\.exe run' >/dev/null && exit 0
-    ${home}/vodka-kill.sh
-    RES=1280x800 SINK= exec ${home}/vodka-launch.sh
-  '';
+  # The GTA launch/kill scripts live in ~ (not packaged yet). gta-launch.sh takes
+  # DISPLAY/WAYLAND_DISPLAY from its environment. Reconnecting (Sunshine restart, dropped
+  # session) relaunches the entry: the same launcher already running is resumed as is,
+  # another one is stopped first.
+  gtaStart =
+    launcher:
+    pkgs.writeShellScript "sunshine-gta-start-${launcher}" ''
+      exec ${home}/gta-launch.sh ${launcher} stream
+    '';
   # A script: Sunshine splits prep commands on spaces and ignores quotes, so `sh -c '…'` fails.
   gtaStop = pkgs.writeShellScript "sunshine-gta-stop" ''
     ${home}/vodka-kill.sh
     ${systemctl} start --no-block steam-remote.service
   '';
+  # steam-remote's Steam would grab Moonlight's virtual pad: paused while GTA runs.
+  gtaApp = name: launcher: {
+    inherit name;
+    prep-cmd = [
+      {
+        do = "${systemctl} stop steam-remote.service";
+        undo = "${gtaStop}";
+      }
+    ];
+    detached = [ "${gtaStart launcher}" ];
+  };
 in
 {
   # Moonlight streaming host for when nobody is logged in: a headless sway (1280x800)
@@ -63,17 +74,10 @@ in
     };
     applications.apps = [
       { name = "Desktop"; }
-      {
-        # steam-remote's Steam would grab Moonlight's virtual pad: paused while GTA runs.
-        name = "GTA VI";
-        prep-cmd = [
-          {
-            do = "${systemctl} stop steam-remote.service";
-            undo = "${gtaStop}";
-          }
-        ];
-        detached = [ "${gtaStart}" ];
-      }
+      (gtaApp "GTA VI" "vodka")
+      (gtaApp "GTA VI (Warp)" "warp")
+      (gtaApp "GTA VI (LarpCity)" "larpcity")
+      (gtaApp "GTA VI (Suspect)" "suspect")
     ];
   };
 
