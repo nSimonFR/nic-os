@@ -12,8 +12,8 @@ let
       owner = "AhsanFazal";
       repo = "yabai";
       # renovate: datasource=git-refs depName=https://github.com/AhsanFazal/yabai branch=master
-      rev = "ad8d5adfdc39c76399599ae79a264f2525f6ca5e";
-      hash = "sha256-berfA3vYih1YuCCSBEvpocCn2EPj+ZpftPmsE65ILWo=";
+      rev = "d43b3ee17d345ef05e0200fe159137afe23f076b";
+      hash = "sha256-hMVGXU+2Z4GBB9zvFn2Kfbb/PqfGpZW340KZNeVURaA=";
     };
   };
 in
