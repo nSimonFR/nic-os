@@ -193,7 +193,8 @@ hl.window_rule({ match = { class = "(?i)^(steam_app_.*|factorio)$" }, content = 
 hl.window_rule({ match = { content = "video" }, no_vrr = true })
 
 -- GTA VI runs at 30 fps, so no VRR: 120 Hz while it is open, an even 4 refreshes per frame.
-local function is_gta(w) return w.class == "vodka.exe" or w.class == "vodka-continued.exe" end
+local gta = { ["vodka.exe"] = true, ["vodka-continued.exe"] = true, ["warp-game.exe"] = true, ["larp.exe"] = true, ["suspect-classic.exe"] = true }
+local function is_gta(w) return gta[w.class] == true end
 hl.on("window.open", function(w)
     if is_gta(w) then hl.monitor({ output = lg, mode = "3840x1600@119.98" }) end
 end)
