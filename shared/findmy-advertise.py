@@ -2,7 +2,7 @@
 """Advertise one OpenHaystack / Find My offline-finding key over BLE (raw HCI, stdlib only).
 
 Standard LE commands only: OpenHaystack's HCI.py sets the address with a Broadcom
-vendor command, which the Deck's Realtek chip does not have. Extended advertising on
+vendor command, which the Deck's Qualcomm chip does not have. Extended advertising on
 the controller's last set when supported: once the kernel uses extended commands (the
 Deck does), legacy ones fail with Command Disallowed. Legacy commands otherwise.
 Needs CAP_NET_RAW (the systemd unit grants it to deck).
@@ -139,7 +139,7 @@ def hide_from_suspend(sock, params, decoy):
     HCI_LE_ADV flag is up. Our enable command raised it; disabling any one set clears it
     when the kernel has no advertisement of its own. So configure a second set, never
     enabled, and disable that one: ours stays on air. The controller must also stay
-    powered with its firmware (USB power/wakeup enabled on Realtek).
+    powered in sleep: the OLED Deck's does (Qualcomm on UART, tested 2026-12-30).
     """
     check(
         command(sock, OCF_SET_EXT_ADV_PARAMS, bytes([decoy]) + params[1:]),
