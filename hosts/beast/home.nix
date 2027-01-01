@@ -226,8 +226,17 @@ in
       DisableTelemetry = true;
     }
     // zenHomepage.policies;
-    inherit (zenHomepage) extraPrefs;
   };
+  # Ctrl+T shows the homepage (shared/zen-homepage.nix). Zen reads user.js at
+  # every start; profile folders have random names.
+  home.activation.zenUserJs = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    for p in "$HOME"/.config/zen/*/prefs.js; do
+      [ -e "$p" ] || continue
+      run install -m 644 ${pkgs.writeText "zen-user.js" ''
+        user_pref("zen.urlbar.replace-newtab", false);
+      ''} "''${p%/*}/user.js"
+    done
+  '';
 
   # XDG portal is enabled at the system level in configuration.nix
 
