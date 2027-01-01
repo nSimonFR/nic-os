@@ -672,8 +672,8 @@
           # `beastHost` is its own tailnet name — referenced by hosts/beast/immich-ml.nix
           # and previously not passed here at all.
           inherit immichVersion beastHost;
-          # tailnetFqdn: hosts/beast/t3code.nix reaches the Pi's OneCLI there.
-          inherit (rpi5Params) tailnetFqdn homepageUrl;
+          # hosts/beast/t3code.nix reaches the Pi's OneCLI there.
+          inherit (rpi5Params) tailnetFqdn;
         };
         modules = [
           inputs.home-manager.nixosModules.home-manager

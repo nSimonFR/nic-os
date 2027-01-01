@@ -1,7 +1,7 @@
-# The rpi5 homepage in Zen, for every install: the home page, and each new tab
+# The rpi5 homepage in Nico's Zen on every host: the home page, and each new tab
 # (pkgs/desktop/homepage-newtab), under an empty address bar. Used by
-# hosts/nbookpro/components/system.nix and, on beast, by home.nix (nsimon) and
-# configuration.nix (alfie).
+# hosts/nbookpro/components/system.nix and hosts/beast/home.nix. Not alfie's
+# Zen on beast: the dashboard shows finances.
 { pkgs, homepageUrl }:
 {
   # Enterprise policies.

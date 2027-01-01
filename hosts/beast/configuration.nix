@@ -5,7 +5,6 @@
   inputs,
   outputs,
   username,
-  homepageUrl,
   ...
 }:
 let
@@ -291,10 +290,7 @@ in
     ethtool # verify WoL: ethtool eno1 | grep Wake
     dmenu
     rofi # app launcher (SUPER+Space) for alfie — same one nsimon gets via home-manager
-    # zen browser for alfie (nsimon's comes from home-manager)
-    (inputs.zen-browser.packages.${pkgs.stdenv.hostPlatform.system}.twilight.override {
-      inherit (import ../../shared/zen-homepage.nix { inherit pkgs homepageUrl; }) policies extraPrefs;
-    })
+    inputs.zen-browser.packages.${pkgs.stdenv.hostPlatform.system}.twilight # zen browser for alfie (nsimon's comes from home-manager)
     feh
     gamescope
     regreet
