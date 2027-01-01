@@ -45,27 +45,12 @@
 
     CustomUserPreferences = {
       # Zen enterprise policies (read from its defaults domain): ⌘T opens a new
-      # tab that shows the rpi5 homepage (pkgs/desktop/homepage-newtab), under
-      # an empty address bar. It only gets the chance once
-      # zen.urlbar.replace-newtab is off (zen.nix). New Tab Homepage, used
-      # before, is blocked so it gets removed.
+      # tab that shows the rpi5 homepage. It only gets the chance once
+      # zen.urlbar.replace-newtab is off (zen.nix).
       "app.zen-browser.zen" = {
         EnterprisePoliciesEnabled = true;
-        Homepage.URL = homepageUrl;
-        Preferences."xpinstall.signatures.required" = {
-          Value = false;
-          Status = "locked";
-        };
-        ExtensionSettings = {
-          "homepage-newtab@nic-os" = {
-            installation_mode = "force_installed";
-            install_url = "file://${
-              pkgs.callPackage ../../../pkgs/desktop/homepage-newtab { url = homepageUrl; }
-            }";
-          };
-          "{66E978CD-981F-47DF-AC42-E3CF417C1467}".installation_mode = "blocked";
-        };
-      };
+      }
+      // (import ../../../shared/zen-homepage.nix { inherit pkgs homepageUrl; }).policies;
 
       "com.apple.AppleMultitouchTrackpad" = {
         DragLock = false;
