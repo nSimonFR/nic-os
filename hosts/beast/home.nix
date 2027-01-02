@@ -227,13 +227,15 @@ in
     }
     // zenHomepage.policies;
   };
-  # Ctrl+T shows the homepage (shared/zen-homepage.nix). Zen reads user.js at
+  # Ctrl+T shows the homepage (shared/zen-homepage.nix), and a restart returns to
+  # the last tab instead of adding one more homepage tab. Zen reads user.js at
   # every start; profile folders have random names.
   home.activation.zenUserJs = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     for p in "$HOME"/.config/zen/*/prefs.js; do
       [ -e "$p" ] || continue
       run install -m 644 ${pkgs.writeText "zen-user.js" ''
         user_pref("zen.urlbar.replace-newtab", false);
+        user_pref("zen.workspaces.continue-where-left-off", true);
       ''} "''${p%/*}/user.js"
     done
   '';
