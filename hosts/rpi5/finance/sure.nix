@@ -209,12 +209,12 @@ in
     OIDC_BUTTON_LABEL = "Pocket ID";
     AUTH_JIT_MODE = "link_only";
 
-    # Two job threads (1 default + 1 AI capsule). They share
+    # Three job threads (1 default + 1 per AI capsule; v2026.12.31 adds ai_chat). They share
     # the GVL with Puma: a bank sync or an AI batch slows page loads meanwhile.
     PUMA_MAX_THREADS = "2";
     SIDEKIQ_EMBEDDED_CONCURRENCY = "1";
     RAILS_AI_MAX_THREADS = "1";
-    RAILS_MAX_THREADS = "4"; # the DB pool: 2 Puma + 2 Sidekiq threads
+    RAILS_MAX_THREADS = "5"; # the DB pool: 2 Puma + 3 Sidekiq threads
   }
   // sureLlmEnv;
 

@@ -55,6 +55,19 @@ def test_a_backlog_triggers_exactly_one_wake():
     assert wake_urls(calls) == ["http://127.0.0.1:13334/sure/up"]
 
 
+def test_ai_queues_are_watched_by_default():
+    for q in (
+        "ai_high_priority",
+        "ai_low_priority",
+        "ai_interactive",
+        "ai_prompt",
+        "ai_background",
+    ):
+        calls = []
+        dk.main(env={}, run=fake_run({q: 1}, calls), log=lambda m: None)
+        assert wake_urls(calls), q
+
+
 def test_work_on_any_watched_queue_wakes():
     """Not just the enrichment queue — a stuck sync backlog matters too."""
     for q in (
