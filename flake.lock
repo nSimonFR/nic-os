@@ -685,16 +685,16 @@
     "freereps-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1796830379,
-        "narHash": "sha256-ze+l9YBbxX+KKA894ek77TeozOIlMorrbeijvHh72Ps=",
+        "lastModified": 1798317212,
+        "narHash": "sha256-FiGKsJbeMdH4uei1Ma7v5QwTK3mk7gcm2LNDKWjHNmU=",
         "owner": "meltforce",
         "repo": "FreeReps",
-        "rev": "cc9724f6093e1ccbc2744ef400f925ea82b5fc56",
+        "rev": "e99e6c20a2e427c99234e086cec7cb699eac808d",
         "type": "github"
       },
       "original": {
         "owner": "meltforce",
-        "ref": "2.4.4",
+        "ref": "2.7.0",
         "repo": "FreeReps",
         "type": "github"
       }
