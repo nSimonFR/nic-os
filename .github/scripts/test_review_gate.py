@@ -30,16 +30,16 @@ def test_nico_approving_the_head_passes():
     }
 
 
-def test_no_review_is_pending():
-    d = gate.decide(PR, [])
-    assert d["state"] == "pending"
-    assert d["head"] == HEAD
+def test_no_status_until_nico_approves():
+    for login in ["nSimonFR-ai", "nic-os-renovate[bot]"]:
+        d = gate.decide({**PR, "user": {"login": login}}, [])
+        assert d == {"head": HEAD, "state": None, "description": ""}, login
 
 
 def test_a_push_voids_the_approval():
     assert (
         gate.decide(PR, [review("nSimonFR", "APPROVED", commit="b" * 40)])["state"]
-        == "pending"
+        is None
     )
 
 
@@ -48,7 +48,7 @@ def test_a_later_verdict_replaces_the_approval():
         review("nSimonFR", "APPROVED", at="2026-12-01T10:00:00Z"),
         review("nSimonFR", "CHANGES_REQUESTED", at="2026-12-01T11:00:00Z"),
     ]
-    assert gate.decide(PR, reviews)["state"] == "pending"
+    assert gate.decide(PR, reviews)["state"] is None
 
 
 def test_a_plain_comment_does_not_withdraw_the_approval():
@@ -61,18 +61,11 @@ def test_a_plain_comment_does_not_withdraw_the_approval():
 
 def test_only_nico_counts():
     for login in ["nSimonFR-ai", "coderabbitai[bot]", "someone"]:
-        assert gate.decide(PR, [review(login, "APPROVED")])["state"] == "pending", login
+        assert gate.decide(PR, [review(login, "APPROVED")])["state"] is None, login
 
 
 def test_any_author_passes_on_nicos_approval():
     pr = {**PR, "user": {"login": "someone"}}
-    assert gate.decide(pr, [review("nSimonFR", "APPROVED")])["state"] == "success"
-
-
-def test_renovate_gets_no_status_until_nico_approves():
-    pr = {**PR, "user": {"login": gate.RENOVATE}}
-    assert gate.decide(pr, [])["state"] is None
-    assert gate.decide(pr, [])["description"] == ""
     assert gate.decide(pr, [review("nSimonFR", "APPROVED")])["state"] == "success"
 
 
