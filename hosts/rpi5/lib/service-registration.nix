@@ -91,8 +91,8 @@ let
   };
 
   # A dashboard tile. Optional on `public`: routed-but-hidden services (the
-  # front proxy itself, the MCP gateway, the notify aggregator, the Epic captcha
-  # portal, homepage) simply omit it.
+  # front proxy itself, the MCP gateway, the notify aggregator, homepage)
+  # simply omit it.
   tileModule = lib.types.submodule {
     options = {
       name = lib.mkOption {

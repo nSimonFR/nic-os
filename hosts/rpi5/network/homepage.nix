@@ -19,8 +19,7 @@ let
   # (hosts/rpi5/lib/service-registration.nix).
   #
   # A service with no `tile` is routed but renders nothing — the front proxy, the
-  # MCP gateway, the notify aggregator, the Epic captcha portal, and homepage
-  # itself.
+  # MCP gateway, the notify aggregator, and homepage itself.
   visibleEntries = builtins.filter (e: e.tile != null) config.nic.publicEntries;
 
   # Section order on the page; the values are the `tile.group` enum

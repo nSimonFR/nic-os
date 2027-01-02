@@ -78,7 +78,6 @@ builtins.listToAttrs (
     "reactive-resume-auth-secret.age"
     "reactive-resume-db-password.age"
     "gramps-web-secret.age"
-    "epicgames-account-email.age"
     "wealthfolio-env.age"
     "wealthfolio-sync-env.age"
     "wealthfolio-mcp-token.age"
