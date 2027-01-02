@@ -10,11 +10,11 @@
 let
   jobspy = python3.pkgs.jobspy.overridePythonAttrs (_: rec {
     # renovate: datasource=pypi depName=python-jobspy
-    version = "1.5.0";
+    version = "1.5.1";
     src = python3.pkgs.fetchPypi {
       pname = "python_jobspy";
       inherit version;
-      hash = "sha256-0ChT8/lY2Rbtn/ywSVV7IJ9cCUmHMr5r963uippPLUw=";
+      hash = "sha256-1besoIRMcHKx6IlUozKsSsPiFjpVHCtsFozKGdveRps=";
     };
     pythonRelaxDeps = true;
     dependencies = with python3.pkgs; [

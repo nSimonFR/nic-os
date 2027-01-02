@@ -87,7 +87,7 @@ let
   amazon-orders = pkgs.python3Packages.buildPythonPackage rec {
     pname = "amazon-orders";
     # renovate: datasource=pypi depName=amazon-orders
-    version = "6.0.4";
+    version = "6.0.5";
     format = "wheel";
     src = pkgs.python3Packages.fetchPypi {
       pname = "amazon_orders";

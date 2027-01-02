@@ -123,7 +123,7 @@
     # pkgs/agents/nextcloud-mcp.nix: its deps (mcp 2.x, httpx2) run ahead of
     # nixpkgs. Bump: change the tag, then `nix flake lock --update-input nextcloud-mcp-src`.
     nextcloud-mcp-src = {
-      url = "github:cbcoutinho/nextcloud-mcp-server/v0.278.1";
+      url = "github:cbcoutinho/nextcloud-mcp-server/v0.300.1";
       flake = false;
     };
     # Immich MCP server (JoeRu/mcp4immich), same uv.lock build:
@@ -189,7 +189,7 @@
       flake = false;
     };
     calino-src = {
-      url = "github:Ivan-Malinovski/calino/v0.45.0";
+      url = "github:Ivan-Malinovski/calino/v0.46.1";
       flake = false;
     };
     # Tags are bare (`2.2.1`). The iOS app 2.2 needs a 2.2 server: older builds
