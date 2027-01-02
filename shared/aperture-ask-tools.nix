@@ -43,4 +43,5 @@
   "sure_apply_rule"
   "sure_delete_category"
   "sure_delete_transaction"
+  "sure_unsplit_transaction"
 ]
