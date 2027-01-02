@@ -74,7 +74,7 @@ in
     };
     applications.apps = [
       { name = "Desktop"; }
-      (gtaApp "GTA VI" "vodka")
+      (gtaApp "GTA VI (Vodka)" "vodka")
       (gtaApp "GTA VI (Warp)" "warp")
       (gtaApp "GTA VI (LarpCity)" "larpcity")
       (gtaApp "GTA VI (Suspect)" "suspect")
