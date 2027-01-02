@@ -44,7 +44,8 @@ let
   };
 
 in
-# go.mod says `go 1.27.1`; the default go is 1.26.
+# go.mod says `go 1.27.5`; the default go is 1.26 and nixos-26.11's go_1_27 is 1.27.4, so
+# pkgs/overlay.nix passes go_1_27 from nixpkgs-unstable.
 (buildGoModule.override { go = go_1_27; }) {
   pname = "freereps";
   inherit version src;
