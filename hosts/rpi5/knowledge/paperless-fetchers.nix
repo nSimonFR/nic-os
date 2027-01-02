@@ -94,7 +94,7 @@ let
       inherit version format;
       dist = "py3";
       python = "py3";
-      hash = "sha256-evIsfsNiV/lOl2KnBioMnmSeSluscyB/h70nqkpLFww=";
+      hash = "sha256-TYDpdph+vzHyxeWDMBS4ajj7wnnFYwmCIUQxHU0nG9w=";
     };
     dependencies = with pkgs.python3Packages; [
       amazon-auth
