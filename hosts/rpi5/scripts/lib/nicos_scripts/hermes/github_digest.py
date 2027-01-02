@@ -7,8 +7,8 @@ hermes-github-digest: the daily GitHub digest, as one Telegram Rich Message.
 - Releases of the repos he watches, nic-os (to approve, auto-merged, failed units), blogs.
 
 His notifications come through a OneCLI session of their own (GITHUB_NSIMONFR_PROXY),
-which can only list them: nothing is marked read, and a thread comes back when it moves
-again. Everything else is read as the bot. Trusk, and PRs in his own repos, are left out.
+which reaches no other endpoint. Nothing is marked read, and a thread comes back when it
+moves again. Everything else is read as the bot. Trusk, and PRs in his own repos, are left out.
 
 Each run covers the time since the last one Telegram accepted.
 
