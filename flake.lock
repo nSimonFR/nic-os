@@ -790,17 +790,17 @@
         ]
       },
       "locked": {
-        "lastModified": 1798278933,
-        "narHash": "sha256-U6d7hLU7OaH020dqG1cplJwJNMC291IZkdL5MRsja0k=",
+        "lastModified": 1798878053,
+        "narHash": "sha256-uvLip3CsdDjeUuw2lwgVHdLKtjxkSmTj5De0x9Dnzl4=",
         "owner": "nSimonFR",
         "repo": "gramps-web-nix",
-        "rev": "da012c933798daf4eee14a9398bcaaf5b408fa30",
+        "rev": "0504d9e69633a2ec7641201f7ebd914548a4b584",
         "type": "github"
       },
       "original": {
         "owner": "nSimonFR",
         "repo": "gramps-web-nix",
-        "rev": "da012c933798daf4eee14a9398bcaaf5b408fa30",
+        "rev": "0504d9e69633a2ec7641201f7ebd914548a4b584",
         "type": "github"
       }
     },
