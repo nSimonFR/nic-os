@@ -96,6 +96,9 @@ in
     environmentFile = "/run/agenix/sure-app-env";
     databaseUrl = "postgresql://sure_user@${pgHost}/sure_production";
     redisUrl = "redis://${redisHost}:${toString redisPort}/2";
+    # Off: a daily "was used" event per feature to upstream's PostHog, with the visitor's IP. Also
+    # hides the in-app feedback survey.
+    settings.POSTHOG_FEEDBACK_ENABLED = "false";
     # Optional source patches from sure-nix, enabled here:
     # - auto-categorize-skip-transfers: the AI labelled Livret A moves "Investment Contributions".
     # - coinstats-balance-holdings-fallback: keep wallets at their last holdings instead of $0
