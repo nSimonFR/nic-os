@@ -1483,16 +1483,16 @@
     "onecli-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1798015882,
-        "narHash": "sha256-veoPcNyK1ng629uxpIxXWRF2jJk9mG7Xi0HMQb9eHBQ=",
+        "lastModified": 1798737378,
+        "narHash": "sha256-IP3aZNqgEaz+Tu3g4ZYWRVAz4eT1q3cP5PbPKx6FClg=",
         "owner": "onecli",
         "repo": "onecli",
-        "rev": "15daf080ca0a53a34abb5670aa4fe5582716c702",
+        "rev": "2c62aac3d5c1319e4b9e33656a30e9c5e5cd0d77",
         "type": "github"
       },
       "original": {
         "owner": "onecli",
-        "ref": "v3.5.1",
+        "ref": "v3.6.1",
         "repo": "onecli",
         "type": "github"
       }
