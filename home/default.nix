@@ -36,6 +36,10 @@
     "$HOME/.local/state/nix/profiles/home-manager/home-path/bin"
   ];
 
+  # gh reports usage to cafe.github.com, which Blocky lets through. Not DO_NOT_TRACK for
+  # everything: Claude Code reads it too, and behaves differently with telemetry off.
+  home.sessionVariables.GH_TELEMETRY = "false";
+
   xdg.enable = true;
   xdg.configFile."git/config".source = ./dotfiles/git/gitconfig;
   xdg.configFile."git/config-shared".source = ./dotfiles/git/gitconfig-shared;
