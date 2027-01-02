@@ -42,13 +42,13 @@ in
 python3Packages.buildPythonApplication rec {
   pname = "mcp-email-server";
   # renovate: datasource=pypi depName=mcp-email-server
-  version = "1.21.1";
+  version = "1.24.0";
   pyproject = true;
 
   src = python3Packages.fetchPypi {
     pname = "mcp_email_server";
     inherit version;
-    hash = "sha256-APcSPN6Z3s74PHfwBDFobu3o5fxAybWINxUu+YrxJ5k=";
+    hash = "sha256-XU7gFM9NNZA2OItOxvwcghQTYXkzEX69Sn3NZ/qRviQ=";
   };
 
   # nixpkgs trails upstream's floors (filelock 3.20 vs >=3.32); no API it uses changed.

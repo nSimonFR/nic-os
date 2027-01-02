@@ -40,7 +40,7 @@ stdenv.mkDerivation (finalAttrs: {
     # showmycards.nix this hash is ONE value across aarch64 and x86_64 — no
     # per-system attrset needed.
     fetcherVersion = 3;
-    hash = "sha256-ou6ioPom+UFCFqEAOFkpZDW8xOpZiLFd/sSOAvQLs1M=";
+    hash = "sha256-Zbd+pX9oZZ9hWJQavZTf+cTjIaCm4URngIAI1qREgn8=";
   };
 
   nativeBuildInputs = [

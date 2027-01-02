@@ -109,7 +109,7 @@ jobs:
         working-directory: t3code
         run: ../nicos/scripts/t3code-fork/merge-upstream.sh "$VERSION" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
 
-      - uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
+      - uses: voidzero-dev/setup-vp@4cbb64a53e7dfdd97c7d96a8ba859a70b38ed060 # v1.23.3
         with:
           node-version-file: t3code/package.json
           run-install: false

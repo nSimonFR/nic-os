@@ -31,11 +31,11 @@ let
     hash = "sha256-PIdEJHTbsa5Kc3+GX2hDMgvZb/+NvW1Whyqtj4bNwqI=";
   };
   # renovate: datasource=github-releases depName=mautrix/discord extractVersion=^v(?<version>.+)$
-  discordVersion = "0.7.7";
+  discordVersion = "0.7.8";
   discordSrc = pkgs.fetchurl {
     name = "mautrix-discord-${discordVersion}-arm64";
     url = "https://github.com/mautrix/discord/releases/download/v${discordVersion}/mautrix-discord-arm64";
-    hash = "sha256-AzwRW35c0xsVWiQuw3KwqGKWK6pUAWkNsuD6lnaJuck=";
+    hash = "sha256-/v//qaI2XyjX7VBEkmoNSSNiJ5Rm7Oduit0asvTmdH8=";
   };
   # renovate: datasource=github-releases depName=mautrix/telegram extractVersion=^v(?<version>.+)$
   telegramVersion = "0.2612.0";
