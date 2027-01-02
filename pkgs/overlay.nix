@@ -34,7 +34,11 @@ inputs: final: _prev: {
   # Consumers: hosts/rpi5/life/freereps.nix (the service) and
   # hosts/rpi5/agents/hermes/hermes.nix (the `-mcp` stdio server), plus
   # `nix build .#freereps`.
-  freereps = final.callPackage ./services/freereps.nix { };
+  # go.mod wants a newer Go patch than the channel ships (2.7.0: 1.27.5, nixos-26.11 has
+  # 1.27.4), and GOTOOLCHAIN=local can't fetch one: take go_1_27 from nixpkgs-unstable.
+  freereps = final.callPackage ./services/freereps.nix {
+    inherit (inputs.nixpkgs-unstable.legacyPackages.${final.stdenv.hostPlatform.system}) go_1_27;
+  };
 
   # Hermes Agent, `messaging` variant. Consumers: hosts/rpi5/agents/hermes/hermes.nix
   # and `nix build .#hermes-messaging`.
