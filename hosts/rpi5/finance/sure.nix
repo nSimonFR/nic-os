@@ -163,6 +163,28 @@ in
     };
   };
 
+  # Sure's daily sync of every connection (SyncAllJob, 13:50 in its settings) is a cron tick of
+  # the Sidekiq inside sure-web: missed while Sure sleeps, and never caught up. The banks then
+  # refreshed only when someone opened Sure (Société Générale: nothing from 2026-12-22 to
+  # 2027-01-02). Wake it just before; idleSec outlasts the sync (~3 min). Move this along with
+  # the setting.
+  systemd.services.sure-daily-sync-wake = {
+    description = "Wake Sure before its 13:50 daily sync";
+    serviceConfig.Type = "oneshot";
+    script = ''
+      ${pkgs.curl}/bin/curl -fsS -o /dev/null --max-time 90 --retry 3 --retry-delay 10 \
+        --retry-all-errors http://127.0.0.1:${toString externalPort}/sure/up
+    '';
+  };
+  systemd.timers.sure-daily-sync-wake = {
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnCalendar = "*-*-* 13:46:00 Europe/Paris";
+      AccuracySec = "10s";
+      Persistent = false;
+    };
+  };
+
   # ── Sure memory optimizations ──────────────────────────────────────────────
   # Keep Sidekiq small and limit glibc malloc arenas to curb RSS on a 4 GB RPi5.
   # jemalloc as Dawarich runs it (its upstream module preloads it). An earlier
