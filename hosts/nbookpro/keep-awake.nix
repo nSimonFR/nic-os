@@ -1,6 +1,6 @@
-# The Mac never idle-sleeps, except on battery under 20% or without internet.
-# The display still turns off, and closing the lid still sleeps: caffeinate -i
-# doesn't cover the lid. Vorssaint's keep-awake has no internet condition and
+# The Mac never sleeps, except on battery under 20% or without internet.
+# The display still turns off. Closing the lid sleeps only on battery, so the Mac
+# doesn't run in a bag. Vorssaint's keep-awake has no internet condition and
 # doesn't resume after its battery cutoff.
 # `pmset -g | grep SleepDisabled` at 1 (`pmset disablesleep 1`) overrides all this.
 # Check: `pmset -g assertions | grep caffeinate`, ~/Library/Logs/keep-awake.log.

@@ -24,7 +24,7 @@ STUB
 stub caffeinate <<'STUB'
 echo "$*" >"$T/args"
 echo $$ >"$T/holder"
-while kill -0 "$3" 2>/dev/null; do sleep 0.05; done
+while kill -0 "$4" 2>/dev/null; do sleep 0.05; done
 STUB
 export T PATH="$T/bin:$PATH"
 export KEEP_AWAKE_INTERVAL=0.1 KEEP_AWAKE_MAX_MISSES=5
@@ -63,7 +63,7 @@ battery 'Battery Power' 80
 touch "$T/online"
 start
 check "awake by default on battery" becomes held
-check "holds idle sleep only" grep -qx -- "-i -w $pid" "$T/args"
+check "holds idle sleep, and the lid on the charger" grep -qx -- "-i -s -w $pid" "$T/args"
 battery 'Battery Power' 19
 check "released under 20%" becomes free
 battery 'Battery Power' 20

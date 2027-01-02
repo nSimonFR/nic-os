@@ -1,6 +1,7 @@
 # shellcheck shell=bash
-# Keeps the Mac from idle-sleeping, except on battery under KEEP_AWAKE_MIN_BATTERY %
-# or without internet. Runs forever under launchd (keep-awake.nix).
+# Keeps the Mac awake (on the charger with the lid closed too), except on battery
+# under KEEP_AWAKE_MIN_BATTERY % or without internet. Runs forever under launchd
+# (keep-awake.nix).
 
 min_battery=${KEEP_AWAKE_MIN_BATTERY:-20}
 interval=${KEEP_AWAKE_INTERVAL:-60}
@@ -31,10 +32,11 @@ internet() {
   return 1
 }
 
+# -s covers a closed lid; macOS ignores it on battery.
 # -w: caffeinate ends with this script, even when the script is killed.
 hold() {
   [ -n "$holder" ] && kill -0 "$holder" 2>/dev/null && return
-  caffeinate -i -w $$ &
+  caffeinate -i -s -w $$ &
   holder=$!
 }
 
