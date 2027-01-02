@@ -29,11 +29,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798278858,
-        "narHash": "sha256-bWAcPyE3mhi9SGiNz29kGalPWk1agLOeMJTyFMg82QI=",
+        "lastModified": 1798878508,
+        "narHash": "sha256-NLhAPAUnDje9zp3uh3B+evEysNgMziHKbKVlFM9V+ek=",
         "owner": "nSimonFR",
         "repo": "airtrail-nix",
-        "rev": "da0c890bf1044ef10fdabb7ac59141f6b9b6ecaf",
+        "rev": "ca9fb16eec41142e24b1b0e2a57a2a3351e4e1b6",
         "type": "github"
       },
       "original": {
@@ -1643,11 +1643,11 @@
         "nixpkgs-pnpm": "nixpkgs-pnpm"
       },
       "locked": {
-        "lastModified": 1797678411,
-        "narHash": "sha256-I2JnZu0ujy8kFtTSNf1ts68g/uN5PAFxE4Q0wGEVqQo=",
+        "lastModified": 1798878503,
+        "narHash": "sha256-v7btvZO3PY+smqD4IBNUr7wXZKBTh9FWq4mDU5mbVpk=",
         "owner": "nSimonFR",
         "repo": "reactive-resume-nix",
-        "rev": "4764ed96c05ad105e0fb97171ab9878631009dfd",
+        "rev": "24f14f630284582710569b37f37b1a8ef811dd51",
         "type": "github"
       },
       "original": {
