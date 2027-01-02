@@ -1247,17 +1247,17 @@
     },
     "nixpkgs-hass": {
       "locked": {
-        "lastModified": 1798250538,
-        "narHash": "sha256-F1GUuMF/ifpvRDSeUb0il2LpNThzSIMTgaQTexor2Qo=",
+        "lastModified": 1798871804,
+        "narHash": "sha256-vKEvswVO2sUg6Xui5ZyczvljYeMeyg0DJMsW3elulnc=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "a4f63f649e1f7ca44e7f74046eb5c26de4d12081",
+        "rev": "7c3f1a7e463f28ae353c9f19cd3605963f36cb4d",
         "type": "github"
       },
       "original": {
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "a4f63f649e1f7ca44e7f74046eb5c26de4d12081",
+        "rev": "7c3f1a7e463f28ae353c9f19cd3605963f36cb4d",
         "type": "github"
       }
     },
@@ -1676,17 +1676,17 @@
     "romm-tender-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1798443700,
-        "narHash": "sha256-GYKxAlIVLqWV5FTxjw7xflkbfMWo+OMMV0IQ75skc2o=",
+        "lastModified": 1798836522,
+        "narHash": "sha256-kat2nw/RwsWwB8pU1RbtxUNbooWJZUN9ou1TM9vHrx8=",
         "owner": "danielcopper",
         "repo": "romm-tender",
-        "rev": "b4a34a8cd5391dc8ee3d576cd814051ad66a130e",
+        "rev": "1f2f65d639cc5c9c65f84d064f13a3b3e04ac65c",
         "type": "github"
       },
       "original": {
         "owner": "danielcopper",
         "repo": "romm-tender",
-        "rev": "b4a34a8cd5391dc8ee3d576cd814051ad66a130e",
+        "rev": "1f2f65d639cc5c9c65f84d064f13a3b3e04ac65c",
         "type": "github"
       }
     },
@@ -1804,17 +1804,17 @@
     "showmycards-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1798070282,
-        "narHash": "sha256-BlMwAQcxiMHOpXZe1WuilISbWYMchsaXIh8RScdtfsQ=",
+        "lastModified": 1798870618,
+        "narHash": "sha256-s9FBwFBnYmEvfTJUmE5ed0F+RGqU26X/RnXX9GghYk4=",
         "owner": "showmycards",
         "repo": "showmycards",
-        "rev": "9f0f4aab029923755ce4fd72aad54e8ddaf0c986",
+        "rev": "998aa71046dc88676c529de691ca318ab61cd7f3",
         "type": "github"
       },
       "original": {
         "owner": "showmycards",
         "repo": "showmycards",
-        "rev": "9f0f4aab029923755ce4fd72aad54e8ddaf0c986",
+        "rev": "998aa71046dc88676c529de691ca318ab61cd7f3",
         "type": "github"
       }
     },
