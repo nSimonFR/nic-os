@@ -93,7 +93,7 @@ class Api:
         data = json.dumps(body).encode() if body is not None else None
         req = urllib.request.Request(self.addr + path, data, headers, method=method)
         try:
-            with self.open(req, timeout=30) as resp:
+            with self.open(req, timeout=180) as resp:  # the Pi is slow mid-deploy
                 return resp.status, json.loads(resp.read() or b"null")
         except urllib.error.HTTPError as e:
             return e.code, e.read().decode(errors="replace")
