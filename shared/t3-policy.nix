@@ -156,6 +156,8 @@ in
 {
   schemaVersion = 1;
   organization = "nic-os";
+  # No usage events to ingest.t3.codes. At home Blocky drops them; the Mac also runs elsewhere.
+  limits.telemetry = false;
   settings = {
     # `claudeAgent` keeps its id (threads and project defaults name it) and is the Pro.
     "providerInstances.claudeAgent" = locked (claude "Claude (PERSO)" "#00ff00" "perso");
