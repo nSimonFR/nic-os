@@ -30,7 +30,12 @@ DEFAULT_WAKE_URL = "http://127.0.0.1:13334/sure/up"
 DEFAULT_TIMEOUT = 90
 # Sure's config/sidekiq.yml. `scheduled` is a real queue here (sidekiq-cron
 # pushes SyncHourlyJob etc. into it), so a backlog there deserves a wake too.
-DEFAULT_QUEUES = "scheduled,high_priority,medium_priority,low_priority,default"
+# The ai_* queues belong to the `ai` capsules: high/low up to v2026.12.9, then
+# interactive/prompt/background. An unused queue has length 0, so listing both is safe.
+DEFAULT_QUEUES = (
+    "scheduled,high_priority,medium_priority,low_priority,default,"
+    "ai_high_priority,ai_low_priority,ai_interactive,ai_prompt,ai_background"
+)
 
 
 class Config:
